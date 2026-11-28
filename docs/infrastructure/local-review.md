@@ -617,8 +617,9 @@ They keep their own fresh per-PR reads.
 
 `sphereceti review --new --limit N`, `--revised --limit N` (your follow-ups: revised, then author
 replied) or `--all --limit N` (follow-ups, then new) reviews up to N **distinct** PRs (default 1,
-at most 10) from that section, one at a time, each exactly as `review N` would. Follow-ups use the
-normal follow-up mode (`commit`), not `--mode manual`. Before each item the queue is surveyed
+at most 50; the `Next:` line suggests at most 10) from that section, one at a time, each exactly
+as `review N` would. Follow-ups use the normal follow-up mode (`commit`), not `--mode manual`.
+Before each item the queue is surveyed
 again and eligibility rechecked, and the review is bound to the head it selected. A PR that moved
 before its review, or left the section (became a draft, not ready, or reviewed), is skipped with
 its reason. If the head moves during the review, the batch reports it and leaves the new revision
