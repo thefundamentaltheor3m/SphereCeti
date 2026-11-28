@@ -145,8 +145,13 @@ def ci_summary(checks) -> str:
     if not checks:
         return "unknown"
     observed = []
+    counted = 0
     for check in checks:
         require(isinstance(check, dict), "invalid check observation")
+        if main_only_skip(check):
+            # Never run on a pull request (see MAIN_ONLY_JOBS): neither evidence nor a gap.
+            continue
+        counted += 1
         kind = check.get("__typename")
         if kind == "CheckRun":
             status = check.get("status")
@@ -168,7 +173,7 @@ def ci_summary(checks) -> str:
         else:
             raise WorkerError("unsupported check observation")
     # gh's summary can be capped. Never infer all-green from a full page.
-    if len(checks) >= 100:
+    if len(checks) >= 100 or not counted:
         observed.append("unknown")
     return next(state for state in ("failed", "unknown", "pending", "passed") if state in observed)
 
