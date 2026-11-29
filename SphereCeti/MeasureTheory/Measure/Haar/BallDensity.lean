@@ -7,9 +7,10 @@ Authors: SphereCeti contributors
 module
 
 public import Mathlib.MeasureTheory.Measure.Lebesgue.EqHaar
-import Mathlib.MeasureTheory.Measure.Haar.MulEquivHaarChar
+import Mathlib.MeasureTheory.Measure.Haar.DistribChar
 import SphereCeti.MeasureTheory.Measure.Haar.Hausdorff
 import SphereCeti.MeasureTheory.Measure.Haar.NormedSpace
+import SphereCeti.Topology.Instances.ENNReal
 
 /-!
 # Upper asymptotic ball density under additive Haar measure
@@ -18,55 +19,40 @@ For a set `s` in a pseudometric measure space `(E, μ)` and a basepoint `a : E`,
 asymptotic ball density of `s` at `a` is
 `limsup (fun R : ℝ ↦ μ (s ∩ ball a R) / μ (ball a R)) atTop`.
 
-These lemmas provide the geometric measure theory behind asymptotic packing densities: they show
-that upper density is independent of the choice of expanding-ball center and is invariant under
-congruences (isometries and isometric additive actions) and similarities (nonzero scalings).
+These lemmas provide the geometric measure theory behind asymptotic packing densities, organized
+by ambient hypotheses:
 
-On any proper normed space `E` over a normed field `𝕜` equipped with an additive Haar measure `μ`:
+* **Locally compact seminormed spaces over a normed field `𝕜`** with a regular additive Haar
+  measure `μ` (`[LocallyCompactSpace E] [μ.IsAddHaarMeasure] [μ.Regular]`): nonzero scaling
+  (`c ≠ 0`) preserves finite-radius density when the comparison ball transforms from `ball a R` to
+  `ball (c • a) (‖c‖ * R)`, and preserves upper asymptotic density when the center transports from
+  `a` to `c • a`.
+* **Finite-dimensional real normed spaces** with an additive Haar measure `μ` (including dimension
+  `0`): upper asymptotic ball density is independent of the basepoint, and is therefore preserved
+  at a fixed basepoint `a` under nonzero scaling by any normed field `𝕜` acting on `E` (`c ≠ 0`),
+  under every self-isometry `f : E → E` without assuming surjectivity, and under every isometric
+  additive action `v +ᵥ s`.
 
-* Mathlib's `MeasureTheory.addEquivAddHaarChar_smul_preimage`,
-  `MeasureTheory.addEquivAddHaarChar_pos`, and `smul_ball` show that scaling `s` by a nonzero
-  scalar `c : 𝕜` while simultaneously transforming the comparison ball from `ball a R` to
-  `ball (c • a) (‖c‖ * R)` preserves the finite-radius Haar density ratio;
-* reindexing the radius by `R ↦ ‖c‖ * R` via `OrderIso.mulLeft₀` yields transported-center
-  scaling invariance of upper asymptotic ball density (`ball (c • a) R` to `ball a R`).
-
-On a finite-dimensional real normed space `E` equipped with an additive Haar measure `μ`:
-
-* the shifted-radius ball volume limit
-  `MeasureTheory.Measure.tendsto_addHaar_ball_add_const_div_addHaar_ball` (from
-  `Measure.addHaar_ball_mul_of_pos`, `Measure.addHaar_ball_center`, and
-  `TauCeti.tendsto_add_div_add_atTop`) implies that the upper asymptotic ball density of an
-  arbitrary set `s` is independent of the basepoint, in every finite dimension (including
-  dimension `0`);
-* combining basepoint independence with the transported-center scaling theorem yields
-  same-center invariance under nonzero real scalings `c • s` (`c ≠ 0`), in every finite dimension
-  (including dimension `0`);
-* combining basepoint independence with `MeasureTheory.Measure.addHaar_image_of_isometry` (proved
-  via `Measure.isAddLeftInvariant_eq_smul`, `Isometry.hausdorffMeasure_image`, and
-  `isAddHaarMeasure_hausdorffMeasure`) and `Measure.addHaar_ball_center` yields invariance under
-  all self-isometries `f : E → E` (without assuming surjectivity) and all isometric additive
-  actions `v +ᵥ s` (in particular, translations).
-
-The canonical scaling and pointwise `vadd` invariance lemmas are registered with `@[simp]`; in
-particular, `limsup_addHaar_vadd_inter_ball_div` provides the `@[simp]` normal-form rule matching
-Mathlib's `@[simp] Set.image_vadd`.
+The fixed-center scaling and pointwise `vadd` invariance lemmas are registered with `@[simp]` as
+canonical normal-form rules; transported-center scaling, finite-radius scaling, basepoint
+independence, and general `Isometry` invariance remain explicit rewrite lemmas.
 
 ## Main statements
 
-* `MeasureTheory.Measure.addHaar_smul_inter_ball_div`: finite-radius scaling invariance when the
-  set `s` is scaled to `c • s` and the comparison ball changes from `ball a R` to
-  `ball (c • a) (‖c‖ * R)` over any normed field `𝕜` and proper normed space `E`.
+* `MeasureTheory.Measure.addHaar_smul_inter_ball_div`: finite-radius scaling invariance for `c ≠ 0`
+  when `s` is scaled to `c • s` and the comparison ball changes from `ball a R` to
+  `ball (c • a) (‖c‖ * R)`, on a locally compact seminormed space over a normed field `𝕜` with a
+  regular additive Haar measure.
 * `MeasureTheory.Measure.limsup_addHaar_smul_inter_ball_smul_div`: transported-center asymptotic
-  scaling invariance (changing `ball a R` to `ball (c • a) R`) over any normed field `𝕜` and
-  proper normed space `E`.
+  scaling invariance for `c ≠ 0` (changing `ball a R` to `ball (c • a) R`) on a locally compact
+  seminormed space over a normed field `𝕜` with a regular additive Haar measure.
 * `MeasureTheory.Measure.limsup_addHaar_inter_ball_div_eq`: basepoint independence of upper
   asymptotic ball density on a finite-dimensional real normed space.
-* `MeasureTheory.Measure.limsup_addHaar_smul_inter_ball_div`: same-center asymptotic scaling
-  invariance under nonzero real scalars.
+* `MeasureTheory.Measure.limsup_addHaar_smul_inter_ball_div`: fixed-center asymptotic scaling
+  invariance for `c ≠ 0` over any normed field `𝕜` on a finite-dimensional real normed space.
 * `MeasureTheory.Measure.limsup_addHaar_image_inter_ball_div_of_isometry`,
   `MeasureTheory.Measure.limsup_addHaar_vadd_inter_ball_div`: invariance under self-isometries
-  and isometric additive actions.
+  and isometric additive actions on a finite-dimensional real normed space.
 -/
 
 public section
@@ -76,63 +62,38 @@ open scoped ENNReal Pointwise Topology
 
 namespace MeasureTheory.Measure
 
-section ProperSpace
+section LocallyCompact
 
-variable {𝕜 E : Type*} [NormedField 𝕜] [NormedAddCommGroup E] [NormedSpace 𝕜 E]
-  [ProperSpace E] [MeasurableSpace E] [BorelSpace E] (μ : Measure E) [μ.IsAddHaarMeasure]
+variable {𝕜 E : Type*} [NormedField 𝕜] [SeminormedAddCommGroup E] [NormedSpace 𝕜 E]
+  [LocallyCompactSpace E] [MeasurableSpace E] [BorelSpace E]
+  (μ : Measure E) [μ.IsAddHaarMeasure] [μ.Regular]
 
-/-- Scaling a set by a nonzero scalar `c` while transforming the comparison ball from `ball a R`
-to `ball (c • a) (‖c‖ * R)` preserves the finite-radius Haar density ratio. -/
-@[simp]
+/-- On a locally compact seminormed space over a normed field `𝕜` with a regular additive Haar
+measure, scaling a set by a nonzero scalar `c` while transforming the comparison ball from
+`ball a R` to `ball (c • a) (‖c‖ * R)` preserves the finite-radius Haar density ratio. -/
 theorem addHaar_smul_inter_ball_div {c : 𝕜} (hc : c ≠ 0) (s : Set E) (a : E) (R : ℝ) :
     μ ((c • s) ∩ ball (c • a) (‖c‖ * R)) / μ (ball (c • a) (‖c‖ * R)) =
       μ (s ∩ ball a R) / μ (ball a R) := by
-  let φ : E ≃ₜ+ E :=
-    { toEquiv := (Homeomorph.smulOfNeZero c hc).toEquiv
-      map_add' := smul_add c
-      continuous_toFun := continuous_const_smul c
-      continuous_invFun := continuous_const_smul c⁻¹ }
-  have hsmul : ∀ t : Set E, μ (c • t) = addEquivAddHaarChar φ • μ t := fun t ↦ by
-    have hpre : φ ⁻¹' (c • t) = t := by
-      ext x
-      have hφx : φ x = c • x := rfl
-      rw [mem_preimage, hφx]
-      exact Set.smul_mem_smul_set_iff₀ hc t x
-    rw [← addEquivAddHaarChar_smul_preimage μ φ, hpre]
-  have hchar0 : (addEquivAddHaarChar φ : ℝ≥0∞) ≠ 0 :=
-    (ENNReal.coe_pos.mpr (addEquivAddHaarChar_pos φ)).ne'
-  rw [← _root_.smul_ball hc a R, ← smul_set_inter₀ hc, hsmul, hsmul,
-    ENNReal.smul_def, ENNReal.smul_def, smul_eq_mul, smul_eq_mul]
-  exact ENNReal.mul_div_mul_left _ _ hchar0 ENNReal.coe_ne_top
+  have hsmul : ∀ t : Set E, μ (c • t) = distribHaarChar E (Units.mk0 c hc) * μ t := fun t ↦ by
+    simpa only [Units.smul_def, Units.val_mk0] using (distribHaarChar_mul μ (Units.mk0 c hc) t).symm
+  rw [← _root_.smul_ball hc a R, ← smul_set_inter₀ hc]
+  simp only [hsmul]
+  exact ENNReal.mul_div_mul_left _ _
+    (ENNReal.coe_pos.mpr distribHaarChar_pos).ne' ENNReal.coe_ne_top
 
-/-- Scaling a set by a nonzero scalar `c` while transporting the comparison center from `a` to
-`c • a` preserves the upper asymptotic Haar ball density on any proper normed space. -/
-@[simp]
+/-- On a locally compact seminormed space over a normed field `𝕜` with a regular additive Haar
+measure, scaling a set by a nonzero scalar `c` while transporting the comparison center from `a`
+to `c • a` preserves the upper asymptotic Haar ball density. -/
 theorem limsup_addHaar_smul_inter_ball_smul_div {c : 𝕜} (hc : c ≠ 0) (s : Set E) (a : E) :
     limsup (fun R : ℝ ↦ μ ((c • s) ∩ ball (c • a) R) / μ (ball (c • a) R)) atTop =
       limsup (fun R : ℝ ↦ μ (s ∩ ball a R) / μ (ball a R)) atTop := by
-  have hmap : Filter.map (fun R : ℝ ↦ ‖c‖ * R) atTop = atTop := by
-    have hcoe :
-        (⇑(OrderIso.mulLeft₀ ‖c‖ (norm_pos_iff.mpr hc)) : ℝ → ℝ) = fun R ↦ ‖c‖ * R :=
-      funext fun R ↦ OrderIso.mulLeft₀_apply ‖c‖ (norm_pos_iff.mpr hc) R
-    rw [← hcoe]
-    exact (OrderIso.mulLeft₀ ‖c‖ (norm_pos_iff.mpr hc)).map_atTop
   symm
-  simpa only [Function.comp_def, hmap, μ.addHaar_smul_inter_ball_div hc s a] using
+  simpa only [Function.comp_def, OrderIso.mulLeft₀_apply, OrderIso.map_atTop,
+      μ.addHaar_smul_inter_ball_div hc s a] using
     Filter.limsup_comp (fun R : ℝ ↦ μ ((c • s) ∩ ball (c • a) R) / μ (ball (c • a) R))
-      (fun R : ℝ ↦ ‖c‖ * R) atTop
+      (OrderIso.mulLeft₀ ‖c‖ (norm_pos_iff.mpr hc)) atTop
 
-example {c : 𝕜} (hc : c ≠ 0) (s : Set E) (a : E) (R : ℝ) :
-    μ ((c • s) ∩ ball (c • a) (‖c‖ * R)) / μ (ball (c • a) (‖c‖ * R)) =
-      μ (s ∩ ball a R) / μ (ball a R) := by
-  simp [hc]
-
-example {c : 𝕜} (hc : c ≠ 0) (s : Set E) (a : E) :
-    limsup (fun R : ℝ ↦ μ ((c • s) ∩ ball (c • a) R) / μ (ball (c • a) R)) atTop =
-      limsup (fun R : ℝ ↦ μ (s ∩ ball a R) / μ (ball a R)) atTop := by
-  simp [hc]
-
-end ProperSpace
+end LocallyCompact
 
 section AddHaar
 
@@ -152,48 +113,61 @@ private theorem limsup_addHaar_inter_ball_div_le (s : Set E) (a b : E) :
       measure_ball_lt_top.ne]
     exact ENNReal.div_le_div_right
       (measure_mono <| inter_subset_inter_right s <| ball_subset_ball' le_rfl) _
-  have h1 : limsup (fun R : ℝ ↦ μ (ball b (R + dist a b)) / μ (ball a R)) atTop = 1 :=
-    (μ.tendsto_addHaar_ball_add_const_div_addHaar_ball b a (dist a b)).limsup_eq
-  calc
-    limsup (fun R : ℝ ↦ μ (s ∩ ball a R) / μ (ball a R)) atTop
-      ≤ limsup (fun R : ℝ ↦ (μ (s ∩ ball b (R + dist a b)) / μ (ball b (R + dist a b))) *
-          (μ (ball b (R + dist a b)) / μ (ball a R))) atTop := limsup_le_limsup hle
-    _ ≤ limsup (fun R : ℝ ↦ μ (s ∩ ball b (R + dist a b)) / μ (ball b (R + dist a b))) atTop *
-          limsup (fun R : ℝ ↦ μ (ball b (R + dist a b)) / μ (ball a R)) atTop := by
-        simpa only [Pi.mul_def] using ENNReal.limsup_mul_le'
-          (u := fun R : ℝ ↦ μ (s ∩ ball b (R + dist a b)) / μ (ball b (R + dist a b)))
-          (v := fun R : ℝ ↦ μ (ball b (R + dist a b)) / μ (ball a R))
-          (Or.inr (by rw [h1]; exact ENNReal.one_ne_top))
-          (Or.inr (by rw [h1]; exact one_ne_zero))
-    _ = limsup (fun R : ℝ ↦ μ (s ∩ ball b R) / μ (ball b R)) atTop := by
-        rw [h1, mul_one]
-        simpa only [Function.comp_def, Filter.map_add_atTop_eq] using
-          Filter.limsup_comp (fun R : ℝ ↦ μ (s ∩ ball b R) / μ (ball b R)) (· + dist a b) atTop
+  have hstep :
+      limsup (fun R : ℝ ↦ μ (s ∩ ball a R) / μ (ball a R)) atTop ≤
+        limsup (fun R : ℝ ↦ μ (s ∩ ball b (R + dist a b)) / μ (ball b (R + dist a b))) atTop := by
+    calc
+      limsup (fun R : ℝ ↦ μ (s ∩ ball a R) / μ (ball a R)) atTop
+        ≤ limsup ((fun R : ℝ ↦ μ (s ∩ ball b (R + dist a b)) / μ (ball b (R + dist a b))) *
+            (fun R : ℝ ↦ μ (ball b (R + dist a b)) / μ (ball a R))) atTop :=
+          limsup_le_limsup (by simpa only [Pi.mul_apply] using hle)
+      _ = limsup (fun R : ℝ ↦ μ (s ∩ ball b (R + dist a b)) / μ (ball b (R + dist a b))) atTop :=
+          ENNReal.limsup_mul_of_right_tendsto_one
+            (μ.tendsto_addHaar_ball_add_const_div_addHaar_ball b a (dist a b))
+  have hshift :
+      limsup (fun R : ℝ ↦ μ (s ∩ ball b (R + dist a b)) / μ (ball b (R + dist a b))) atTop =
+        limsup (fun R : ℝ ↦ μ (s ∩ ball b R) / μ (ball b R)) atTop := by
+    simpa only [Function.comp_def, Filter.map_add_atTop_eq] using
+      Filter.limsup_comp (fun R : ℝ ↦ μ (s ∩ ball b R) / μ (ball b R)) (· + dist a b) atTop
+  exact hstep.trans_eq hshift
 
-/-- The upper asymptotic ball density of a set with respect to an additive Haar measure is
-independent of the basepoint. -/
+/-- On a finite-dimensional real normed space, the upper asymptotic ball density of a set with
+respect to an additive Haar measure is independent of the basepoint. -/
 theorem limsup_addHaar_inter_ball_div_eq (s : Set E) (a b : E) :
     limsup (fun R : ℝ ↦ μ (s ∩ ball a R) / μ (ball a R)) atTop =
       limsup (fun R : ℝ ↦ μ (s ∩ ball b R) / μ (ball b R)) atTop :=
   le_antisymm (μ.limsup_addHaar_inter_ball_div_le s a b)
     (μ.limsup_addHaar_inter_ball_div_le s b a)
 
-/-- Nonzero real scaling preserves the upper asymptotic ball density of a set at a fixed basepoint
-with respect to an additive Haar measure, in every finite dimension (including dimension `0`). -/
+/-- On a finite-dimensional real normed space, nonzero scaling over any normed field `𝕜` acting on
+`E` preserves the upper asymptotic ball density of a set at a fixed basepoint `a` with respect to
+an additive Haar measure, in every finite dimension (including dimension `0`). -/
 @[simp]
-theorem limsup_addHaar_smul_inter_ball_div {c : ℝ} (hc : c ≠ 0) (s : Set E) (a : E) :
+theorem limsup_addHaar_smul_inter_ball_div {𝕜 : Type*} [NormedField 𝕜] [NormedSpace 𝕜 E]
+    {c : 𝕜} (hc : c ≠ 0) (s : Set E) (a : E) :
     limsup (fun R : ℝ ↦ μ ((c • s) ∩ ball a R) / μ (ball a R)) atTop =
       limsup (fun R : ℝ ↦ μ (s ∩ ball a R) / μ (ball a R)) atTop := by
   rw [μ.limsup_addHaar_inter_ball_div_eq (c • s) a (c • a)]
   exact μ.limsup_addHaar_smul_inter_ball_smul_div hc s a
 
-example {c : ℝ} (hc : c ≠ 0) (s : Set E) (a : E) :
+example {𝕜 : Type*} [NormedField 𝕜] [NormedSpace 𝕜 E]
+    {c : 𝕜} (hc : c ≠ 0) (s : Set E) (a : E) :
     limsup (fun R : ℝ ↦ μ ((c • s) ∩ ball a R) / μ (ball a R)) atTop =
       limsup (fun R : ℝ ↦ μ (s ∩ ball a R) / μ (ball a R)) atTop := by
   simp [hc]
 
-/-- Self-isometries preserve the upper asymptotic ball density of a set with respect to an additive
-Haar measure. -/
+example {c : ℝ} (hc : c ≠ 0) (s : Set E) :
+    limsup (fun R : ℝ ↦ μ ((c • s) ∩ ball 0 R) / μ (ball (0 : E) R)) atTop =
+      limsup (fun R : ℝ ↦ μ (s ∩ ball 0 R) / μ (ball (0 : E) R)) atTop := by
+  simp [hc]
+
+example {c : ℝ} (hc : c ≠ 0) (s : Set E) (a : E) :
+    limsup (fun R : ℝ ↦ μ ((c • s) ∩ ball (c • a) R) / μ (ball (c • a) R)) atTop =
+      limsup (fun R : ℝ ↦ μ (s ∩ ball (c • a) R) / μ (ball (c • a) R)) atTop := by
+  simp [hc]
+
+/-- On a finite-dimensional real normed space, self-isometries preserve the upper asymptotic ball
+density of a set with respect to an additive Haar measure. -/
 theorem limsup_addHaar_image_inter_ball_div_of_isometry
     {f : E → E} (hf : Isometry f) (s : Set E) (a : E) :
     limsup (fun R : ℝ ↦ μ (f '' s ∩ ball a R) / μ (ball a R)) atTop =
@@ -201,14 +175,16 @@ theorem limsup_addHaar_image_inter_ball_div_of_isometry
   rw [μ.limsup_addHaar_inter_ball_div_eq (f '' s) a (f a)]
   refine limsup_congr (Eventually.of_forall fun R ↦ ?_)
   have hnum : μ (f '' s ∩ ball (f a) R) = μ (s ∩ ball a R) := by
-    rw [← Set.image_inter_preimage, hf.preimage_ball, μ.addHaar_image_of_isometry hf]
+    rw [← Set.image_inter_preimage, hf.preimage_ball,
+      μ.measure_image_of_isAddLeftInvariant_of_isometry hf]
   have hden : μ (ball (f a) R) = μ (ball a R) := by
     rw [μ.addHaar_ball_center (f a) R, μ.addHaar_ball_center a R]
   rw [hnum, hden]
 
-/-- Isometric additive actions (in particular, translations) preserve the upper asymptotic ball
-density of a set with respect to an additive Haar measure. Marked `@[simp]` as the canonical
-normal-form rule matching Mathlib's `@[simp] Set.image_vadd`. -/
+/-- On a finite-dimensional real normed space, isometric additive actions (in particular,
+translations) preserve the upper asymptotic ball density of a set with respect to an additive Haar
+measure. Marked `@[simp]` as the canonical normal-form rule matching Mathlib's `scoped[Pointwise]`
+simp lemma `Set.image_vadd`. -/
 @[simp]
 theorem limsup_addHaar_vadd_inter_ball_div
     {G : Type*} [VAdd G E] [IsIsometricVAdd G E] (v : G) (s : Set E) (a : E) :
