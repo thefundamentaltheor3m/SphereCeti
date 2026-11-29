@@ -69,11 +69,6 @@ namespace MeasureTheory
 
 namespace Measure
 
-private theorem limsup_comp_of_map_eq {α : Type*} {l : Filter α} {g : α → α}
-    (hg : Filter.map g l = l) (u : α → ℝ≥0∞) :
-    limsup (fun x ↦ u (g x)) l = limsup u l := by
-  simpa only [hg, Function.comp_def] using Filter.limsup_comp u g l
-
 section General
 
 variable {E ι : Type*} [MeasurableSpace E] (μ : Measure E)
@@ -146,8 +141,8 @@ private theorem limsup_addHaar_inter_ball_div_le (s : Set E) (a b : E) :
           (Or.inr (by rw [h1]; exact one_ne_zero))
     _ = limsup (fun R : ℝ ↦ μ (s ∩ ball b R) / μ (ball b R)) atTop := by
         rw [h1, mul_one]
-        exact limsup_comp_of_map_eq (Filter.map_add_atTop_eq (dist a b))
-          (fun R : ℝ ↦ μ (s ∩ ball b R) / μ (ball b R))
+        simpa only [Function.comp_def, Filter.map_add_atTop_eq] using
+          Filter.limsup_comp (fun R : ℝ ↦ μ (s ∩ ball b R) / μ (ball b R)) (· + dist a b) atTop
 
 /-- The upper asymptotic ball density of a set with respect to an additive Haar measure is
 independent of the basepoint. -/
@@ -175,10 +170,11 @@ theorem limsup_addHaar_smul_inter_ball_div {c : ℝ} (hc : c ≠ 0) (s : Set E) 
       limsup (fun R : ℝ ↦ μ (s ∩ ball a R) / μ (ball a R)) atTop := by
   have hmap : Filter.map (fun R : ℝ ↦ |c| * R) atTop = atTop :=
     (OrderIso.mulLeft₀ |c| (abs_pos.mpr hc)).map_atTop
-  rw [μ.limsup_addHaar_inter_ball_div_eq (c • s) a (c • a),
-    ← limsup_comp_of_map_eq hmap
-      (fun R : ℝ ↦ μ ((c • s) ∩ ball (c • a) R) / μ (ball (c • a) R))]
-  simp_rw [μ.addHaar_smul_inter_ball_div hc s a]
+  rw [μ.limsup_addHaar_inter_ball_div_eq (c • s) a (c • a)]
+  symm
+  simpa only [Function.comp_def, hmap, μ.addHaar_smul_inter_ball_div hc s a] using
+    Filter.limsup_comp (fun R : ℝ ↦ μ ((c • s) ∩ ball (c • a) R) / μ (ball (c • a) R))
+      (fun R : ℝ ↦ |c| * R) atTop
 
 /-- Every self-isometry of a finite-dimensional real normed space preserves every additive Haar
 measure. -/
