@@ -56,7 +56,7 @@ def add_parser(commands):
     batch.add_argument("--new", action="store_true", help="batch: review PRs new to you, in queue order (needs no PR number)")
     batch.add_argument("--revised", action="store_true", help="batch: review PRs revised since your review first")
     batch.add_argument("--all", action="store_true", help="batch: revised, then new")
-    p.add_argument("--limit", type=int, help="batch size with --new/--revised/--all (default 1, at most 10)")
+    p.add_argument("--limit", type=int, help="batch size with --new/--revised/--all (default 1, at most 50)")
     posting = p.add_mutually_exclusive_group()
     posting.add_argument("--post", action="store_true",
                          help="publish the review record (the default for a live GitHub review); fail if policy forbids it")
