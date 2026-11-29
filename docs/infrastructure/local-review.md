@@ -170,11 +170,13 @@ CLI has no merge path.
 parsing (absent means off and empty):
 
 ```toml
-approving = false            # the switch
-approving_reviewers = []     # "user:ID" maintainers, a subset of authorized_reviewers
+approving = true             # the switch
+approving_reviewers = [...]  # "user:ID" maintainers, a subset of authorized_reviewers
 ```
 
-Both ship off and empty. A maintainer is added by a separately reviewed policy PR once they agree.
+Since 2026-11-25 approving is on, and every authorized reviewer is opted in (each confirmed by the
+maintainer). A later reviewer is added by a one-line policy PR once they agree. `--no-approve` opts
+out for one run.
 
 **Guards before inference, in order** (inside the review claim, after evidence preparation):
 `--no-approve` not given; the record is being posted (not `--no-post`, a dry run, or posting
@@ -192,7 +194,8 @@ model call. Otherwise it prints nothing then, and the result names the first fai
    author contest on your earlier record that this record leaves unanswered therefore blocks the
    approval. The PR's head and base are re-read and must be unchanged.
 4. The read-only decision (`sphereceti auto-approve-check`, `auto_approval.py`), never
-   hypothetical, must say `would_approve: true` for the same head and base. It covers scope, the
+   hypothetical, must say `would_approve: true` for the same head and base. It covers scope (only
+   library modules under `SphereCeti/`, never the root or the protected files), the
    trusted build and its tooling attestation, the compiled audit, the independent reviewer and
    the PR state.
 5. If your current review state already approves this head, nothing is written. As in the merge
@@ -247,13 +250,14 @@ The notice shows the selected provider and model, including defaults. On complet
 the models recorded for the attempts and the estimated USD cost of this run, including retries.
 Subscription estimates use list prices. Missing usage is displayed as unavailable.
 
-The claim lasts `TTL = 1800` seconds, the review's whole-run deadline (`RUN_TIMEOUT`).
+The claim lasts as long as the review's whole run may: `--run-timeout SECONDS`, else
+`SPHERECETI_RUN_TIMEOUT`, else 1800 seconds.
 
 **Live claims.** A claim counts only if it parses strictly, its GitHub comment author is its
 `actor` (`user:ID` from the API; a forged or relabelled claim is ignored), its state is
 `in_progress`, it names the PR's current head, and it has not expired. Its expiry must also lie
-within 30 minutes (plus 60 seconds of clock slack) of the comment's GitHub `updated_at`, so no
-claim outlives one run. Claims on an older head, expired claims and claims edited to
+within the longest allowed run, 7200 seconds (plus 60 seconds of clock slack), of the comment's
+GitHub `updated_at`, so no claim outlives one run. Claims on an older head, expired claims and claims edited to
 `finished`, `abandoned`, `yielded` or `paused` are ignored.
 
 **Race rule: post, then confirm.** Before posting, a live claim by another contributor stops
@@ -275,8 +279,8 @@ in the race, and still posts its own.
 or yielded for another contributor's claim is skipped with that reason and the batch continues.
 
 **Your own live claim** on the same head (a re-run after a crash, say) is never a blocker:
-the run refreshes your earliest live claim in place, with a new claim ID and a fresh 30-minute
-expiry, instead of posting another comment. It keeps that comment's position in the race.
+the run refreshes your earliest live claim in place, with a new claim ID and a fresh expiry (the
+run timeout), instead of posting another comment. It keeps that comment's position in the race.
 
 **On finish** the run edits the same comment, never adds another: `finished: <link to the
 posted review record>` for a complete, posted review; `Review paused · k of N rubrics completed
@@ -442,8 +446,44 @@ and review-only [rounds](https://github.com/TauCetiProject/TauCetiWorker#what-a-
 previous reviewer gets first chance at a revised PR. No TauCetiWorker code is used.
 
 `sphereceti reviews` is read-only (no model call, no GitHub write). It surveys the open queue
-once, with the same survey, planner and readiness rules as bare `review`, reads each candidate
-PR's comments, and lists your queue in sections:
+once, with the same survey, planner and readiness rules as bare `review`, and reads each candidate
+PR's comments. By default it fits on about one screen:
+
+```text
+Queue: 1 ready to merge · 19 revised · 26 new · 28 waiting on parents · 32 awaiting CI
+Ready to merge:
+  #57 erin  Prove the theta identity  (approve + merge)
+Revised since your review:
+  #64 CBirkbeck  Prove that the even presented lattice has no roo…  (author replied, unblocks 3)
+  #66 bob  Prove the contour deformation
+  … and 17 more (sphereceti reviews --all)
+New to you:
+  #121 CBirkbeck  Prove that the Fourier transform preserves radia…  (unblocks 2)
+  #55 carol  Prove the lower bound  (CI held)
+  … and 24 more (sphereceti reviews --all)
+28 PRs wait on a parent (biggest stacks: #64 ×3, #121 ×2, #132 ×2)
+32 PRs await CI (2 held for a maintainer's approval)
+Not ready: 6 yours, 5 failing CI, 1 conflicting
+Also: 14 of your follow-ups not ready yet; 3 already reviewed (sphereceti reviews --all)
+Next: sphereceti merge-ready --apply
+```
+
+- **Counts:** the first line counts each part of the queue.
+- **Top PRs:** the actionable sections (Ready to merge, Revised, Author replied, New) list their
+  top 8 in priority order, one short line each.
+- **Tags:** a tag appears only when it changes what to do: `unblocks N`, `CI held`,
+  `author replied`, `contested`, `history rewritten`, or the merge step.
+- **Collapsed counts:** waiting on authors, waiting on parents, awaiting CI and not ready are one
+  count line each.
+- **Next:** the line suggests one command:
+  - `sphereceti merge-ready --apply` when something is ready to merge;
+  - otherwise `sphereceti review --revised --limit N` for your follow-ups;
+  - otherwise `sphereceti review --new --limit N`.
+- **Progress:** stderr gets one line, `Reading 84 open PRs… done in 26s`, which updates in place on
+  a terminal.
+
+`--all` prints the full listing below, every PR with its reason. `-v`/`--verbose` prints the same
+and also each phase's progress lines. `--json` is unchanged.
 
 ```text
 Review queue for yvonne (thefundamentaltheor3m/SphereCeti, observed 2026-11-23T21:29:38Z)
@@ -530,10 +570,62 @@ Each entry gives the PR, author, title, short head, the reason and how long it h
 lookup (survey, comments, compare response, and for Ready to merge the branch rules, check runs,
 workflow runs, PR and its reviews) exits 2 and lists nothing.
 
+### How the queue is read
+
+`reviews`, bare `review` and batches read the open queue in **one GraphQL pass**
+(`sphereceti/bulk.py`). Two read-only queries run side by side, 50 PRs per page:
+- the survey's fields, in exactly `gh pr list --json`'s shape, so readiness is computed by the same
+  code;
+- each PR's comments with their author ids, in the shape the record readers check.
+
+They no longer read comments with one REST call per PR. On the live queue (53 PRs, 142 comments)
+both match `gh pr list` and the REST comments exactly.
+
+Per-PR REST reads remain only for what that pass cannot answer:
+- trusted-scope provenance for the human-review exception;
+- `compare` and commit reads for revised PRs and carry-over. Main's history is read 100 commits per
+  listing, not one commit per request;
+- held-run checks for fork PRs;
+- the merged state of a missing stack parent;
+- main's required checks, once;
+- the PR, its reviews and its runs for Ready to merge candidates.
+
+These reads run on a pool of 8 threads (`SPHERECETI_READ_WORKERS`), and results keep queue order.
+One survey reads current main once, and each exact-commit compare once.
+
+Results stay fail-closed:
+- A PR with more than 100 comments has the rest read through REST, for that PR only.
+- A queue that changes while it is read (a PR merging, opening or closing between pages) is read
+  again after 5, 15 and 30 seconds, with one progress line: `queue changed during the survey (a PR
+  merged or moved); re-reading…`. This applies to `reviews`, bare `review`, batches and
+  `merge-ready`. Only if it is still changing after the third retry does the command stop, with
+  `the open queue changed during the survey; rerun`.
+- These exit 2 at once, as before: a GraphQL error, an authentication failure, an exhausted rate
+  limit, or any other failed read.
+- A read refused by GitHub's **secondary** rate limit is retried after 5, 15 and 30 seconds. Only
+  reads are retried, never a write.
+- An exhausted **primary** limit fails at once and says when it resets.
+
+**Queue cache.** Facts that cannot change under their key are kept in the operator store
+(`<storage>/<repo>/queue-cache.json`):
+- a scope verdict, keyed by PR, head, base, head repository, current main, every status and check
+  in the PR's rollup, and the packaged merge-checks settings;
+- a commit's parents and tree;
+- a compare of two exact commits;
+- a merged stack parent.
+
+Current main, the PR list, comments, reviews and runs are read fresh on every run. A failed read is
+never cached. `--no-cache` (on `reviews` and `review`) neither reads nor writes the cache.
+
+The worker survey shares the bulk pass and the pool, but never the cache. The merge controller,
+`auto-approve-check`, the maintainer approval and posting do not use the cache or the bulk pass.
+They keep their own fresh per-PR reads.
+
 `sphereceti review --new --limit N`, `--revised --limit N` (your follow-ups: revised, then author
 replied) or `--all --limit N` (follow-ups, then new) reviews up to N **distinct** PRs (default 1,
-at most 10) from that section, one at a time, each exactly as `review N` would. Follow-ups use the
-normal follow-up mode (`commit`), not `--mode manual`. Before each item the queue is surveyed
+at most 50; the `Next:` line suggests at most 10) from that section, one at a time, each exactly
+as `review N` would. Follow-ups use the normal follow-up mode (`commit`), not `--mode manual`.
+Before each item the queue is surveyed
 again and eligibility rechecked, and the review is bound to the head it selected. A PR that moved
 before its review, or left the section (became a draft, not ready, or reviewed), is skipped with
 its reason. If the head moves during the review, the batch reports it and leaves the new revision
@@ -558,6 +650,83 @@ budget. `--json` prints `sphereceti.review-batch/v1` (`items` with each outcome,
 summary, `skipped`, `untouched`, `reviewed`, `posted`, `stopped`, `line`, `lines`). Exit codes: 2 for a failed lookup,
 1 if a review ended in error, else 0. Without these flags, bare `review` still reviews one PR.
 
+## Merge-ready sweep (maintainers)
+
+`sphereceti merge-ready` does, as the invoking maintainer's own `gh` identity, what a maintainer
+does by hand for each PR in Ready to merge. It updates the branch if it is behind, approves, and
+merges, one PR at a time. **Without `--apply` it is a dry run**: it reads everything and prints the
+plan, and writes nothing.
+
+```text
+sphereceti merge-ready                    # the plan
+sphereceti merge-ready --apply --limit 3  # act: at most three merges
+```
+
+**Candidates** are the Ready-to-merge PRs (found through the fast queue path). It also takes PRs
+whose accepted 10/10 record is on an older head that carries over to the current one through
+update-branch merges, for example a PR this sweep updated earlier. They are taken one at a time,
+stack roots first. A PR whose runs are held for approval is reported, not touched.
+
+For each candidate, everything is first read again **fresh**, never from the queue cache:
+- the PR: open, not a draft, base `main`, the same head as listed, not conflicting;
+- its record, on this head or carried over to it;
+- current main;
+- how far behind main it is;
+- its CI;
+- its reviews.
+
+Then:
+1. **Behind main:** it updates the branch.
+   - The call is `PUT pulls/N/update-branch` with `expected_head_sha` set to the listed head.
+   - It waits up to 3 minutes for the new head, and then requires that the record carries over to it
+     (#156's rule: update merges only, the same change, no review inputs changed on main).
+   - It then waits until every check on the new head has finished, not only the required ones.
+     The trusted run posts `trusted-scope` (the expected human-review failure) before
+     `trusted-build` and `trusted-merge`, so all three must have been posted. The wait is bounded
+     by `--wait-ci MIN` (default 20) and reads once a minute.
+   - Once everything has finished, it judges the head as Ready to merge does. The authenticated
+     scope exception passes; held runs are held; any other failure skips the PR, naming the
+     failing check (or saying the scope exception could not be authenticated). A timeout also
+     skips the PR, with the reason.
+2. **Approval:** if you have no approval of this head, it submits one APPROVE.
+   - The approval is pinned to the head (`commit_id`), and its body links the record.
+   - It never approves your own PR: that PR is skipped unless another maintainer has approved this
+     head. It never approves over your own CHANGES_REQUESTED: that PR is skipped too.
+   - Anyone else's outstanding change request also skips the PR.
+3. **Merge:** `PUT pulls/N/merge`, `merge_method=squash`, `sha` = the head.
+   - The head is read again just before the call; if it moved, the PR is skipped.
+   - On HTTP 405 or 409 it reads the PR again, reports it and moves on. It never retries.
+4. **Next PR:** the queue is read again before the next PR, since main has moved. The rest may now
+   be behind, and step 1 handles them.
+
+**Safety.**
+- Before every merge, it looks for a live "reviewing now" claim on any open PR. A review in progress
+  pauses the sweep, reading once a minute up to `--wait-review MIN` (default 30). After that the sweep
+  stops with `a review is in progress on #N; rerun later`. An update is not made under a review of
+  that same head.
+- Any unexpected error, and any write it cannot confirm, stops the whole sweep. Every write is
+  confirmed by reading the PR or the response:
+  - the new head after an update;
+  - an APPROVED review of that commit;
+  - `merged: true` on the PR.
+- Stacked, draft and conflicting PRs are never touched.
+
+**After each merge**, it lists the open PRs based on the merged branch: `#X is stacked on #N (now
+merged): retarget to main`, or `GitHub already retargeted it to main` when GitHub did.
+`--retarget-children` changes only their base to `main`, through the API. It never pushes to anyone's
+branch.
+
+**Output.** One line per PR, then the accepted-10/10 PRs that are not mergeable (with the reason),
+and a summary. Per-PR outcomes are `updated`, `approved`, `merged`, or `skipped: <reason>`. Progress
+goes to stderr; `--quiet` hides it.
+
+`--json` prints `sphereceti.merge-ready/v1`:
+- `items`, each with `actions`, `outcome`, `reason`, `record`, and `updated_head` / `approval` /
+  `merge_commit` where they apply;
+- `children`, `not_ready`, `counts` and `stopped`.
+
+Exit status is 1 when the sweep stopped, 2 when the queue could not be read, and 0 otherwise.
+
 ## What the terminal says
 
 Before any provider call (after the exact evidence is prepared), `review N` and bare `review`
@@ -578,7 +747,12 @@ At the end it prints one summary line and a concrete next action:
 10/10 approve · posted https://github.com/thefundamentaltheor3m/SphereCeti/pull/54#issuecomment-1 · official
 4/10 reviewed · stopped: blocked on attribution · posted <URL> · advisory
 Next: author: address attribution (see record); rerun after the head changes
+10/10 reviewed · blocked: scope · changes requested: api-design, documentation · posted <URL> · official
+Next: author: address scope, api-design, documentation (see record); rerun after the head changes
 ```
+
+The result block above it opens with `Review #N: <completion>`. Whether the record counts as
+official or advisory is said once, on the summary line.
 
 - **Counts:** rubrics with a verdict on this head out of those requested; `approve` when all of
   them approve, else `reviewed`. A review that stops early names the first blocking rubric and
@@ -586,10 +760,18 @@ Next: author: address attribution (see record); rerun after the head changes
   unavailable (not authenticated|quota exhausted|rate limited)` from the archived attempts'
   error kinds, `provider failed to start` (every rubric ended without a verdict and without the
   model touching a file), `blocked on <rubric>`, an engine error, or `budget or round limit
-  reached`. A complete review with requested changes says `changes requested: <rubrics>`.
-- **Posting:** `posted <URL> · official` (an authorized reviewer's record) or `· advisory`,
-  `not posted: <reason>`, or `publication interrupted`.
-- **Next action:** `author: address <rubric> (see record); rerun after the head changes`;
+  reached`. A complete review with findings says `blocked: <rubrics>` and `changes requested:
+  <rubrics>`.
+- **Posting:** `posted <URL> · official`, or `· advisory (<why>)`, `not posted: <reason>`, or
+  `publication interrupted`.
+  - Official requires both: the posted record itself is not advisory (its `advisory` field), and
+    the publisher is an authorized reviewer. Authorization alone never makes it official.
+  - The reasons come from the record's evidence. Examples: `installed tooling is not approved main;
+    reinstall`, `partial`, `reviewed tooling is not approved main`, `missing approved context`,
+    `not an authorized reviewer`.
+  - `--json` carries `official` and `advisory_reasons`.
+- **Next action:** `author: address <rubrics> (see record); rerun after the head changes`, naming
+  every blocked rubric and then every rubric that requested changes, as on the summary line;
   ``run `sphereceti review-check-sandbox --compare-path --compare-tmpdir` `` after a provider
   startup failure; sign in again, wait for the usage window, or rerun later for a provider that
   is down; ``publication was interrupted; run `sphereceti review-publish RUN` `` (RUN is the run id
@@ -598,8 +780,49 @@ Next: author: address attribution (see record); rerun after the head changes
   the record`; `run again without --dry-run to review`; or `none: every rubric approves`.
 
 `--json` carries the same as `plan` (`line`, `pr`, `head`, `base`, `providers`, `models`,
-`posting`) and `summary` (`line`, `reviewed`, `total`, `first_blocking`, `stop`, `posted`,
+`posting`) and `summary` (`line`, `reviewed`, `total`, `first_blocking`, `findings`, `stop`, `posted`,
 `official`, `next_action`); bare `review` adds both at the top level of its selection report.
+
+### Progress lines
+
+During the long steps, `review` (explicit, bare and batches) and `reviews --verbose` write short
+progress lines to **stderr**, each stamped with the local time. Plain `reviews` writes one line
+instead: `Reading N open PRs… done in 26s`. Stdout keeps the plan, summary and `--json`
+document unchanged. `--quiet` turns them off. They print on a terminal and off one (logs, CI), but
+counters behave differently. On a terminal they overwrite one line, at most every two seconds.
+Elsewhere they print every tenth item and the last, so a log never gets carriage returns.
+
+```text
+[19:02:11] Surveying open PRs… (49 open)
+[19:02:41]   scope 10/49
+[19:03:43] Surveying open PRs… done in 1m32s
+[19:03:44] Preparing evidence for #63 at 9c587b5 (fetching pinned sources…)
+[19:04:26] Evidence for #63 ready in 42s
+[19:04:27] Posting "reviewing now" claim on #63…
+[19:04:28] claim posted: https://github.com/thefundamentaltheor3m/SphereCeti/pull/63#issuecomment-1
+[19:04:28] Rubric 1/10 correctness: running (codex gpt-6.2-sol (medium))…
+[19:06:38] Rubric 1/10 correctness: approve (2m10s, est. $0.07)
+...
+[19:31:02] Posting record…
+[19:31:04] posted https://github.com/thefundamentaltheor3m/SphereCeti/pull/63#issuecomment-2
+```
+
+- **Survey:** the open-PR count, then `scope i/N` as each PR's CI and trusted-scope provenance is
+  read, then the total time.
+- **`reviews`:** the survey, then `reading comments i/N`.
+- **Evidence:** start and finish of the pinned source preparation.
+- **Claim:** posted, refreshed (your own live claim) or yielded.
+- **Rubrics:** a start line when the engine begins a rubric, with provider and model. A finish
+  line gives its verdict, duration and cost (`est.` when the engine estimated it). A rubric
+  already current at this head and not re-run says `reused`. The CLI polls the engine's own
+  ledger: its write-ahead `in_flight` marker and each finished case file. The engine needs no
+  callback, and the result is never affected.
+- **Stops and posting:** `stopped early: <reason>` (e.g. `usage unknown`, `daily budget`), then
+  `Posting record…` and `posted <URL>` or `record not posted: <reason>`. With maintainer
+  approvals enabled, one more line says `approval: submitted` or `not submitted (<reason>)`.
+
+Bare `review` still prints its selection line (`Reviewing #63 (head 9c587b5): …`) and batches their
+`[i/N] #PR …` lines on stdout, as before.
 
 ## Evidence and authority
 
@@ -724,21 +947,42 @@ normal case files intact. Executed arms additionally require `--shadow-budget-us
 [evaluation](evaluation.md) for comparisons, labels and the allowance within the shared daily cap. Its spend is checkpointed into the shared daily ledger after each
 attempt, including unsuccessful runs. No archive is pushed. Daily and per-call reservations
 use upstream cost estimates; they are not a provider-enforced billing limit. Provider failures
-are errors, never approvals. Execution has a 30-minute limit and terminates its process group
-on timeout or interruption. Each provider attempt also has its own `--attempt-timeout` (default
+are errors, never approvals. Execution has a whole-run limit, and it terminates its process
+group on timeout or interruption.
+- The limit is `--run-timeout SECONDS` on `review` and batches, else the environment variable
+  `SPHERECETI_RUN_TIMEOUT`, else 1800. The flag wins.
+- It must be whole seconds from 60 to 7200. A bad value stops the run before any work.
+- The run's `result.json` records it as `run_timeout_s`. Each provider attempt also has its own `--attempt-timeout` (default
 600 seconds); see [when the worker stops spending](worker-execution.md#when-the-worker-stops-spending).
 
 ## Codex model selection and accounting
 
-`sphereceti review` uses `gpt-6.1-sol` when Codex is selected. Use `--codex-model MODEL` to
-choose a different model. The contributor CLI pins that choice, including the default.
+`sphereceti review` uses Sol 6.2 (`gpt-6.2-sol`) when Codex is selected. Use
+`--codex-model MODEL` to choose a different model, for example `--codex-model gpt-6.1-sol` for
+the previous default.
+
+Every Codex call also gets an explicit reasoning effort, `--codex-effort`, which defaults to
+`medium`. It is passed as `-c model_reasoning_effort=<effort>`, which takes precedence over
+`~/.codex/config.toml`, so a contributor's personal Codex configuration no longer changes a
+review. Before, each review silently inherited that setting, and the model's own default was
+`low`. The choices are `low`, `medium`, `high` and `xhigh`. These are the efforts that
+codex-cli 0.171.0's bundled catalog lists for the Sol models, without `max` and without `ultra`,
+which delegates to sub-agents that reviews withhold; `minimal` is not offered for them. Higher
+efforts take longer, and the attempt timeout still applies. The plan line and progress lines name
+the effort (`codex gpt-6.2-sol (medium)`). `result.json` records it as `codex_effort`, and the
+engine request's argument list carries it too. It is not part of the review record marker or any
+digest. Batch (`--new`, `--revised`, `--all`) and bare `review` use the same flag. `worker run`
+has its own `--codex-effort`, also defaulting to `medium` (it previously passed none), and records
+it in its receipt; its model default stays the engine's. The contributor CLI pins that choice, including the default.
 [`worker run --execute`](worker-execution.md) uses the engine's `gpt-5.6-sol` default with
 automatic Terra fallback unless the worker operator pins a model. Every dispatchable model must have a row in
 `runner/prices.json`; an unpriced model is rejected before any inference. The table carries
 the gpt-6 family from TauCetiReview [#172](https://github.com/TauCetiProject/TauCetiReview/pull/172)
 ([baf2e68](https://github.com/TauCetiProject/TauCetiReview/commit/baf2e680b43369805621e6ff0b6c984cab5e4ccb)),
 so `--codex-model gpt-6.1-sol` (Sol61: 2.00 input, 0.10 cached input, 10.00 output per million
-tokens) is accepted. The corrected rates and cache-write rates of
+tokens) is accepted. SphereCeti adds a local `gpt-6.2-sol` row, effective 2026-11-17, at the same
+standard and long-context (over 272,000 input tokens) rates, as listed on OpenAI's pricing page;
+no upstream TauCetiReview change prices it yet. The corrected rates and cache-write rates of
 [#175](https://github.com/TauCetiProject/TauCetiReview/pull/175)
 ([4684a52](https://github.com/TauCetiProject/TauCetiReview/commit/4684a52a03859a5e22ba2af736720426de373e1f))
 also apply, including `gpt-5.6-sol`'s 2026-08-21 window.
