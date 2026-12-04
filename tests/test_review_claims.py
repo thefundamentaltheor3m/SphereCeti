@@ -369,7 +369,7 @@ class ClaimCliTest(BareReviewHarness):
         self.assertEqual(run.returncode, 0, run.stderr)
         [comment] = self.claims()
         # Each fake Codex rubric reports tokens priced at $0.058 for the default model.
-        self.assertIn('Models used: codex/gpt-6.1-sol · Estimated usage cost: $0.58', comment['body'])
+        self.assertIn('Models used: codex/gpt-6.2-sol · Estimated usage cost: $0.58', comment['body'])
 
     def test_unknown_usage_never_displays_a_zero_cost(self):
         self.enable_posting()
@@ -377,7 +377,7 @@ class ClaimCliTest(BareReviewHarness):
         (self.fixture.bin / 'codex-no-usage').touch()
         run = self.run_cli('--provider', 'codex', '--auth', 'subscription', pr=47)
         [comment] = self.claims()
-        self.assertIn('codex/gpt-6.1-sol · Estimated usage cost: unavailable', comment['body'])
+        self.assertIn('codex/gpt-6.2-sol · Estimated usage cost: unavailable', comment['body'])
         self.assertNotIn('$0.00', comment['body'])
 
     def test_explicit_review_is_refused_then_forced(self):
@@ -385,8 +385,10 @@ class ClaimCliTest(BareReviewHarness):
         self.seed_claim()
         refused = self.run_cli(pr=47)
         self.assertEqual(refused.returncode, 2)
-        self.assertEqual(refused.stderr.strip(), 'sphereceti: PR #47: review in progress by @alice, 12 min left; '
-                                                 'rerun with --force-claim to review anyway')
+        # Progress lines (evidence preparation) precede the refusal on stderr.
+        self.assertEqual(refused.stderr.strip().splitlines()[-1],
+                         'sphereceti: PR #47: review in progress by @alice, 12 min left; '
+                         'rerun with --force-claim to review anyway')
         self.assertFalse(self.fixture.calls())
         self.assertEqual(self.writes(), [])
         forced = self.run_cli('--force-claim', pr=47, output='forced')
