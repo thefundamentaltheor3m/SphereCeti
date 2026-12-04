@@ -6,10 +6,7 @@ Authors: SphereCeti contributors
 
 module
 
-public import Mathlib.MeasureTheory.Integral.DominatedConvergence
-public import Mathlib.MeasureTheory.Integral.Prod
-public import Mathlib.MeasureTheory.Measure.Haar.InnerProductSpace
-public import Mathlib.Analysis.SpecialFunctions.Gaussian.FourierTransform
+public import SphereCeti.Analysis.GaussianKernel
 
 /-!
 # Continuity of Gaussian segment integrals
@@ -143,43 +140,18 @@ theorem integrable_prod_of_integrableOn_rpow {a b : ℂ}
     Integrable (fun q : E × ℝ ↦
       ‖g (a + q.2 * (b - a))‖ * Real.exp (-π * ‖q.1‖ ^ 2 * (a + q.2 * (b - a)).im))
       (volume.prod (volume.restrict (Ioc (0 : ℝ) 1))) := by
-  set n := Module.finrank ℝ E
-  -- The kernel norm is measurable along the segment: multiply back the measurable weight.
-  have hw : Measurable fun t : ℝ ↦ (a + t * (b - a)).im ^ (n / 2 : ℝ) :=
-    (Measurable.pow_const (by fun_prop) _)
+  -- The kernel norm is measurable along the segment: multiply back the measurable weight
+  -- `(Im z(t))^{n/2}`.
+  have hw : Measurable fun t : ℝ ↦ (a + t * (b - a)).im ^ (Module.finrank ℝ E / 2 : ℝ) :=
+    Measurable.pow_const (by fun_prop) _
   have hgmeas : AEStronglyMeasurable (fun t : ℝ ↦ ‖g (a + t * (b - a))‖)
       (volume.restrict (Ioc (0 : ℝ) 1)) := by
     refine (hg.aestronglyMeasurable.mul hw.aestronglyMeasurable).congr ?_
     filter_upwards [ae_restrict_mem measurableSet_Ioc] with t ht
-    have hs := hab t ht
-    rw [Pi.mul_apply, mul_assoc, ← Real.rpow_add hs, neg_add_cancel, Real.rpow_zero, mul_one]
-  have hFmeas : AEStronglyMeasurable (fun q : E × ℝ ↦
-      ‖g (a + q.2 * (b - a))‖ * Real.exp (-π * ‖q.1‖ ^ 2 * (a + q.2 * (b - a)).im))
-      (volume.prod (volume.restrict (Ioc (0 : ℝ) 1))) :=
-    hgmeas.comp_snd.mul (Continuous.aestronglyMeasurable (by fun_prop))
-  -- The Gaussian `exp(-π s ‖x‖²)` is integrable with total mass `(π / (π s))^{n/2} = s^{-n/2}`.
-  have hgauss (s : ℝ) (hs : 0 < s) : Integrable fun x : E ↦ Real.exp (-π * ‖x‖ ^ 2 * s) := by
-    have h := (GaussianFourier.integrable_cexp_neg_mul_sq_norm_add (V := E)
-      (b := ((π * s : ℝ) : ℂ)) (by simpa using mul_pos Real.pi_pos hs) 0 0).norm
-    refine h.congr (ae_of_all _ fun x ↦ ?_)
-    simp only [zero_mul, add_zero, Complex.norm_exp]
-    congr 1
-    simp only [neg_mul, neg_re, mul_re, ofReal_re, ofReal_im, zero_mul, sub_zero]
-    norm_cast
-    ring
-  have hmass (s : ℝ) (hs : 0 < s) :
-      ∫ x : E, Real.exp (-π * ‖x‖ ^ 2 * s) = s ^ (-(n / 2 : ℝ)) := by
-    have h := GaussianFourier.integral_rexp_neg_mul_sq_norm (V := E) (mul_pos Real.pi_pos hs)
-    rw [div_mul_cancel_left₀ Real.pi_ne_zero, Real.inv_rpow hs.le, ← Real.rpow_neg hs.le] at h
-    rw [← h]
-    congr 1 with x
-    ring_nf
-  refine (integrable_prod_iff' hFmeas).mpr ⟨?_, ?_⟩
-  · filter_upwards [ae_restrict_mem measurableSet_Ioc] with t ht
-    exact (hgauss _ (hab t ht)).const_mul _
-  · refine hg.congr ?_
-    filter_upwards [ae_restrict_mem measurableSet_Ioc] with t ht
-    simp only [norm_mul, norm_norm, Real.norm_of_nonneg (Real.exp_pos _).le]
-    rw [integral_const_mul, hmass _ (hab t ht)]
+    rw [Pi.mul_apply, mul_assoc, ← Real.rpow_add (hab t ht), neg_add_cancel, Real.rpow_zero,
+      mul_one]
+  refine (integrable_mul_rexp_neg_pi_mul_sq_norm_prod_restrict_iff measurableSet_Ioc hgmeas
+    (by fun_prop) hab).mpr ?_
+  simpa only [neg_div] using hg
 
 end SphereCeti.Contour
