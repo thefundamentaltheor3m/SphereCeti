@@ -6,7 +6,9 @@ Authors: SphereCeti contributors
 
 module
 
-public import SphereCeti.Contour.Segment
+public import SphereCeti.Analysis.SpecialFunctions.Gaussian.FourierTransform
+
+import SphereCeti.MeasureTheory.Integral.IntegralEqImproper
 
 /-!
 # The central-pair Fourier identity
@@ -41,24 +43,6 @@ open Complex MeasureTheory Set
 open scoped Real FourierTransform
 
 namespace SphereCeti.Contour
-
-/-- The substitution `u = 1/t` carries an integral over the ray `(1, ∞)` onto one over `(0, 1]`. -/
-private lemma integral_Ioi_one_eq_integral_Ioc (h : ℝ → ℂ) :
-    ∫ u in Ioi (1 : ℝ), h u = ∫ t in Ioc (0 : ℝ) 1, ((t : ℂ) ^ 2)⁻¹ * h t⁻¹ := by
-  have himage : (fun u : ℝ ↦ u⁻¹) '' Ioi 1 = Ioo 0 1 := by
-    rw [Set.image_inv_eq_inv, Set.inv_Ioi₀ one_pos, inv_one]
-  have hderiv : ∀ u ∈ Ioi (1 : ℝ), HasDerivWithinAt (fun u : ℝ ↦ u⁻¹) (-(u ^ 2)⁻¹) (Ioi 1) u :=
-    fun u hu ↦ (hasDerivAt_inv (by linarith [mem_Ioi.mp hu] : u ≠ 0)).hasDerivWithinAt
-  have hcov := integral_image_eq_integral_abs_deriv_smul measurableSet_Ioi hderiv
-    inv_injective.injOn fun t : ℝ ↦ ((t : ℂ) ^ 2)⁻¹ * h t⁻¹
-  rw [himage, ← integral_Ioc_eq_integral_Ioo] at hcov
-  rw [hcov]
-  refine setIntegral_congr_fun measurableSet_Ioi fun u hu ↦ ?_
-  have hu0 : (u : ℂ) ≠ 0 := ofReal_ne_zero.mpr (by linarith [mem_Ioi.mp hu])
-  rw [abs_neg, abs_of_pos (inv_pos.mpr (pow_pos (by linarith [mem_Ioi.mp hu]) 2)), inv_inv,
-    Complex.real_smul]
-  push_cast
-  field_simp
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
   [MeasurableSpace E] [BorelSpace E]
@@ -97,6 +81,7 @@ theorem fourier_centralComponent {k : ℕ} (hk : Module.finrank ℝ E = 2 * k) (
     rw [mul_pow, I_sq]
     ring
   rw [hlaw t ht.1, h1, h2, h3, inv_neg]
+  simp only [Complex.real_smul, ofReal_inv, ofReal_pow]
   ring
 
 end SphereCeti.Contour
