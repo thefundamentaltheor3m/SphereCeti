@@ -23,16 +23,12 @@ signed permutations:
 * `H₂ ∣[2] T = -H₂`, `H₃ ∣[2] T = H₄` and `H₄ ∣[2] T = H₃`;
 * `H₂ ∣[2] S = -H₄`, `H₃ ∣[2] S = -H₃` and `H₄ ∣[2] S = -H₂`.
 
-The central element `-1` acts trivially on all three.
-
 ## Main statements
 
 * `TauCeti.ModularForm.H₂_slash_T`, `TauCeti.ModularForm.H₃_slash_T`,
   `TauCeti.ModularForm.H₄_slash_T`: the action of `T`.
 * `TauCeti.ModularForm.H₂_slash_S`, `TauCeti.ModularForm.H₃_slash_S`,
   `TauCeti.ModularForm.H₄_slash_S`: the action of `S`.
-* `TauCeti.ModularForm.H₂_slash_neg_one`, `TauCeti.ModularForm.H₃_slash_neg_one`,
-  `TauCeti.ModularForm.H₄_slash_neg_one`: the action of `-1`.
 
 ## References
 
@@ -43,7 +39,7 @@ The central element `-1` acts trivially on all three.
 * The statements follow the `gauss2` branch of Sphere-Packing-Lean at commit
   `01f23eccf963c50250c9e48dd103e8cc88c36f85`, file
   `SpherePacking/ModularForms/JacobiTheta/SlashActions.lean` (`H₂_T_action`, `H₃_T_action`,
-  `H₄_T_action`, `H₂_S_action`, `H₃_S_action`, `H₄_S_action` and the `negI` actions). The proofs
+  `H₄_T_action`, `H₂_S_action`, `H₃_S_action`, `H₄_S_action`). The proofs
   in this file were written independently of that source; no proof text is copied from it.
 -/
 
@@ -114,23 +110,6 @@ theorem H₂_slash_S : H₂ ∣[(2 : ℤ)] S = -H₄ := by
   have h := SL_slash_S_slash_S 2 H₄
   rw [H₄_slash_S, SlashAction.neg_slash, neg_eq_iff_eq_neg] at h
   rw [h]
-  norm_num
-
-/-! ### The central element `-1` -/
-
-/-- `H₂ ∣[2] (-1) = H₂`. -/
-theorem H₂_slash_neg_one : H₂ ∣[(2 : ℤ)] (-1 : SL(2, ℤ)) = H₂ := by
-  rw [SL_slash_neg, SlashAction.slash_one]
-  norm_num
-
-/-- `H₃ ∣[2] (-1) = H₃`. -/
-theorem H₃_slash_neg_one : H₃ ∣[(2 : ℤ)] (-1 : SL(2, ℤ)) = H₃ := by
-  rw [SL_slash_neg, SlashAction.slash_one]
-  norm_num
-
-/-- `H₄ ∣[2] (-1) = H₄`. -/
-theorem H₄_slash_neg_one : H₄ ∣[(2 : ℤ)] (-1 : SL(2, ℤ)) = H₄ := by
-  rw [SL_slash_neg, SlashAction.slash_one]
   norm_num
 
 end TauCeti.ModularForm
