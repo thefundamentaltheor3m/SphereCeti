@@ -75,6 +75,8 @@ class Client:
     def call(self, endpoint, **kwargs):
         self.calls.append(endpoint)
         assert not kwargs.get('payload'), 'the queue never writes'
+        if '/actions/runs?head_sha=' in endpoint:
+            return [{'total_count': 0, 'workflow_runs': []}]  # a fork head's runs: none held
         if '/compare/' in endpoint:
             value = self.compare.get(endpoint.rsplit('/', 1)[1])
             if value is None:
@@ -185,15 +187,20 @@ class QueueTest(unittest.TestCase):
 
     def test_render_and_json_shape(self):
         report = self.classify([pr(2, title='A' * 80)])
-        self.assertEqual(set(report), {'schema', 'repository', 'actor', 'observed_at', 'order', 'sections',
-                                       'done', 'follow_ups_not_ready', 'main', 'not_ready_summary'})
+        self.assertEqual(set(report), {'schema', 'repository', 'actor', 'observed_at', 'order', 'ready_to_merge',
+                                       'sections',
+                                       'done', 'follow_ups_not_ready', 'blocked_by_parent', 'main',
+                                       'not_ready_summary'})
         self.assertEqual(report['schema'], SCHEMA)
         self.assertEqual(set(report['sections']), {'revised', 'author_replied', 'new', 'waiting_on_author',
                                                    'not_ready'})
         self.assertEqual(set(report['sections']['new'][0]), {'section', 'pr', 'author', 'title', 'head', 'base',
-                                                             'updated_at', 'waiting_seconds', 'reason', 'note'})
+                                                             'updated_at', 'waiting_seconds', 'reason', 'note',
+                                                             'unblocks', 'held_workflows'})
         text = render(report)
         self.assertIn('Revised since your review (0): none', text)
+        self.assertEqual(report['ready_to_merge'], {'items': [], 'not_ready': [], 'required_checks': []})
+        self.assertTrue(text.split('\n')[1].startswith('Ready to merge (0): none'))
         self.assertIn(f'  #2 bob "{"A" * 57}..." aaaaaaa: ready; no review by you; waiting 1h', text)
 
     def test_lookup_failures_raise_instead_of_guessing(self):
@@ -338,12 +345,16 @@ class BatchTest(unittest.TestCase):
         self.assertTrue(result['stopped'].startswith('#2: publication unconfirmed'))
         self.assertEqual((result['untouched'], result['items'][0]['outcome']), ([3, 4], 'publication unconfirmed'))
 
-    def test_default_limit_is_one_and_the_cap_is_ten(self):
+    def test_default_limit_is_one_and_the_cap_is_fifty(self):
         api = SurveyAPI([pr(2), pr(3)])
         run = FakeRun(api)
         self.assertEqual(self.batch(api, run, new=True)['reviewed'], 1)
-        with self.assertRaises(ReviewError):
-            self.batch(api, run, new=True, limit=11)
+        for bad in (0, 51):
+            with self.assertRaises(ReviewError):
+                self.batch(api, run, new=True, limit=bad)
+        api = SurveyAPI([pr(n) for n in range(2, 14)])
+        run = FakeRun(api)
+        self.assertEqual(self.batch(api, run, new=True, limit=50)['reviewed'], 12)  # beyond the old cap of 10
 
     def test_provider_failure_stops_with_no_further_calls(self):
         api = SurveyAPI([pr(2, ago=timedelta(hours=3)), pr(3)])
@@ -405,7 +416,7 @@ class BatchTest(unittest.TestCase):
                                        'reviewed', 'posted', 'stopped', 'line', 'lines', 'lookup_failed', 'failed'})
         self.assertEqual(result['schema'], BATCH_SCHEMA)
         self.assertEqual(set(result['items'][0]), {'pr', 'head', 'section', 'outcome', 'output', 'completion',
-                                                   'posting', 'posted', 'plan', 'summary'})
+                                                   'posting', 'posted', 'plan', 'summary', 'approval'})
         self.assertEqual(result['lines'], ['  #2: approved'])
 
 
@@ -424,7 +435,7 @@ class QueueCliTest(unittest.TestCase):
                     baseRefOid=self.fixture.tooling, updatedAt='2026-01-01T00:00:00Z', state='OPEN',
                     isDraft=False, mergeable='MERGEABLE',
                     statusCheckRollup=[{'__typename': 'CheckRun', 'status': 'COMPLETED', 'conclusion': 'SUCCESS'}],
-                    headRepository={'nameWithOwner': REPO})
+                    headRepository={'nameWithOwner': REPO}, baseRefName='main', headRefName='change-47')
         self.table = {'user': {'login': ME}, 'pr list': [item], 'poster_id': 7, 'accept_posts': False}
         (self.fixture.bin / 'gh.json').write_text(json.dumps(self.table))
 
@@ -442,7 +453,14 @@ class QueueCliTest(unittest.TestCase):
         self.assertEqual((report['schema'], report['actor']), (SCHEMA, ME))
         self.assertEqual([e['pr'] for e in report['sections']['new']], [47])
         text = self.run_cli('reviews')
-        self.assertIn('New to you (1):', text.stdout)
+        self.assertEqual(text.stdout, 'Queue: 0 ready to merge · 0 revised · 1 new\nNew to you:\n  #47 bob  Change 47\n'
+                                      'Next: sphereceti review --new --limit 1\n')
+        self.assertRegex(text.stderr, r'^Reading 1 open PRs… done in \d+s\n$')  # one line, off a terminal
+        full = self.run_cli('reviews', '--all')
+        self.assertIn('New to you (1):', full.stdout)
+        verbose = self.run_cli('reviews', '-v')
+        self.assertEqual(verbose.stdout, full.stdout.replace(full.stdout.split('\n')[0], verbose.stdout.split('\n')[0]))
+        self.assertIn('Surveying open PRs… (1 open)', verbose.stderr)
         del self.table['pr list']
         (self.fixture.bin / 'gh.json').write_text(json.dumps(self.table))
         failed = self.run_cli('reviews')
