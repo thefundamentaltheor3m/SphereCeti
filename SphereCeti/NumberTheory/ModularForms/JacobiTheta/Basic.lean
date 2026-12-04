@@ -10,6 +10,7 @@ public import Mathlib.Analysis.Complex.UpperHalfPlane.FunctionsBoundedAtInfty
 public import Mathlib.NumberTheory.ModularForms.JacobiTheta.Manifold
 public import TauCeti.NumberTheory.ModularForms.ThetaSeries.Basic
 import SphereCeti.NumberTheory.ModularForms.JacobiTheta.TwoVariable
+import TauCeti.NumberTheory.ModularForms.Cusps.Basic
 import TauCeti.NumberTheory.ModularForms.JacobiTheta.OneVariable
 import TauCeti.NumberTheory.ModularForms.ThetaSeries.Cusp
 
@@ -215,8 +216,9 @@ theorem tendsto_Θ₃_atImInfty : Tendsto Θ₃ atImInfty (𝓝 1) := by
 /-- `Θ₄ τ → 1` as `im τ → ∞`. -/
 theorem tendsto_Θ₄_atImInfty : Tendsto Θ₄ atImInfty (𝓝 1) := by
   have h : Tendsto (fun τ : ℍ ↦ (1 : ℝ) +ᵥ τ) atImInfty atImInfty := by
-    rw [UpperHalfPlane.atImInfty, tendsto_comap_iff]
-    simpa [Function.comp_def, UpperHalfPlane.vadd_im] using tendsto_comap
+    simpa only [TauCeti.Matrix.GeneralLinearGroup.upperRightHom_smul] using
+      UpperHalfPlane.tendsto_smul_atImInfty (g := Matrix.GeneralLinearGroup.upperRightHom (1 : ℝ))
+        (by simp [Matrix.GeneralLinearGroup.upperRightHom_apply])
   simpa [Function.comp_def, Θ₃_one_vadd] using tendsto_Θ₃_atImInfty.comp h
 
 /-- `H₂ τ → 0` as `im τ → ∞`. -/
