@@ -15,18 +15,20 @@ public import Mathlib.Analysis.SpecialFunctions.Gaussian.FourierTransform
 # Continuity of Gaussian segment integrals
 
 For a segment `z(t) = a + t (b - a)`, `0 < t ≤ 1`, and a kernel `g : ℂ → ℂ`, the Gaussian segment
-integral is the function `x ↦ ∫₀¹ g(z(t)) exp(πi ‖x‖² z(t)) (b - a) dt` on a real inner product
-space `E`.  If the segment lies in the closed upper half-plane and `‖g(z(t))‖` is integrable on
+integral is the function `x ↦ ∫₀¹ g(z(t)) exp(πi ‖x‖² z(t)) (b - a) dt` on a seminormed additive
+group `E`.  If the segment lies in the closed upper half-plane and `‖g(z(t))‖` is integrable on
 `(0, 1]`, then this function is continuous: `|exp(πi ‖x‖² z)| ≤ 1` for `Im z ≥ 0`.
 
-On a finite-dimensional space of dimension `n`, integrability of the real kernel
-`‖g(z(t))‖ exp(-π ‖x‖² Im z(t))` on `E × (0, 1]` already forces `‖g(z(t))‖` to be integrable on
-`(0, 1]`, since `Im z(t)` is bounded on the segment.  Conversely, if `z(t)` lies in the open upper
-half-plane for `0 < t ≤ 1`, then integrability of `‖g(z(t))‖ (Im z(t))^{-n/2}` on `(0, 1]` gives
-integrability of `‖g(z(t))‖ exp(-π ‖x‖² Im z(t))` on `E × (0, 1]`, since the Gaussian
-`exp(-π s ‖x‖²)` has total mass `s^{-n/2}`.  This is the integrability hypothesis of the Fourier
-identities of the left and central legs of the magic contour, so the Gaussian segment integrals of
-those legs are continuous.
+Let `μ` be a nonzero s-finite measure on `E`.  If the real kernel `‖g(z(t))‖ exp(-π ‖x‖² Im z(t))`
+is integrable on `E × (0, 1]` for `μ` times Lebesgue measure, then `‖g(z(t))‖` is integrable on
+`(0, 1]`, since `Im z(t)` is bounded on the segment.  Conversely, let `E` be a real inner product
+space of dimension `n` with Lebesgue measure, and let `z(t)` lie in the open upper half-plane for
+`0 < t ≤ 1`.  Then integrability of `‖g(z(t))‖ (Im z(t))^{-n/2}` on `(0, 1]` gives integrability of
+`‖g(z(t))‖ exp(-π ‖x‖² Im z(t))` on `E × (0, 1]`, since the Gaussian `exp(-π s ‖x‖²)` has total
+mass `s^{-n/2}`.  For Lebesgue measure on a finite-dimensional real inner product space, the
+integrability of the real kernel is the integrability hypothesis of the Fourier identities of the
+left and central legs of the magic contour, so the Gaussian segment integrals of those legs are
+continuous.
 
 ## Main statements
 
@@ -90,15 +92,14 @@ theorem continuous_segment_gaussian_integral {E : Type*} [SeminormedAddCommGroup
       (ae_of_all _ fun t ↦ mul_ne_zero (exp_ne_zero _) (sub_ne_zero.mpr hba))).mp ?_
     exact h.congr (ae_of_all _ fun t ↦ by simp only [smul_eq_mul]; ring)
 
-variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
-  [MeasurableSpace E] [BorelSpace E]
-
-/-- If `g(z(t)) exp(-π ‖x‖² Im z(t))` is absolutely integrable on `E × (0, 1]` along the segment
+/-- Let `μ` be a nonzero s-finite measure on `E`.  If `‖g(z(t))‖ exp(-π ‖x‖² Im z(t))` is
+integrable on `E × (0, 1]` for `μ` times Lebesgue measure, along the segment
 `z(t) = a + t (b - a)`, then `‖g(z(t))‖` is integrable on `(0, 1]`. -/
-theorem integrableOn_norm_of_integrable_prod {a b : ℂ} {g : ℂ → ℂ}
+theorem integrableOn_norm_of_integrable_prod {E : Type*} [SeminormedAddCommGroup E]
+    [MeasurableSpace E] {μ : Measure E} [SFinite μ] [NeZero μ] {a b : ℂ} {g : ℂ → ℂ}
     (hint : Integrable (fun q : E × ℝ ↦
       ‖g (a + q.2 * (b - a))‖ * Real.exp (-π * ‖q.1‖ ^ 2 * (a + q.2 * (b - a)).im))
-      (volume.prod (volume.restrict (Ioc (0 : ℝ) 1)))) :
+      (μ.prod (volume.restrict (Ioc (0 : ℝ) 1)))) :
     IntegrableOn (fun t : ℝ ↦ ‖g (a + t * (b - a))‖) (Ioc 0 1) := by
   -- Some slice `x₀` of the product is integrable on `(0, 1]`.
   obtain ⟨x₀, hx₀⟩ := hint.prod_right_ae.exists
@@ -127,6 +128,9 @@ theorem integrableOn_norm_of_integrable_prod {a b : ℂ} {g : ℂ → ℂ}
       _ ≤ _ := by
         gcongr
         exact him t ht
+
+variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
+  [MeasurableSpace E] [BorelSpace E]
 
 /-- Conversely, if `‖g(z(t))‖ (Im z(t))^{-n/2}` is integrable on `(0, 1]`, where `n` is the
 dimension of `E` and the segment `z(t) = a + t (b - a)` lies in the upper half-plane for
