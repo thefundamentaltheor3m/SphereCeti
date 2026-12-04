@@ -11,6 +11,7 @@ public import SphereCeti.NumberTheory.ModularForms.JacobiTheta.Basic
 import Mathlib.NumberTheory.ModularForms.Identities
 import TauCeti.NumberTheory.ModularForms.Basic
 import TauCeti.NumberTheory.ModularForms.Cusps.Basic
+import TauCeti.NumberTheory.ModularForms.ThetaSeries.Cubic
 
 /-!
 # Slash actions on the fourth powers of the Jacobi thetanullwerte
@@ -81,12 +82,14 @@ theorem H₄_slash_T : H₄ ∣[(2 : ℤ)] T = H₃ := by
 theorem H₃_slash_S : H₃ ∣[(2 : ℤ)] S = -H₃ := by
   ext τ
   have hτ : (τ : ℂ) ≠ 0 := τ.ne_zero
-  have hpow : ((-I * τ) ^ (1 / 2 : ℂ)) ^ 4 = -τ ^ 2 := by
-    rw [← cpow_mul_nat, (by norm_num : (1 / 2 : ℂ) * (4 : ℕ) = 2), cpow_two, mul_pow, neg_sq, I_sq,
-      neg_one_mul]
+  -- the square of TauCeti's inversion law `jacobiTheta (S • τ) ^ 2 = -i τ jacobiTheta τ ^ 2`
+  have h := congrArg (fun w : ℂ ↦ w ^ 2) (jacobiTheta_S_smul_sq τ)
   rw [ModularForm.SL_slash_apply, denom_S, Pi.neg_apply, H₃_def, H₃_def, Θ₃_def, Θ₃_def,
-    jacobiTheta_S_smul, mul_pow, hpow]
+    zpow_neg, zpow_two]
+  generalize jacobiTheta ((S • τ : ℍ) : ℂ) = a at h ⊢
+  generalize jacobiTheta (τ : ℂ) = b at h ⊢
   field_simp
+  linear_combination h + (τ : ℂ) ^ 2 * b ^ 4 * I_sq
 
 /-- `H₄ ∣[2] S = -H₂`. -/
 theorem H₄_slash_S : H₄ ∣[(2 : ℤ)] S = -H₂ := by
