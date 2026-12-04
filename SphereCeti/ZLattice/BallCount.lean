@@ -54,7 +54,8 @@ theorem finite_closedBall_inter_vadd {E : Type*} [NormedAddCommGroup E] [ProperS
     (L : Submodule ℤ E) [DiscreteTopology L] (p : E) (R : ℝ) :
     (closedBall (0 : E) R ∩ (p +ᵥ (L : Set E))).Finite := by
   have h : closedBall (0 : E) R ∩ (p +ᵥ (L : Set E)) = p +ᵥ (closedBall (-p) R ∩ (L : Set E)) := by
-    rw [Set.vadd_set_inter, Metric.vadd_closedBall, vadd_eq_add, add_neg_cancel]
+    rw [Set.vadd_set_inter, Metric.vadd_closedBall]
+    simp
   rw [h]
   exact (L.toAddSubgroup.finite_inter isBounded_closedBall).vadd_set
 
@@ -108,15 +109,14 @@ private theorem tendsto_ncard_closedBall_add_inter_div_volume [Nontrivial E] (L 
     Tendsto (fun R : ℝ ↦
         ((closedBall (0 : E) (R + c) ∩ L).ncard : ℝ) / volume.real (closedBall (0 : E) R))
       atTop (𝓝 (ZLattice.covolume L)⁻¹) := by
-  set n := finrank ℝ E
   have hcount := (tendsto_ncard_closedBall_inter_div_volume L).comp
     (tendsto_atTop_add_const_right atTop c tendsto_id)
-  -- The volumes of the balls of radii `R + c` and `R` have ratio `(1 + c / R) ^ n`.
+  -- The volumes of the balls of radii `R + c` and `R` have ratio `(1 + c / R) ^ finrank ℝ E`.
   have hratio : Tendsto (fun R : ℝ ↦
       volume.real (closedBall (0 : E) (R + c)) / volume.real (closedBall (0 : E) R))
       atTop (𝓝 1) := by
-    have hlim : Tendsto (fun R : ℝ ↦ (1 + c / R) ^ n) atTop (𝓝 1) := by
-      simpa using (((tendsto_const_nhds (x := c)).div_atTop tendsto_id).const_add 1).pow n
+    have hlim : Tendsto (fun R : ℝ ↦ (1 + c / R) ^ finrank ℝ E) atTop (𝓝 1) := by
+      simpa using (((tendsto_const_nhds (x := c)).div_atTop tendsto_id).const_add 1).pow _
     refine hlim.congr' ?_
     filter_upwards [eventually_gt_atTop (max 0 (-c))] with R hR
     have hR0 : 0 < R := lt_of_le_of_lt (le_max_left _ _) hR
@@ -124,8 +124,8 @@ private theorem tendsto_ncard_closedBall_add_inter_div_volume [Nontrivial E] (L 
     have hB1 : 0 < volume.real (closedBall (0 : E) 1) :=
       ENNReal.toReal_pos (measure_closedBall_pos volume 0 one_pos).ne' measure_closedBall_lt_top.ne
     rw [Measure.addHaar_real_closedBall' volume 0 hRc,
-      Measure.addHaar_real_closedBall' volume 0 hR0.le, mul_div_mul_right _ _ hB1.ne', ← div_pow,
-      add_div, div_self hR0.ne']
+      Measure.addHaar_real_closedBall' volume 0 hR0.le]
+    simp [one_add_div hR0.ne', div_pow, mul_div_mul_right _ _ hB1.ne']
   have hprod := hcount.mul hratio
   rw [mul_one] at hprod
   refine hprod.congr' ?_
@@ -148,8 +148,8 @@ theorem tendsto_ncard_closedBall_inter_vadd_div_volume [Nontrivial E] (L : Submo
   -- about `-p`, which lies between the balls of radii `R ∓ ‖p‖` about the origin.
   have hcard (R : ℝ) : (closedBall (0 : E) R ∩ (p +ᵥ (L : Set E))).ncard =
       (closedBall (-p) R ∩ (L : Set E)).ncard := by
-    rw [← Set.ncard_vadd_set (-p), Set.vadd_set_inter, Metric.vadd_closedBall, vadd_vadd,
-      neg_add_cancel, zero_vadd, vadd_eq_add, add_zero]
+    rw [← Set.ncard_vadd_set (-p), Set.vadd_set_inter, Metric.vadd_closedBall]
+    simp
   have hlow (R : ℝ) : (closedBall (0 : E) (R + -‖p‖) ∩ L).ncard ≤
       (closedBall (0 : E) R ∩ (p +ᵥ (L : Set E))).ncard :=
     hcard R ▸ Set.ncard_le_ncard (Set.inter_subset_inter_left _
