@@ -77,13 +77,14 @@ theorem ncard_le_of_subset_vadd_centeredBox {S : Set (EuclideanSpace ℝ ι)} (h
     Subtype.ext (EuclideanSpace.eq_of_sub_mem_smul_span_basisFun (hSbox q.2) (hSbox q'.2) hcR h)
   -- The repetition of `S` along `L` keeps the separation `r`.
   have hrep := EuclideanSpace.pairwise_le_dist_periodicRepetition hSbox hsep
-  have hmem (s : S) : (s : EuclideanSpace ℝ ι) ∈ EuclideanSpace.periodicRepetition S c :=
-    EuclideanSpace.subset_periodicRepetition S c s.2
+    (by rw [abs_of_pos hc, hcdef]; linarith)
+  have hmem (s : S) : (s : EuclideanSpace ℝ ι) ∈ S.periodicRepetition c :=
+    S.subset_periodicRepetition c s.2
   have hsep' : ∀ (z : L) (q q' : S), (z : EuclideanSpace ℝ ι) + q - q' ≠ 0 →
       r ≤ ‖(z : EuclideanSpace ℝ ι) + q - q'‖ := by
     intro z q q' hzqq'
-    have hzq := EuclideanSpace.add_mem_periodicRepetition z.2 (hmem q)
-    have hne' : (⟨_, hzq⟩ : EuclideanSpace.periodicRepetition S c) ≠ ⟨_, hmem q'⟩ := by
+    have hzq := (Set.add_mem_periodicRepetition_iff z.2).mpr (hmem q)
+    have hne' : (⟨_, hzq⟩ : S.periodicRepetition c) ≠ ⟨_, hmem q'⟩ := by
       intro h
       exact hzqq' (sub_eq_zero.mpr (congrArg Subtype.val h))
     have h := hrep hne'
