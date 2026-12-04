@@ -9,7 +9,7 @@ identity check and post-then-confirm discipline they follow. Each ignores the ot
 """
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import timedelta
 from pathlib import Path
 import json
@@ -19,7 +19,7 @@ import signal
 import sys
 import uuid
 
-from .local_review import RUN_TIMEOUT, ReviewError
+from .local_review import MAX_RUN_TIMEOUT, RUN_TIMEOUT, ReviewError, run_timeout
 from .review_records import RecordError, identity
 from .review_summary import plan, receipt_runs
 from .worker import WorkerError, commit, timestamp
@@ -27,7 +27,8 @@ from .worker_cli import load_json
 from .worker_leases import stamp, utcnow
 
 MARKER = "<!--sphereceti-review-claim:v1 "
-TTL = RUN_TIMEOUT          # one claim covers the review's whole-run deadline (30 minutes)
+TTL = RUN_TIMEOUT          # a claim covers the review's whole-run deadline (default 30 minutes)
+MAX_TTL = MAX_RUN_TIMEOUT  # the longest claim any client may post (--run-timeout's upper bound)
 SLACK = 60                 # tolerated clock difference between a client and GitHub, in seconds
 STATES = ("in_progress", "finished", "abandoned", "yielded", "paused")  # only in_progress is live
 FIELDS = {"repository", "pr", "head", "base", "actor", "login", "claim", "started_at", "expires_at",
@@ -147,7 +148,7 @@ def live(comments, context, now):
         claim = parse(comment, context["repository"], context["pr"])
         # GitHub's updated_at bounds the claimed expiry: no claim can outlive one run.
         if (claim and claim["state"] == "in_progress" and claim["head"] == context["head"]
-                and now < claim["expiry"] <= claim["updated"] + timedelta(seconds=TTL + SLACK)):
+                and now < claim["expiry"] <= claim["updated"] + timedelta(seconds=MAX_TTL + SLACK)):
             claims.append(claim)
     return sorted(claims, key=lambda c: (c["comment_id"], c["created"]))
 
@@ -165,6 +166,7 @@ class ReviewClaim:
 
     def __init__(self, project, prefs, *, force=False, expect=None, now=utcnow):
         self.project, self.force, self.expect, self.now = project, force, expect, now
+        self.ttl = TTL
         self.client = self.data = self.comment_id = None
         self.closed = False
         self.prefs = prefs
@@ -174,6 +176,7 @@ class ReviewClaim:
     def guard(self, args, report, policy, client):
         if self.expect and (report["head"] != self.expect["head"] or report["base"] != self.expect["base"]):
             raise ReviewError(f"PR #{report['pr']} changed since it was selected; run `sphereceti review` again")
+        self.ttl = run_timeout(args)  # the claim lasts exactly as long as the run may
         if args.post and not first_rubric_fits(args, self.prefs, report["repository"]):
             pass  # The engine will stop before its first rubric: the PR stays silent, no claim.
         elif args.post:
@@ -201,9 +204,11 @@ class ReviewClaim:
             raise ClaimRefused(f"PR #{report['pr']}: {describe(foreign[0], now)}; "
                                "rerun with --force-claim to review anyway")
         self.data = {**self.context, "actor": actor, "login": user["login"], "claim": uuid.uuid4().hex,
-                     "started_at": stamp(now), "expires_at": stamp(now + timedelta(seconds=TTL)),
+                     "started_at": stamp(now), "expires_at": stamp(now + timedelta(seconds=self.ttl)),
                      "state": "in_progress", "detail": None}
         own = [c for c in claims if c["actor"] == actor]
+        from .feedback import current as progress
+        progress().line(f'Posting "reviewing now" claim on #{report["pr"]}…')
         if own:
             # A re-run refreshes your earliest live claim in place: one comment, same position.
             self.comment_id = own[0]["comment_id"]
@@ -229,12 +234,16 @@ class ReviewClaim:
             self.abandon("claim not visible after posting")
             raise ReviewError("your review claim was not visible after posting; nothing was spent")
         winner = claims[0]
+        url = (f"https://github.com/{self.context['repository']}/pull/{self.context['pr']}"
+               f"#issuecomment-{self.comment_id}")
         if winner["actor"] != actor and not self.force:
+            progress().line(f"claim yielded to @{winner['author']}, whose claim is earlier: {url}")
             self.usage = f"{self.models} · No model calls"
             self.edit("yielded", winner["author"])
             self.closed = True
             raise ClaimYielded(f"PR #{report['pr']}: yielded to @{winner['author']}, whose claim is earlier; "
                                "nothing was spent", winner)
+        progress().line(f"claim {'refreshed' if own else 'posted'}: {url}")
 
     def edit(self, state, detail):
         data = {**self.data, "state": state, "detail": detail}
@@ -292,25 +301,43 @@ def note(receipt) -> str | None:
     return f"Claim {receipt['url']} marked {receipt['state']}."
 
 
-def run_claimed(args, project, prefs, *, expect=None, run=None, wrap=None):
-    """run_review with an advisory claim when it will post; abandon on any failure or signal."""
+def run_claimed(args, project, prefs, *, expect=None, run=None, wrap=None, approval=None):
+    """run_review with an advisory claim when it will post; abandon on any failure or signal.
+
+    An optional maintainer `approval` decides applicability inside the claim (before inference)
+    and acts after the review, before the claim is marked finished. `wrap` adds an outer guard
+    (e.g. the plan line) around both.
+    """
     from .local_review import run_review
     run = run or run_review
     claim = ReviewClaim(project, prefs, force=getattr(args, "force_claim", False), expect=expect)
+
+    @contextmanager
+    def guard(args, report, policy, client):
+        with claim.guard(args, report, policy, client):
+            with (approval.guard(args, report, policy, client) if approval else nullcontext()):
+                yield None
 
     def interrupted(signum, frame):
         raise KeyboardInterrupt("review stopped")
     prior = signal.signal(signal.SIGTERM, interrupted)
     try:
         try:
-            # `wrap` adds an outer guard (e.g. the plan line) around the claim's own guard.
-            result = run(args, project, prefs, guard=wrap(claim.guard) if wrap else claim.guard)
+            result = run(args, project, prefs, guard=wrap(guard) if wrap else guard)
         except BaseException as error:
             receipt = claim.abandon("interrupted" if isinstance(error, KeyboardInterrupt) else
                                     "review failed: " + (str(error) or type(error).__name__)[:200])
             if receipt and receipt["edit"] == "failed":
                 print("sphereceti review: " + note(receipt), file=sys.stderr)
             raise
+        if approval and not args.dry_run and not getattr(args, "read_records", False):
+            result["approval"] = approval.after(args, result)
+        from .feedback import current as progress
+        if result.get("approval"):
+            state = result["approval"].get("state")
+            progress().line("approval: " + ("submitted" if state == "submitted" else
+                                            "already approved on this head" if state == "existing" else
+                                            f"not submitted ({result['approval'].get('reason')})"))
         receipt = claim.finish(result)
         if receipt:
             result["claim"] = receipt
