@@ -288,8 +288,7 @@ theorem exists_isNormalized (C : Certificate d r) :
     have hab : 0 < (C.f 0).re / (𝓕 C.f 0).re := div_pos C.f_zero_pos C.fourier_zero_pos
     obtain ⟨c, hc, hcd⟩ : ∃ c : ℝ, 0 < c ∧ c ^ d * (𝓕 C.f 0).re = (C.f 0).re :=
       ⟨_, Real.rpow_pos_of_pos hab (1 / d), by
-        rw [← Real.rpow_natCast, ← Real.rpow_mul hab.le,
-          one_div_mul_cancel (Nat.cast_ne_zero.mpr hd.ne'), Real.rpow_one,
+        rw [one_div, Real.rpow_inv_natCast_pow hab.le hd.ne',
           div_mul_cancel₀ _ C.fourier_zero_pos.ne']⟩
     refine ⟨c * r, C.dilate hc, ?_, C.bound_dilate hc⟩
     rw [fourier_dilate_f_apply, dilate_f_apply, smul_zero, smul_zero, ← Complex.ofReal_pow]
