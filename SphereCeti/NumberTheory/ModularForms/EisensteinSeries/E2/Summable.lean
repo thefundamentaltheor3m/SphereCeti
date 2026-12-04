@@ -15,10 +15,10 @@ public import TauCeti.NumberTheory.ModularForms.QExpansion.Basic
 
 ## Main statements
 
-* `EisensteinSeries.analyticAt_cuspFunction_E2`: the cusp function of `E₂` of width `1` is analytic
-  at `0`.
-* `EisensteinSeries.E2_qExpansion_coeff`: the `q`-coefficients of `E₂` are `1` and `-24 σ₁(m)` for
-  `m ≥ 1`.
+* `TauCeti.EisensteinSeries.analyticAt_cuspFunction_E2`: the cusp function of `E₂` of width `1`
+  is analytic at `0`.
+* `TauCeti.EisensteinSeries.E2_qExpansion_coeff`: the `q`-coefficients of `E₂` are `1` and
+  `-24 σ₁(m)` for `m ≥ 1`.
 -/
 
 public section
@@ -26,7 +26,9 @@ public section
 open UpperHalfPlane
 open scoped ArithmeticFunction.sigma
 
-namespace EisensteinSeries
+namespace TauCeti.EisensteinSeries
+
+open _root_.EisensteinSeries
 
 /-- The cusp function of `E₂` of width `1` is analytic at `0`. -/
 theorem analyticAt_cuspFunction_E2 : AnalyticAt ℂ (cuspFunction 1 E2) 0 :=
@@ -40,4 +42,4 @@ theorem E2_qExpansion_coeff (m : ℕ) :
     (fun τ ↦ by simpa only [Function.Periodic.qParam, Complex.ofReal_one, div_one]
       using hasSum_qExpansion_E2 (z := τ)) m).symm
 
-end EisensteinSeries
+end TauCeti.EisensteinSeries

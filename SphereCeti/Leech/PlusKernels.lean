@@ -131,7 +131,8 @@ private noncomputable def numer (z : ℍ) : ℂ :=
 
 /-- `E₂`, `E₄` and `E₆` as functions with analytic cusp function. -/
 private noncomputable def e2 : TauCeti.UpperHalfPlane.analyticCuspSubring 1 :=
-  ⟨E2, TauCeti.UpperHalfPlane.mem_analyticCuspSubring.mpr analyticAt_cuspFunction_E2⟩
+  ⟨E2, TauCeti.UpperHalfPlane.mem_analyticCuspSubring.mpr
+    TauCeti.EisensteinSeries.analyticAt_cuspFunction_E2⟩
 
 private noncomputable def e4 : TauCeti.UpperHalfPlane.analyticCuspSubring 1 :=
   ⟨E₄, TauCeti.UpperHalfPlane.mem_analyticCuspSubring.mpr
@@ -159,10 +160,12 @@ private lemma numer_qExpansion_coeff_eq_zero {n : ℕ} (hn : n < 3) :
     rw [← coe_numerS, ← TauCeti.UpperHalfPlane.qExpansionRingHom_apply]
     simp only [numerS, map_add, map_sub, map_mul, map_pow, map_ofNat,
       TauCeti.UpperHalfPlane.qExpansionRingHom_apply, e2, e4, e6]
-  have h20 : (qExpansion 1 E2).coeff 0 = 1 := by simp [E2_qExpansion_coeff]
-  have h21 : (qExpansion 1 E2).coeff 1 = -24 := by simp [E2_qExpansion_coeff]
+  have h20 : (qExpansion 1 E2).coeff 0 = 1 := by
+    simp [TauCeti.EisensteinSeries.E2_qExpansion_coeff]
+  have h21 : (qExpansion 1 E2).coeff 1 = -24 := by
+    simp [TauCeti.EisensteinSeries.E2_qExpansion_coeff]
   have h22 : (qExpansion 1 E2).coeff 2 = -72 := by
-    rw [E2_qExpansion_coeff]
+    rw [TauCeti.EisensteinSeries.E2_qExpansion_coeff]
     norm_num [ArithmeticFunction.sigma_apply, Nat.prime_two.divisors]
   have h40 : (qExpansion 1 E₄).coeff 0 = 1 :=
     E_qExpansion_coeff_zero (k := 4) (by norm_num) ⟨2, rfl⟩
