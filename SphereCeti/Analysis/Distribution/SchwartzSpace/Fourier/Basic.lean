@@ -45,9 +45,12 @@ variable [CompleteSpace E]
 
 /-- Applying the Fourier transform twice to a Schwartz function reflects it:
 `𝓕 (𝓕 f) x = f (-x)`. -/
+@[simp]
 theorem fourier_fourier_apply (f : 𝓢(V, E)) (x : V) : 𝓕 (𝓕 f) x = f (-x) := by
   simpa only [fourier_coe] using
     f.integrable.fourier_fourier_apply (fourier_coe f ▸ (𝓕 f).integrable) f.continuous.continuousAt
+
+example (f : 𝓢(V, E)) (x : V) : 𝓕 (𝓕 (𝓕 (𝓕 f))) x = f x := by simp
 
 /-- The Fourier transform is an involution on even Schwartz functions. -/
 theorem fourier_fourier_of_even (f : 𝓢(V, E)) (hf : Function.Even ⇑f) : 𝓕 (𝓕 f) = f :=
