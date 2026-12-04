@@ -8,27 +8,28 @@ module
 
 public import Mathlib.MeasureTheory.Integral.DominatedConvergence
 public import Mathlib.MeasureTheory.Integral.Prod
-public import Mathlib.MeasureTheory.Measure.Haar.InnerProductSpace
 
 /-!
 # Continuity of Gaussian segment integrals
 
 For a segment `z(t) = a + t (b - a)`, `0 < t ≤ 1`, and a kernel `g : ℂ → ℂ`, the Gaussian segment
-integral is the function `x ↦ ∫₀¹ g(z(t)) exp(πi ‖x‖² z(t)) (b - a) dt` on a real inner product
-space `E`.  If the segment lies in the closed upper half-plane and `‖g(z(t))‖` is integrable on
+integral is the function `x ↦ ∫₀¹ g(z(t)) exp(πi ‖x‖² z(t)) (b - a) dt` on a seminormed additive
+group `E`.  If the segment lies in the closed upper half-plane and `‖g(z(t))‖` is integrable on
 `(0, 1]`, then this function is continuous: `|exp(πi ‖x‖² z)| ≤ 1` for `Im z ≥ 0`.
 
-On a finite-dimensional space, absolute integrability of `g(z(t)) exp(-π ‖x‖² Im z(t))` on
-`E × (0, 1]` already forces `‖g(z(t))‖` to be integrable on `(0, 1]`, since `Im z(t)` is bounded
-on the segment.  This is the integrability hypothesis of the Fourier identities of the left and
-central legs of the magic contour, so the Gaussian segment integrals of those legs are continuous.
+Let `μ` be a nonzero s-finite measure on `E`.  If the real kernel `‖g(z(t))‖ exp(-π ‖x‖² Im z(t))`
+is integrable on `E × (0, 1]` for `μ` times Lebesgue measure, then `‖g(z(t))‖` is integrable on
+`(0, 1]`, since `Im z(t)` is bounded on the segment.  For Lebesgue measure on a finite-dimensional
+real inner product space this is the integrability hypothesis of the Fourier identities of the
+left and central legs of the magic contour, so the Gaussian segment integrals of those legs are
+continuous.
 
 ## Main statements
 
 * `SphereCeti.Contour.continuous_segment_gaussian_integral`: continuity of a Gaussian segment
   integral along a segment in the closed upper half-plane.
-* `SphereCeti.Contour.integrableOn_norm_of_integrable_prod`: absolute integrability on
-  `E × (0, 1]` gives integrability of `‖g(z(t))‖` on `(0, 1]`.
+* `SphereCeti.Contour.integrableOn_norm_of_integrable_prod`: integrability of
+  `‖g(z(t))‖ exp(-π ‖x‖² Im z(t))` on `E × (0, 1]` gives integrability of `‖g(z(t))‖` on `(0, 1]`.
 -/
 
 public section
@@ -82,15 +83,14 @@ theorem continuous_segment_gaussian_integral {E : Type*} [SeminormedAddCommGroup
       (ae_of_all _ fun t ↦ mul_ne_zero (exp_ne_zero _) (sub_ne_zero.mpr hba))).mp ?_
     exact h.congr (ae_of_all _ fun t ↦ by simp only [smul_eq_mul]; ring)
 
-variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
-  [MeasurableSpace E] [BorelSpace E]
-
-/-- If `g(z(t)) exp(-π ‖x‖² Im z(t))` is absolutely integrable on `E × (0, 1]` along the segment
+/-- Let `μ` be a nonzero s-finite measure on `E`.  If `‖g(z(t))‖ exp(-π ‖x‖² Im z(t))` is
+integrable on `E × (0, 1]` for `μ` times Lebesgue measure, along the segment
 `z(t) = a + t (b - a)`, then `‖g(z(t))‖` is integrable on `(0, 1]`. -/
-theorem integrableOn_norm_of_integrable_prod {a b : ℂ} {g : ℂ → ℂ}
+theorem integrableOn_norm_of_integrable_prod {E : Type*} [SeminormedAddCommGroup E]
+    [MeasurableSpace E] {μ : Measure E} [SFinite μ] [NeZero μ] {a b : ℂ} {g : ℂ → ℂ}
     (hint : Integrable (fun q : E × ℝ ↦
       ‖g (a + q.2 * (b - a))‖ * Real.exp (-π * ‖q.1‖ ^ 2 * (a + q.2 * (b - a)).im))
-      (volume.prod (volume.restrict (Ioc (0 : ℝ) 1)))) :
+      (μ.prod (volume.restrict (Ioc (0 : ℝ) 1)))) :
     IntegrableOn (fun t : ℝ ↦ ‖g (a + t * (b - a))‖) (Ioc 0 1) := by
   -- Some slice `x₀` of the product is integrable on `(0, 1]`.
   obtain ⟨x₀, hx₀⟩ := hint.prod_right_ae.exists
