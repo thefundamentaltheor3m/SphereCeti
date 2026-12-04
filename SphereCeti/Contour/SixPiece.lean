@@ -8,6 +8,7 @@ module
 
 public import SphereCeti.Analysis.Fourier.Exchange
 public import SphereCeti.Contour.Legs
+public import SphereCeti.Contour.VerticalRay
 
 /-!
 # The six-piece magic contour component
@@ -25,14 +26,30 @@ component is an eigenfunction of the Fourier transform with eigenvalue `s`.
 
 * `SphereCeti.Contour.expKernel g r`: the kernel `z ↦ g z * exp(π i r z)`.
 * `SphereCeti.Contour.centralLeg Ψ`: the contour integral of `Ψ` along `[0, i]`.
-* `SphereCeti.Contour.verticalRay Ψ`: the integral `i ∫_{(1, ∞)} Ψ(t i) dt` along the vertical ray
-  from `i` to `i∞`.
 * `SphereCeti.Contour.sixPieceComponent gL gR gC gRay`: the six-piece component, a function on a
   real inner product space `E`.
+
+The left and right legs are `SphereCeti.Contour.leftLegs` and `SphereCeti.Contour.rightLegs`, and
+the vertical ray is `SphereCeti.Contour.verticalRay`.
 
 ## Main statements
 
 * `SphereCeti.Contour.fourier_sixPieceComponent`: the six-piece assembly.
+
+## References
+
+* M. Viazovska, *The sphere packing problem in dimension 8*, Annals of Mathematics 185 (2017),
+  991–1015, Section 4, where the eigenfunctions are integrals over the six pieces of this contour.
+* The definitions `expKernel`, `centralLeg`, `verticalRay` and `sixPieceComponent` and the
+  assembly `fourier_sixPieceComponent` follow the declarations of the same names in the `Contour`
+  section of `SphereCetiRoadmap/Suggested.lean` at commit `5c0a883`.  Their formal and informal
+  sources, the six-piece assemblies of Sphere-Packing-Lean
+  (`SpherePacking/MagicFunction/a/Eigenfunction.lean` and
+  `SpherePacking/MagicFunction/b/Eigenfunction.lean` at commit
+  `01f23eccf963c50250c9e48dd103e8cc88c36f85`), its blueprint and S. Hariharan's M4R thesis, are
+  recorded in `PROVENANCE.md` §4.  No proof text is copied from them.
+* The assembly specializes `MeasureTheory.Integrable.fourier_add_add_add_eq_smul_add` of
+  `SphereCeti/Analysis/Fourier/Exchange.lean` to the four pieces.
 -/
 
 public section
@@ -53,21 +70,17 @@ theorem expKernel_apply (g : ℂ → ℂ) (r : ℝ) (z : ℂ) :
     expKernel g r z = g z * cexp (π * I * r * z) :=
   (rfl)
 
+-- `expKernel_apply` fires only on an applied kernel `expKernel g r z`, and its right-hand side
+-- contains no `expKernel`, so it cannot loop.  The contour pieces `leftLegs`, `rightLegs`,
+-- `centralLeg` and `verticalRay` take the kernel unapplied, so `simp` leaves them unchanged.
+example (g : ℂ → ℂ) (z : ℂ) : expKernel g 0 z = g z := by simp
+
 /-- The central leg of the magic contour: the contour integral of `Ψ` along `[0, i]`. -/
 noncomputable def centralLeg (Ψ : ℂ → ℂ) : ℂ :=
   ∫ᶜ z in Path.segment 0 I, scalarOneForm Ψ z
 
 /-- The central leg is the contour integral of `Ψ` along `[0, i]`. -/
 theorem centralLeg_def (Ψ : ℂ → ℂ) : centralLeg Ψ = ∫ᶜ z in Path.segment 0 I, scalarOneForm Ψ z :=
-  (rfl)
-
-/-- The vertical ray of the magic contour: `i ∫_{(1, ∞)} Ψ(t i) dt`, the integral of `Ψ` along the
-ray from `i` to `i∞`. -/
-noncomputable def verticalRay (Ψ : ℂ → ℂ) : ℂ :=
-  I * ∫ t in Set.Ioi (1 : ℝ), Ψ (t * I)
-
-/-- The vertical ray is `i ∫_{(1, ∞)} Ψ(t i) dt`. -/
-theorem verticalRay_def (Ψ : ℂ → ℂ) : verticalRay Ψ = I * ∫ t in Set.Ioi (1 : ℝ), Ψ (t * I) :=
   (rfl)
 
 section Component
