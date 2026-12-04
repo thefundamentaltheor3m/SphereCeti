@@ -7,7 +7,7 @@ Authors: SphereCeti contributors
 module
 
 public import SphereCeti.E8.Lattice
-public import SphereCeti.Theta.E8
+public import TauCeti.NumberTheory.ModularForms.ThetaSeries.Eisenstein
 
 /-!
 # The E8 theta series
@@ -21,8 +21,9 @@ public section
 namespace SphereCeti.E8
 
 /-- The theta series of E8 is the normalized weight-four Eisenstein series `E₄`. -/
-theorem theta_eq_E4 : Theta.latticeTheta lattice = fun τ => Theta.E4 τ :=
-  Theta.theta_eq_E4_of_even_unimodular lattice integralPresentation integralPresentation_even
-    integralPresentation_unimodular
+theorem theta_eq_E4 : ZLattice.thetaSeries lattice = ModularForm.E₄ :=
+  (integralPresentation.isEven_real integralPresentation_even).thetaSeries_eq_E₄
+    (integralPresentation.isUnimodular_real integralPresentation_unimodular)
+    finrank_euclideanSpace_fin
 
 end SphereCeti.E8
