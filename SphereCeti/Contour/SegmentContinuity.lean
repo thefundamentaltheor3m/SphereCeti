@@ -94,30 +94,15 @@ theorem integrableOn_norm_of_integrable_prod {E : Type*} [SeminormedAddCommGroup
     IntegrableOn (fun t : ℝ ↦ ‖g (a + t * (b - a))‖) (Ioc 0 1) := by
   -- Some slice `x₀` of the product is integrable on `(0, 1]`.
   obtain ⟨x₀, hx₀⟩ := hint.prod_right_ae.exists
-  -- On the segment `Im z(t) ≤ M`, so `exp(-π ‖x₀‖² Im z(t))` has a positive lower bound.
-  set M := |a.im| + |(b - a).im|
-  have him (t : ℝ) (ht : t ∈ Ioc (0 : ℝ) 1) : (a + t * (b - a)).im ≤ M := by
-    have h1 : (a + t * (b - a)).im = a.im + t * (b - a).im := by simp
-    have h2 : t * (b - a).im ≤ |(b - a).im| := by
-      calc t * (b - a).im ≤ |t * (b - a).im| := le_abs_self _
-        _ = t * |(b - a).im| := by rw [abs_mul, abs_of_pos ht.1]
-        _ ≤ 1 * |(b - a).im| := by gcongr; exact ht.2
-        _ = |(b - a).im| := one_mul _
-    rw [h1]
-    linarith [le_abs_self a.im]
+  -- Multiplying the slice by `exp(π ‖x₀‖² Im z(t))`, continuous on `[0, 1]`, gives `‖g(z(t))‖`.
   have hexp (t : ℝ) : ‖g (a + t * (b - a))‖ = (‖g (a + t * (b - a))‖ *
       Real.exp (-π * ‖x₀‖ ^ 2 * (a + t * (b - a)).im)) *
         Real.exp (π * ‖x₀‖ ^ 2 * (a + t * (b - a)).im) := by
     rw [mul_assoc, ← Real.exp_add]
     simp
-  refine (hx₀.mul_const (Real.exp (π * ‖x₀‖ ^ 2 * M))).mono' ?_ ?_
-  · refine (hx₀.aestronglyMeasurable.mul (Continuous.aestronglyMeasurable (by fun_prop))).congr
-      (ae_of_all _ fun t ↦ (hexp t).symm)
-  · filter_upwards [ae_restrict_mem measurableSet_Ioc] with t ht
-    rw [Real.norm_of_nonneg (norm_nonneg _)]
-    calc ‖g (a + t * (b - a))‖ = _ := hexp t
-      _ ≤ _ := by
-        gcongr
-        exact him t ht
+  exact (IntegrableOn.mul_continuousOn_of_subset
+    (g' := fun t : ℝ ↦ Real.exp (π * ‖x₀‖ ^ 2 * (a + t * (b - a)).im)) hx₀ (by fun_prop)
+    measurableSet_Ioc isCompact_Icc Ioc_subset_Icc_self).congr_fun (fun t _ ↦ (hexp t).symm)
+    measurableSet_Ioc
 
 end SphereCeti.Contour
