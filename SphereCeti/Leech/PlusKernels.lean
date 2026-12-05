@@ -160,13 +160,7 @@ private lemma numer_qExpansion_coeff_eq_zero {n : ℕ} (hn : n < 3) :
     rw [← coe_numerS, ← TauCeti.UpperHalfPlane.qExpansionRingHom_apply]
     simp only [numerS, map_add, map_sub, map_mul, map_pow, map_ofNat,
       TauCeti.UpperHalfPlane.qExpansionRingHom_apply, e2, e4, e6]
-  have h20 : (qExpansion 1 E2).coeff 0 = 1 := by
-    simp [TauCeti.EisensteinSeries.E2_qExpansion_coeff]
-  have h21 : (qExpansion 1 E2).coeff 1 = -24 := by
-    simp [TauCeti.EisensteinSeries.E2_qExpansion_coeff]
-  have h22 : (qExpansion 1 E2).coeff 2 = -72 := by
-    rw [TauCeti.EisensteinSeries.E2_qExpansion_coeff]
-    norm_num [ArithmeticFunction.sigma_apply, Nat.prime_two.divisors]
+  have h20 : (qExpansion 1 E2).coeff 0 = 1 := by simp
   have h40 : (qExpansion 1 E₄).coeff 0 = 1 :=
     E_qExpansion_coeff_zero (k := 4) (by norm_num) ⟨2, rfl⟩
   have h60 : (qExpansion 1 E₆).coeff 0 = 1 :=
@@ -179,7 +173,7 @@ private lemma numer_qExpansion_coeff_eq_zero {n : ℕ} (hn : n < 3) :
   rw [hQ]
   interval_cases n <;>
     norm_num [pow_succ, PowerSeries.coeff_mul, Finset.Nat.antidiagonal_succ, map_ofNat,
-      h20, h21, h22, h40, h60, h41, h61, h42, h62]
+      ArithmeticFunction.sigma_apply, Nat.prime_two.divisors, h20, h40, h60, h41, h61, h42, h62]
 
 /-- The numerator of `φ` is `1`-periodic. -/
 private lemma periodic_numer : Function.Periodic (numer ∘ ofComplex) 1 := fun z ↦ by
