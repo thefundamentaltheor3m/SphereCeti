@@ -10,7 +10,7 @@ public import Mathlib.Algebra.Group.Pointwise.Set.Card
 public import Mathlib.Algebra.Module.ZLattice.Covolume
 public import Mathlib.Analysis.Convex.Measure
 public import Mathlib.MeasureTheory.Measure.Haar.InnerProductSpace
-public import TauCeti.Topology.MetricSpace.DiscreteAddSubgroup
+public import SphereCeti.Topology.MetricSpace.DiscreteAddSubgroup
 
 /-!
 # Lattice points in balls
@@ -47,17 +47,6 @@ open Filter Function Metric MeasureTheory Module Topology
 open scoped Pointwise
 
 namespace ZLattice
-
-/-- A translate `p + L` of a discrete `ℤ`-submodule `L` of a proper normed additive group has
-finitely many points in each closed ball. -/
-theorem finite_closedBall_inter_vadd {E : Type*} [NormedAddCommGroup E] [ProperSpace E]
-    (L : Submodule ℤ E) [DiscreteTopology L] (p : E) (R : ℝ) :
-    (closedBall (0 : E) R ∩ (p +ᵥ (L : Set E))).Finite := by
-  have h : closedBall (0 : E) R ∩ (p +ᵥ (L : Set E)) = p +ᵥ (closedBall (-p) R ∩ (L : Set E)) := by
-    rw [Set.vadd_set_inter, Metric.vadd_closedBall]
-    simp
-  rw [h]
-  exact (L.toAddSubgroup.finite_inter isBounded_closedBall).vadd_set
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
   [MeasurableSpace E] [BorelSpace E]
