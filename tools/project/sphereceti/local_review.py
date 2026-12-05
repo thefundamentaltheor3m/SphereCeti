@@ -99,8 +99,8 @@ def add_parser(commands):
     p.add_argument("--shadow-budget-usd", type=float, help="explicit per-invocation shadow allowance, within the shared daily cap")
     p.add_argument("--shadow", metavar="LABEL", help="fresh advisory arm; preserves the normal case files")
     p.add_argument("--claude-model")
-    p.add_argument("--codex-model", default="gpt-6.2-sol", help="exact Codex review model (default: %(default)s)")
-    p.add_argument("--codex-effort", choices=CODEX_EFFORTS, default="medium",
+    p.add_argument("--codex-model", default="gpt-6.1-sol", help="exact Codex review model (default: %(default)s)")
+    p.add_argument("--codex-effort", choices=CODEX_EFFORTS, default="high",
                    help="Codex reasoning effort, passed explicitly so personal Codex configuration "
                         "never changes a review (default: %(default)s)")
     p.add_argument("--kiro-model")
