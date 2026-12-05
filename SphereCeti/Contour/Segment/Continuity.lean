@@ -125,18 +125,17 @@ theorem integrable_prod_of_integrableOn_rpow {a b : ℂ}
     Integrable (fun q : E × ℝ ↦
       ‖g (a + q.2 * (b - a))‖ * Real.exp (-π * ‖q.1‖ ^ 2 * (a + q.2 * (b - a)).im))
       (volume.prod (volume.restrict (Ioc (0 : ℝ) 1))) := by
-  -- The kernel norm is measurable along the segment: multiply back the measurable weight
-  -- `(Im z(t))^{n/2}`.
-  have hw : Measurable fun t : ℝ ↦ (a + t * (b - a)).im ^ (Module.finrank ℝ E / 2 : ℝ) :=
-    Measurable.pow_const (by fun_prop) _
-  have hgmeas : AEStronglyMeasurable (fun t : ℝ ↦ ‖g (a + t * (b - a))‖)
-      (volume.restrict (Ioc (0 : ℝ) 1)) := by
-    refine (hg.aestronglyMeasurable.mul hw.aestronglyMeasurable).congr ?_
-    filter_upwards [ae_restrict_mem measurableSet_Ioc] with t ht
-    rw [Pi.mul_apply, mul_assoc, ← Real.rpow_add (hab t ht), neg_add_cancel, Real.rpow_zero,
-      mul_one]
-  refine (integrable_mul_rexp_neg_pi_mul_sq_norm_prod_restrict_iff measurableSet_Ioc hgmeas
-    (by fun_prop) hab).mpr ?_
+  -- Multiplying `hg`'s integrand by `(Im z(t))^{n/2}`, continuous on `[0, 1]`, gives `‖g(z(t))‖`.
+  have hgint : IntegrableOn (fun t : ℝ ↦ ‖g (a + t * (b - a))‖) (Ioc 0 1) := by
+    refine (hg.mul_continuousOn_of_subset
+      (g' := fun t : ℝ ↦ (a + t * (b - a)).im ^ (Module.finrank ℝ E / 2 : ℝ))
+      ((Real.continuous_rpow_const (by positivity)).comp (by fun_prop)).continuousOn
+      measurableSet_Ioc isCompact_Icc Ioc_subset_Icc_self).congr_fun (fun t ht ↦ ?_)
+      measurableSet_Ioc
+    dsimp only
+    rw [mul_assoc, ← Real.rpow_add (hab t ht), neg_add_cancel, Real.rpow_zero, mul_one]
+  refine (integrable_mul_rexp_neg_pi_mul_sq_norm_prod_restrict_iff measurableSet_Ioc
+    hgint.aestronglyMeasurable (by fun_prop) hab).mpr ?_
   simpa only [neg_div] using hg
 
 end SphereCeti.Contour
