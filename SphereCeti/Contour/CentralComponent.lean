@@ -66,7 +66,7 @@ theorem fourier_centralComponent {k : ℕ} (hk : Module.finrank ℝ E = 2 * k) (
   -- kernel at `z = it` into `s t⁻² g'(i/t)`, and the substitution `u = 1/t` carries the resulting
   -- integral over `(0, 1]` onto the ray `(1, ∞)`.
   funext ξ
-  have hseg := fourier_segment_gaussian_integral hk (a := 0) (b := I) (g := g)
+  have hseg := fourier_segment_gaussian_integral_of_finrank_eq hk (a := 0) (b := I) (g := g)
     (fun t ht ↦ by simpa using ht.1) (by simpa using hint) ξ
   simp only [zero_add, sub_zero] at hseg
   rw [hseg, intervalIntegral.integral_of_le zero_le_one, integral_Ioi_one_eq_integral_Ioc,
