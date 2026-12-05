@@ -13,24 +13,28 @@ import TauCeti.Analysis.Fourier.Continuous
 /-!
 # The Fourier transform of Gaussian segment integrals
 
-Let `E` be a finite-dimensional real inner product space.  For a segment `z(t) = a + t (b - a)`,
-`0 < t ≤ 1`, and a kernel `g : ℂ → ℂ`, the Gaussian segment integral is the function
-`x ↦ ∫₀¹ g(z(t)) exp(πi ‖x‖² z(t)) (b - a) dt` on `E`.  The left, right and central legs of the
-contour in Viazovska's construction of the magic function are segments of this kind.
+Let `E` be a finite-dimensional real inner product space of dimension `n`.  For a segment
+`z(t) = a + t (b - a)`, `0 < t ≤ 1`, and a kernel `g : ℂ → ℂ`, the Gaussian segment integral is the
+function `x ↦ ∫₀¹ g(z(t)) exp(πi ‖x‖² z(t)) (b - a) dt` on `E`.  The left, right and central legs
+of the contour in Viazovska's construction of the magic function are segments of this kind.
 
 Suppose that `‖g(z(t))‖ exp(-π ‖x‖² Im z(t))` is integrable on `E × (0, 1]`.  Then the Gaussian
-segment integral is integrable on `E`.  If moreover `E` has dimension `2k` and `z(t)` lies in the
-upper half-plane for `0 < t ≤ 1`, its Fourier transform is
-`ξ ↦ ∫₀¹ (i / z(t))^k g(z(t)) exp(πi ‖ξ‖² (-1 / z(t))) (b - a) dt`, for every `k`, including
-`k = 0`.  Along a path of two such segments `a → b → c`, the Fourier transform of the sum of the two
-Gaussian segment integrals is the sum of the two transported segment integrals.
+segment integral is integrable on `E`.  If moreover `z(t)` lies in the upper half-plane for
+`0 < t ≤ 1`, its Fourier transform is
+`ξ ↦ ∫₀¹ (z(t) / i)^(-n/2) g(z(t)) exp(πi ‖ξ‖² (-1 / z(t))) (b - a) dt`, with the principal branch
+of the complex power, for every `n`, including `n = 0`.  In even dimension `n = 2k` the factor is
+the natural power `(i / z(t))^k`, and along a path of two such segments `a → b → c`, the Fourier
+transform of the sum of the two Gaussian segment integrals is the sum of the two transported
+segment integrals.
 
 ## Main statements
 
 * `SphereCeti.integrable_segment_gaussian_integral`: integrability of a Gaussian segment integral
   on `E`.
 * `SphereCeti.fourier_segment_gaussian_integral`: the Fourier transform of a Gaussian segment
-  integral.
+  integral, with the factor `(z(t) / i)^(-n/2)`.
+* `SphereCeti.fourier_segment_gaussian_integral_of_finrank_eq`: the same in dimension `2k`, with
+  the factor `(i / z(t))^k`.
 * `SphereCeti.fourier_add_segment_gaussian_integral`: the Fourier transform of the sum of the
   Gaussian segment integrals along a path of two segments in the upper half-plane.
 
@@ -115,20 +119,22 @@ theorem integrable_segment_gaussian_integral {a b : ℂ} {g : ℂ → ℂ}
     simp_rw [hzero]
     exact integrable_zero E ℂ volume
 
-/-- **The Fourier transform of a Gaussian segment integral.**  Let `E` be a real inner product
-space of dimension `2k`, and let the segment `z(t) = a + t (b - a)`, `0 < t ≤ 1`, lie in the upper
-half-plane.  If `‖g(z(t))‖ exp(-π ‖x‖² Im z(t))` is integrable on `E × (0, 1]`, then the Fourier
-transform of `x ↦ ∫₀¹ g(z(t)) exp(πi ‖x‖² z(t)) (b - a) dt` is
-`ξ ↦ ∫₀¹ (i / z(t))^k g(z(t)) exp(πi ‖ξ‖² (-1 / z(t))) (b - a) dt`. -/
-theorem fourier_segment_gaussian_integral {k : ℕ} (hk : Module.finrank ℝ E = 2 * k) {a b : ℂ}
+/-- **The Fourier transform of a Gaussian segment integral.**  Let `E` be a finite-dimensional
+real inner product space of dimension `n`, and let the segment `z(t) = a + t (b - a)`,
+`0 < t ≤ 1`, lie in the upper half-plane.  If `‖g(z(t))‖ exp(-π ‖x‖² Im z(t))` is integrable on
+`E × (0, 1]`, then the Fourier transform of `x ↦ ∫₀¹ g(z(t)) exp(πi ‖x‖² z(t)) (b - a) dt` is
+`ξ ↦ ∫₀¹ (z(t) / i)^(-n/2) g(z(t)) exp(πi ‖ξ‖² (-1 / z(t))) (b - a) dt`, with the principal
+branch of the complex power; `z(t) / i` lies in the right half-plane. -/
+theorem fourier_segment_gaussian_integral {a b : ℂ}
     (hab : ∀ t ∈ Ioc (0 : ℝ) 1, 0 < (a + t * (b - a)).im) {g : ℂ → ℂ}
     (hint : Integrable (fun q : E × ℝ ↦
       ‖g (a + q.2 * (b - a))‖ * Real.exp (-π * ‖q.1‖ ^ 2 * (a + q.2 * (b - a)).im))
       (volume.prod (volume.restrict (Ioc (0 : ℝ) 1)))) (ξ : E) :
     𝓕 (fun x : E ↦ ∫ t in (0 : ℝ)..1,
         g (a + t * (b - a)) * cexp (π * I * (‖x‖ ^ 2 : ℝ) * (a + t * (b - a))) * (b - a)) ξ =
-      ∫ t in (0 : ℝ)..1, (I / (a + t * (b - a))) ^ k * g (a + t * (b - a)) *
-        cexp (π * I * (‖ξ‖ ^ 2 : ℝ) * (-1 / (a + t * (b - a)))) * (b - a) := by
+      ∫ t in (0 : ℝ)..1, ((a + t * (b - a)) / I) ^ (-(Module.finrank ℝ E : ℂ) / 2) *
+        g (a + t * (b - a)) * cexp (π * I * (‖ξ‖ ^ 2 : ℝ) * (-1 / (a + t * (b - a)))) *
+          (b - a) := by
   simp_rw [intervalIntegral.integral_of_le zero_le_one]
   rcases eq_or_ne b a with rfl | hba
   · simp [Real.fourier_eq]
@@ -148,12 +154,9 @@ theorem fourier_segment_gaussian_integral {k : ℕ} (hk : Module.finrank ℝ E =
     rw [integral_integral_swap hF]
     refine setIntegral_congr_fun measurableSet_Ioc fun t ht ↦ ?_
     -- The inner integral is the Fourier transform of a Gaussian with parameter `z(t)`.
-    have hG := TauCeti.fourier_cexp_pi_mul_I_mul_norm_sq_mul_of_finrank_eq hk (hab t ht) ξ
+    have hG := TauCeti.fourier_cexp_pi_mul_I_mul_norm_sq_mul (hab t ht) ξ
     rw [Real.fourier_eq] at hG
     simp_rw [Circle.smul_def, smul_eq_mul] at hG
-    have hpow : ((-I) ^ k * (a + t * (b - a)) ^ k)⁻¹ = (I / (a + t * (b - a))) ^ k := by
-      rw [← mul_pow, ← inv_pow, mul_inv, inv_neg, inv_I, neg_neg, div_eq_mul_inv]
-    rw [hpow] at hG
     calc ∫ x : E, (𝐞 (-inner ℝ x ξ) : ℂ) *
           (g (a + t * (b - a)) * cexp (π * I * (‖x‖ ^ 2 : ℝ) * (a + t * (b - a))) * (b - a))
         = g (a + t * (b - a)) * (b - a) * ∫ x : E, (𝐞 (-inner ℝ x ξ) : ℂ) *
@@ -173,16 +176,39 @@ theorem fourier_segment_gaussian_integral {k : ℕ} (hk : Module.finrank ℝ E =
           (c := fun t ↦ cexp (π * I * (‖x‖ ^ 2 : ℝ) * (a + t * (b - a))) * (b - a))
           (by fun_prop) fun t _ ↦ mul_ne_zero (exp_ne_zero _) (sub_ne_zero.mpr hba))
       ring
-    have hB : ∫ t in Ioc (0 : ℝ) 1, (I / (a + t * (b - a))) ^ k * g (a + t * (b - a)) *
-        cexp (π * I * (‖ξ‖ ^ 2 : ℝ) * (-1 / (a + t * (b - a)))) * (b - a) = 0 := by
+    have hB : ∫ t in Ioc (0 : ℝ) 1, ((a + t * (b - a)) / I) ^ (-(Module.finrank ℝ E : ℂ) / 2) *
+        g (a + t * (b - a)) * cexp (π * I * (‖ξ‖ ^ 2 : ℝ) * (-1 / (a + t * (b - a)))) *
+          (b - a) = 0 := by
       refine (setIntegral_congr_fun measurableSet_Ioc fun t _ ↦ ?_).trans
-        (setIntegral_segment_mul_eq_zero hmeas (c := fun t ↦ (I / (a + t * (b - a))) ^ k *
-          cexp (π * I * (‖ξ‖ ^ 2 : ℝ) * (-1 / (a + t * (b - a)))) * (b - a)) (by fun_prop)
-          fun t ht ↦ mul_ne_zero (mul_ne_zero (pow_ne_zero _ (div_ne_zero I_ne_zero (hz0 t ht)))
-            (exp_ne_zero _)) (sub_ne_zero.mpr hba))
+        (setIntegral_segment_mul_eq_zero hmeas
+          (c := fun t ↦ ((a + t * (b - a)) / I) ^ (-(Module.finrank ℝ E : ℂ) / 2) *
+            cexp (π * I * (‖ξ‖ ^ 2 : ℝ) * (-1 / (a + t * (b - a)))) * (b - a)) (by fun_prop)
+          fun t ht ↦ mul_ne_zero (mul_ne_zero
+            (cpow_ne_zero_iff.mpr (.inl (div_ne_zero (hz0 t ht) I_ne_zero))) (exp_ne_zero _))
+            (sub_ne_zero.mpr hba))
       ring
     rw [hA, hB, Real.fourier_eq]
     simp
+
+/-- **The Fourier transform of a Gaussian segment integral in even dimension.**  Let `E` be a
+real inner product space of dimension `2k`, and let the segment `z(t) = a + t (b - a)`,
+`0 < t ≤ 1`, lie in the upper half-plane.  If `‖g(z(t))‖ exp(-π ‖x‖² Im z(t))` is integrable on
+`E × (0, 1]`, then the Fourier transform of `x ↦ ∫₀¹ g(z(t)) exp(πi ‖x‖² z(t)) (b - a) dt` is
+`ξ ↦ ∫₀¹ (i / z(t))^k g(z(t)) exp(πi ‖ξ‖² (-1 / z(t))) (b - a) dt`. -/
+theorem fourier_segment_gaussian_integral_of_finrank_eq {k : ℕ}
+    (hk : Module.finrank ℝ E = 2 * k) {a b : ℂ}
+    (hab : ∀ t ∈ Ioc (0 : ℝ) 1, 0 < (a + t * (b - a)).im) {g : ℂ → ℂ}
+    (hint : Integrable (fun q : E × ℝ ↦
+      ‖g (a + q.2 * (b - a))‖ * Real.exp (-π * ‖q.1‖ ^ 2 * (a + q.2 * (b - a)).im))
+      (volume.prod (volume.restrict (Ioc (0 : ℝ) 1)))) (ξ : E) :
+    𝓕 (fun x : E ↦ ∫ t in (0 : ℝ)..1,
+        g (a + t * (b - a)) * cexp (π * I * (‖x‖ ^ 2 : ℝ) * (a + t * (b - a))) * (b - a)) ξ =
+      ∫ t in (0 : ℝ)..1, (I / (a + t * (b - a))) ^ k * g (a + t * (b - a)) *
+        cexp (π * I * (‖ξ‖ ^ 2 : ℝ) * (-1 / (a + t * (b - a)))) * (b - a) := by
+  -- In dimension `2k` the factor is `(z / i) ^ (-k) = (i / z) ^ k`.
+  have hpow (z : ℂ) : (z / I) ^ (-(Module.finrank ℝ E : ℂ) / 2) = (I / z) ^ k := by
+    simp [hk, neg_div, cpow_neg, ← inv_pow, inv_div, -div_I]
+  simp only [fourier_segment_gaussian_integral hab hint, hpow]
 
 /-- **The Fourier transform along a path of two segments.**  Let `E` have dimension `2k`, and let
 the segments `a → b` and `b → c` lie in the upper half-plane for `0 < t ≤ 1`.  If the kernel `g`
@@ -208,8 +234,8 @@ theorem fourier_add_segment_gaussian_integral {k : ℕ} (hk : Module.finrank ℝ
         cexp (π * I * (‖ξ‖ ^ 2 : ℝ) * (-1 / (b + t * (c - b)))) * (c - b) := by
   have h := congrFun ((integrable_segment_gaussian_integral hint₁).fourier_add
     (integrable_segment_gaussian_integral hint₂)) ξ
-  rw [Pi.add_apply, fourier_segment_gaussian_integral hk hab hint₁,
-    fourier_segment_gaussian_integral hk hbc hint₂] at h
+  rw [Pi.add_apply, fourier_segment_gaussian_integral_of_finrank_eq hk hab hint₁,
+    fourier_segment_gaussian_integral_of_finrank_eq hk hbc hint₂] at h
   exact h
 
 end SphereCeti

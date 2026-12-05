@@ -66,22 +66,16 @@ theorem fourier_centralComponent {k : ℕ} (hk : Module.finrank ℝ E = 2 * k) (
   -- kernel at `z = it` into `s t⁻² g'(i/t)`, and the substitution `u = 1/t` carries the resulting
   -- integral over `(0, 1]` onto the ray `(1, ∞)`.
   funext ξ
-  have hseg := fourier_segment_gaussian_integral hk (a := 0) (b := I) (g := g)
+  have hseg := fourier_segment_gaussian_integral_of_finrank_eq hk (a := 0) (b := I) (g := g)
     (fun t ht ↦ by simpa using ht.1) (by simpa using hint) ξ
   simp only [zero_add, sub_zero] at hseg
-  rw [hseg, intervalIntegral.integral_of_le zero_le_one, integral_Ioi_one_eq_integral_Ioc,
-    ← integral_const_mul I, ← integral_const_mul s]
+  rw [hseg, intervalIntegral.integral_of_le zero_le_one, integral_Ioi_one_eq_integral_Ioc]
+  simp_rw [← integral_const_mul]
   refine setIntegral_congr_fun measurableSet_Ioc fun t ht ↦ ?_
-  have h1 : -((t : ℂ) * I)⁻¹ = ((t⁻¹ : ℝ) : ℂ) * I := by
-    rw [ofReal_inv, mul_inv, inv_I]
-    ring
-  have h2 : -1 / ((t : ℂ) * I) = ((t⁻¹ : ℝ) : ℂ) * I := by
-    rw [neg_div, one_div, h1]
-  have h3 : ((t : ℂ) * I) ^ 2 = -(t : ℂ) ^ 2 := by
-    rw [mul_pow, I_sq]
-    ring
-  rw [hlaw t ht.1, h1, h2, h3, inv_neg]
-  simp only [Complex.real_smul, ofReal_inv, ofReal_pow]
+  -- At `z = it` the inversion is `-1/z = -z⁻¹ = t⁻¹ i`.
+  have hinv : -((t : ℂ) * I)⁻¹ = ((t⁻¹ : ℝ) : ℂ) * I := by simp [mul_comm]
+  rw [hlaw t ht.1]
+  simp only [neg_div, one_div, hinv, mul_pow, I_sq, Complex.real_smul, ofReal_inv, ofReal_pow]
   ring
 
 end SphereCeti.Contour

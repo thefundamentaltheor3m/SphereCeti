@@ -33,8 +33,7 @@ variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
 `∫_{(1, ∞)} h(u) du = ∫_{(0, 1]} t⁻² h(t⁻¹) dt` for every `h : ℝ → E`. -/
 theorem integral_Ioi_one_eq_integral_Ioc (h : ℝ → E) :
     ∫ u in Ioi (1 : ℝ), h u = ∫ t in Ioc (0 : ℝ) 1, (t ^ 2)⁻¹ • h t⁻¹ := by
-  have himage : (fun u : ℝ ↦ u⁻¹) '' Ioi 1 = Ioo 0 1 := by
-    rw [image_inv_eq_inv, inv_Ioi₀ one_pos, inv_one]
+  have himage : (fun u : ℝ ↦ u⁻¹) '' Ioi 1 = Ioo 0 1 := by simp [inv_Ioi₀]
   have hderiv : ∀ u ∈ Ioi (1 : ℝ), HasDerivWithinAt (fun u : ℝ ↦ u⁻¹) (-(u ^ 2)⁻¹) (Ioi 1) u :=
     fun u hu ↦ (hasDerivAt_inv (by linarith [mem_Ioi.mp hu] : u ≠ 0)).hasDerivWithinAt
   have hcov := integral_image_eq_integral_abs_deriv_smul measurableSet_Ioi hderiv
@@ -43,7 +42,6 @@ theorem integral_Ioi_one_eq_integral_Ioc (h : ℝ → E) :
   rw [hcov]
   refine setIntegral_congr_fun measurableSet_Ioi fun u hu ↦ ?_
   have hu0 : u ≠ 0 := by linarith [mem_Ioi.mp hu]
-  rw [abs_neg, abs_of_pos (by positivity), inv_pow, inv_inv, inv_inv, smul_smul,
-    inv_mul_cancel₀ (pow_ne_zero 2 hu0), one_smul]
+  simp [smul_smul, hu0]
 
 end MeasureTheory
