@@ -36,7 +36,8 @@ PROVIDERS = {"claude": "claude", "sonnet": "claude", "codex": "codex", "kiro": "
 DOCUMENTS = ("README.md", "CONVENTIONS.md", "MIGRATION.md", "PROVENANCE.md", "UPSTREAM.md",
              "VALIDATION.md", "INFRASTRUCTURE-PLAN.md")
 UPSTREAM = "afb424eda89e8ac96d9eb69f6a88972055a4cd1b"
-RUN_TIMEOUT = 1800       # seconds for the whole engine run, every rubric and attempt
+RUN_TIMEOUT = 1800       # default seconds for the whole engine run, every rubric and attempt
+MIN_RUN_TIMEOUT, MAX_RUN_TIMEOUT = 60, 7200  # --run-timeout / SPHERECETI_RUN_TIMEOUT bounds
 ATTEMPT_TIMEOUT = 600    # default seconds for one provider attempt and its process group
 MAX_ATTEMPT_TIMEOUT = 1800
 BUDGET_STOP_NOTE = "daily review budget reached (run saved locally)"
@@ -55,7 +56,7 @@ def add_parser(commands):
     batch.add_argument("--new", action="store_true", help="batch: review PRs new to you, in queue order (needs no PR number)")
     batch.add_argument("--revised", action="store_true", help="batch: review PRs revised since your review first")
     batch.add_argument("--all", action="store_true", help="batch: revised, then new")
-    p.add_argument("--limit", type=int, help="batch size with --new/--revised/--all (default 1, at most 10)")
+    p.add_argument("--limit", type=int, help="batch size with --new/--revised/--all (default 1, at most 50)")
     posting = p.add_mutually_exclusive_group()
     posting.add_argument("--post", action="store_true",
                          help="publish the review record (the default for a live GitHub review); fail if policy forbids it")
@@ -76,6 +77,8 @@ def add_parser(commands):
     p.add_argument("--description-file", type=Path, help="untrusted proposed PR description, for local-source mode")
     p.add_argument("--output", type=Path, help="new directory for evidence.json, result.json, and advisory.md")
     p.add_argument("--keep-workspace", action="store_true", help="retain the verified source snapshots")
+    p.add_argument("--allow-advisory", action="store_true",
+                   help="do not ask before an advisory review when the installed sphereceti is not approved main")
     p.add_argument("--quiet", action="store_true", help="no progress lines on stderr")
     p.add_argument("--no-cache", action="store_true",
                    help="bare review and batches: ignore the operator store's queue cache")
@@ -83,6 +86,9 @@ def add_parser(commands):
     p.add_argument("--auth", choices=("subscription", "api"), default="subscription")
     p.add_argument("--budget-usd", type=float, help="daily estimate threshold (defaults to the operator preference)")
     p.add_argument("--max-call-cost", type=float, default=1.0, help="estimated allowance to reserve before each rubric (default: $1)")
+    p.add_argument("--run-timeout", type=int, metavar="SECONDS",
+                   help=f"seconds for the whole review run, {MIN_RUN_TIMEOUT}-{MAX_RUN_TIMEOUT} (default: "
+                        f"SPHERECETI_RUN_TIMEOUT, else {RUN_TIMEOUT}); the review-in-progress claim lasts as long")
     p.add_argument("--attempt-timeout", type=int, default=ATTEMPT_TIMEOUT,
                    help=f"seconds before one provider attempt is stopped (1-{MAX_ATTEMPT_TIMEOUT})")
     p.add_argument("--rubrics", default=",".join(RUBRICS))
@@ -94,8 +100,17 @@ def add_parser(commands):
     p.add_argument("--shadow", metavar="LABEL", help="fresh advisory arm; preserves the normal case files")
     p.add_argument("--claude-model")
     p.add_argument("--codex-model", default="gpt-6.1-sol", help="exact Codex review model (default: %(default)s)")
+    p.add_argument("--codex-effort", choices=CODEX_EFFORTS, default="high",
+                   help="Codex reasoning effort, passed explicitly so personal Codex configuration "
+                        "never changes a review (default: %(default)s)")
     p.add_argument("--kiro-model")
     return p
+
+
+# Reasoning efforts that codex-cli 0.171.0's bundled catalog lists for the Sol models
+# (`supported_reasoning_levels`), excluding `max`, and `ultra`, which delegates to sub-agents that
+# reviews withhold. `minimal` is not offered for these models.
+CODEX_EFFORTS = ("low", "medium", "high", "xhigh")
 
 
 def resolve_posting(args) -> None:
@@ -425,18 +440,36 @@ def engine_environment(providers, auth):
     return env
 
 
-def invoke_bridge(request: Path, env: dict, lock_fd: int, heartbeat=None) -> int:
+def run_timeout(args) -> int:
+    """Seconds for the whole engine run: --run-timeout, else SPHERECETI_RUN_TIMEOUT, else 1800.
+    The review-in-progress claim lasts exactly this long."""
+    value, source = getattr(args, "run_timeout", None), "--run-timeout"
+    if value is None:
+        text = os.environ.get("SPHERECETI_RUN_TIMEOUT", "").strip()
+        if not text:
+            return RUN_TIMEOUT
+        source = "SPHERECETI_RUN_TIMEOUT"
+        try:
+            value = int(text)
+        except ValueError:
+            value = None
+    if type(value) is not int or not MIN_RUN_TIMEOUT <= value <= MAX_RUN_TIMEOUT:
+        raise ReviewError(f"{source} must be whole seconds from {MIN_RUN_TIMEOUT} to {MAX_RUN_TIMEOUT}")
+    return value
+
+
+def invoke_bridge(request: Path, env: dict, lock_fd: int, heartbeat=None, timeout=RUN_TIMEOUT) -> int:
     if heartbeat:
         heartbeat()
     process = subprocess.Popen([sys.executable, "-I", str(Path(__file__).with_name("review_bridge.py")),
                                 str(request)], env=env, start_new_session=True, pass_fds=(lock_fd,),
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        deadline = time.monotonic() + RUN_TIMEOUT
+        deadline = time.monotonic() + timeout
         while True:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                raise subprocess.TimeoutExpired(process.args, RUN_TIMEOUT)
+                raise subprocess.TimeoutExpired(process.args, timeout)
             try:
                 return process.wait(timeout=min(30, remaining) if heartbeat else remaining)
             except subprocess.TimeoutExpired:
@@ -508,8 +541,8 @@ def execute(args, prefs, report, workspace: Path, engine: Path, store: Path, out
                # Local engine adaptation: bounded attempts, no Codex sub-agents, unknown-usage stop.
                "--attempt-timeout", str(args.attempt_timeout), "--codex-single-agent",
                "--usage-stop-file", str(output / "usage-stop.json")]
-    for name in ("claude_model", "codex_model", "kiro_model", "reply_rubric", "reply_file", "replies_json",
-                 "carried_contests"):
+    for name in ("claude_model", "codex_model", "codex_effort", "kiro_model", "reply_rubric", "reply_file",
+                 "replies_json", "carried_contests"):
         value = getattr(args, name, None)
         if value:
             command += ["--" + name.replace("_", "-"), str(value)]
@@ -531,11 +564,11 @@ def execute(args, prefs, report, workspace: Path, engine: Path, store: Path, out
     interrupted = None
     from .feedback import RubricWatch, current as progress
     watch = RubricWatch(progress(), run_store / "ledger.json", pr_key, report["head"], args.rubrics.split(","),
-                        providers)
+                        providers, codex_effort=getattr(args, "codex_effort", None) if "codex" in providers else None)
     try:
         bridge_args = (request, engine_environment(providers, args.auth), lock_fd)
         with watch:
-            code = invoke_bridge(*bridge_args, heartbeat=heartbeat) if heartbeat else invoke_bridge(*bridge_args)
+            code = invoke_bridge(*bridge_args, heartbeat=heartbeat, timeout=run_timeout(args))
     except subprocess.TimeoutExpired:
         code = 124
     except (Exception, KeyboardInterrupt) as error:
@@ -573,6 +606,9 @@ def execute(args, prefs, report, workspace: Path, engine: Path, store: Path, out
     complete = (not stop_reason and len(finished) == len(RUBRICS) and args.rubrics == ",".join(RUBRICS)
                 and args.mode != "reply" and not report["diff_prompt_truncated"] and not args.shadow)
     result = {**report, "completion": "error" if code else "complete" if complete else "partial",
+              # The durable archive's request facts are a fixed schema; the run's own receipt
+              # (result.json) records the whole-run timeout beside them.
+              "run_timeout_s": run_timeout(args),
               "evaluation_request": {"auth": args.auth, "shadow": args.shadow or None,
                                      "rubrics": args.rubrics.split(","),
                                      "daily_budget_usd": budget,
@@ -580,6 +616,7 @@ def execute(args, prefs, report, workspace: Path, engine: Path, store: Path, out
                                      "context": "fresh_shadow" if args.shadow else "prior_case_possible"},
               "execution_id": uuid.uuid4().hex, "finished_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
               "engine_exit_code": code, "execution_mode": "shadow" if args.shadow else args.mode,
+              "codex_effort": getattr(args, "codex_effort", None) if "codex" in providers else None,
               "requested_rubrics": args.rubrics.split(","), "finished_rubrics": finished,
               "stop_reason": stop_reason,
               "usage_unknown_rubrics": usage_stop["unknown_rubrics"] if usage_stop else [],
@@ -624,6 +661,7 @@ def persist_review(result, output, archive):
 
 
 def run_review(args, project, prefs, *, guard=None) -> dict:
+    run_timeout(args)  # a bad --run-timeout or SPHERECETI_RUN_TIMEOUT stops before any work
     if args.shadow and (args.post or args.read_records or args.replies_json):
         raise ReviewError("fresh shadow execution cannot post, inspect live records, or use prior contest inputs")
     if args.post and (args.dry_run or args.read_records or args.local_sources):
