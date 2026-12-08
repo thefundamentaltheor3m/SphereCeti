@@ -33,6 +33,8 @@ theorem b : True := sorry
 theorem c : True := sorry
 """
 GREEN = [{'__typename': 'CheckRun', 'status': 'COMPLETED', 'conclusion': 'SUCCESS'}]
+TRUSTED_OK = GREEN + [{'__typename': 'StatusContext', 'context': c, 'state': 'SUCCESS', 'targetUrl': 'u'}
+                      for c in ('trusted-build', 'trusted-scope', 'trusted-merge')]
 PENDING = [{'__typename': 'CheckRun', 'status': 'IN_PROGRESS', 'conclusion': None}]
 
 
@@ -49,11 +51,11 @@ def rec(cid, number, head=HEAD, verdicts=None, completion='complete', login='car
 
 
 class Client(RestClient):
-    """The REST reads the board makes beyond the queue's: main, and a base branch's commits."""
+    """The REST reads the board makes beyond the queue's: main, a base branch's commits, PR commits."""
 
-    def __init__(self, hub, branches=None):
+    def __init__(self, hub, branches=None, commits=None):
         super().__init__(hub)
-        self.branches = branches or {}
+        self.branches, self.commits = branches or {}, commits or {}
 
     def call(self, endpoint, **kwargs):
         path = endpoint.removeprefix(f'repos/{REPO}/')
@@ -65,6 +67,10 @@ class Client(RestClient):
             if commits is None:
                 raise RecordError('GitHub operation failed')
             return {'ahead_by': len(commits), 'total_commits': len(commits), 'commits': [{'sha': s} for s in commits]}
+        if path.startswith('pulls/') and path.endswith('/commits?per_page=100'):
+            number = int(path.split('/')[1])
+            pr = next(p for p in self.hub.prs if p['number'] == number)
+            return [self.commits.get(number, [{'sha': pr['headRefOid'], 'parents': [{'sha': BASE}]}])]
         if path.startswith('git/commits/'):
             raise RecordError('GitHub operation failed')  # carry-over then says no, as for a missing commit
         if path.startswith('pulls?state=closed&head='):
@@ -72,22 +78,34 @@ class Client(RestClient):
         return super().call(endpoint, **kwargs)
 
 
+def sha(tag):
+    import hashlib
+    return hashlib.sha1(tag.encode()).hexdigest()
+
+
 def world():
-    """#1 new; #2 changes requested with child #3 (on its branch) and #7 (on a base branch); #4 waits
-    for CI; #5 and #6 are 10/10; #8 is a partial review that stopped on a block; #9 was revised; #10
-    has its author's own 10/10 only; #11 answered its findings."""
-    heads = {n: (f'{n:x}' * 40)[:40] for n in range(1, 12)}
+    """#1 new; #2 changes requested with child #3 (on its branch) and #7 (on a base branch, built from
+    #2's earlier head); #4 waits for CI; #5 and #6 are 10/10; #8 is a partial review that stopped on
+    a block; #9 was revised; #10 has its author's own 10/10 only; #11 answered its findings; #12
+    bundles #2's earlier work by a merge (not a parent of the base); #13 sits on a base branch no
+    open PR built."""
+    heads = {n: sha(f'head {n}') for n in range(1, 14)}
     prs = [pr(1, head=heads[1], title='Prove the E8 root count (Layer 6)'),
            pr(2, head=heads[2], title='Leech shells (Layer 6)', headRefName='leech-shells'),
            pr(3, head=heads[3], title='Leech minimal vectors (Layer 6)', baseRefName='leech-shells'),
            pr(4, head=heads[4], title='Magic contour (Layer 9)', statusCheckRollup=PENDING),
            pr(5, head=heads[5], title='Ready one (Layer 9)'),
            pr(6, head=heads[6], title='Behind one (Layer 9)'),
-           pr(7, head=heads[7], title='Leech kernels (Layer 9, stacked on #2 and #8)', baseRefName='stack/leech-base'),
+           pr(7, head=heads[7], title='Leech kernels (Layer 9)', baseRefName='stack/leech-base'),
            pr(8, head=heads[8], title='Partial one (Layer 9)'),
            pr(9, head=heads[9], title='Revised one (Layer 9)'),
            pr(10, head=heads[10], title='Self-reviewed (Layer 9)'),
-           pr(11, head=heads[11], title='Replied (Layer 9)')]
+           pr(11, head=heads[11], title='Replied (Layer 9)'),
+           pr(12, head=heads[12], title='Bundled Leech work (Layer 9)'),
+           pr(13, head=heads[13], title='Orphan (Layer 9)', baseRefName='stack/gone-base')]
+    for p in prs:
+        if p['statusCheckRollup'] == GREEN:
+            p['statusCheckRollup'] = deepcopy(TRUSTED_OK)
     comments = {
         2: [rec(20, 2, heads[2], {'generality': 'request_changes'})],
         5: [rec(50, 5, heads[5])],
@@ -97,7 +115,12 @@ def world():
         10: [rec(100, 10, heads[10], login='bob', user_id=BOB)],
         11: [rec(110, 11, heads[11], {'naming': 'request_changes'}), comment(111, 11, 'Renamed; see the diff.', 'bob')],
     }
-    return Hub(prs, comments), heads
+    old2 = sha('earlier head 2')
+    commits = {2: [{'sha': old2, 'parents': [{'sha': BASE}]}, {'sha': heads[2], 'parents': [{'sha': old2}]}],
+               12: [{'sha': sha('own 12'), 'parents': [{'sha': BASE}]},
+                    {'sha': heads[12], 'parents': [{'sha': sha('own 12')}, {'sha': old2}]}]}
+    branches = {'stack/leech-base': [old2, heads[8], sha('base merge')], 'stack/gone-base': [sha('merged work')]}
+    return Hub(prs, comments), heads, commits, branches
 
 
 def controller_of(results):
@@ -111,8 +134,8 @@ def controller_of(results):
 
 class BoardTest(unittest.TestCase):
     def build(self, results=None):
-        hub, heads = world()
-        client = Client(hub, {'stack/leech-base': [heads[8], 'f' * 40]})
+        hub, heads, commits, branches = world()
+        client = Client(hub, branches, commits)
         results = results or {5: {'state': 'would_merge', 'reasons': []},
                               6: {'state': 'needs_update', 'reasons': ['the head does not contain current main']}}
         data = board(PROJECT, POLICY, api=SurveyReader(hub, bulk=True), client=client,
@@ -123,33 +146,62 @@ class BoardTest(unittest.TestCase):
         _, by = self.build()
         states = {n: p['review']['state'] for n, p in by.items()}
         self.assertEqual(states, {1: 'new', 2: 'changes', 3: 'new', 4: 'new', 5: 'approved', 6: 'approved',
-                                  7: 'new', 8: 'blocked', 9: 'revised', 10: 'new', 11: 'author_replied'})
+                                  7: 'new', 8: 'blocked', 9: 'revised', 10: 'new', 11: 'author_replied',
+                                  12: 'new', 13: 'new'})
         self.assertEqual(by[2]['review']['rubrics'], ['generality'])
         self.assertTrue(by[8]['review']['partial'])  # a partial review that stopped on a block is not "unreviewed"
         self.assertEqual(by[8]['review']['rubrics'], ['scope'])
 
+    def test_a_base_built_from_a_parents_earlier_head_still_names_it(self):
+        data, _ = self.build()
+        # #2 was revised after stack/leech-base was built from its earlier head; #12 merged that
+        # earlier work into its own branch, so it reaches the base only through #2's commits.
+        self.assertEqual(data['bases'], [
+            {'branch': 'stack/gone-base', 'children': [13], 'parents': [], 'revised': [], 'note': None},
+            {'branch': 'stack/leech-base', 'children': [7], 'parents': [2, 8], 'revised': [2], 'note': None}])
+
     def test_the_three_lists(self):
         data, by = self.build()
         found = lists(data)
-        self.assertEqual([p['number'] for p in found['ready']], [1, 9, 10, 11])
+        self.assertEqual([p['number'] for p in found['ready']], [1, 9, 10, 11, 12])
         self.assertEqual([p['number'] for p in found['ci']], [4])
-        self.assertEqual([(e['pr']['number'], e['unblocks'], e['via']) for e in found['unblock']],
-                         [(2, [3, 7], ['stack/leech-base']), (8, [7], ['stack/leech-base'])])
-        self.assertEqual(data['bases'], [{'branch': 'stack/leech-base', 'children': [7], 'parents': [2, 8],
-                                          'note': None}])
+        self.assertEqual([(e['pr']['number'], [c['pr'] for c in e['children']]) for e in found['unblock']],
+                         [(2, [3, 7]), (8, [7])])
+        self.assertEqual([b['branch'] for b in found['stale_bases']], ['stack/gone-base'])
         self.assertEqual(by[3]['waiting_on'], 'waiting on parent #2 (9/10 on its head)')
         lines = dash.who_can_move(data)
-        self.assertEqual(lines[0], '## Who can move what?')
         text = '\n'.join(lines)
-        self.assertIn('**Ready for review (4)**', text)
+        self.assertEqual(lines[0], '## Who can move what?')
+        self.assertIn('Account-independent', lines[2])
+        self.assertIn('`sphereceti reviews` answers what you should review', lines[2])
+        self.assertIn('**Ready for an eligible reviewer (5)**', text)
         self.assertIn('- #9 Revised one (Layer 9) — revised since its last review', text)
         self.assertIn('- #11 Replied (Layer 9) — author replied', text)
         self.assertIn('**Waiting for CI (1)**', text)
         self.assertIn('- #4 Magic contour (Layer 9) — CI (pending)', text)
-        self.assertIn('- #2 — address generality; unblocks #3 and #7 (through `stack/leech-base`)', text)
-        self.assertIn('- #8 — blocked on scope (partial review); unblocks #7 (through `stack/leech-base`)', text)
-        self.assertIn('- `stack/leech-base` (no PR of its own) — #7 waits on #2 (address generality) and '
-                      '#8 (blocked on scope (partial review))', text)
+        review = f'https://github.com/{REPO}/pull/2#issuecomment-20'
+        self.assertIn(f'- #2 — address generality ([review]({review})) (`stack/leech-base` was built from an '
+                      'earlier head of it: refresh it); unblocks 2:\n  - #3\n  - #7 — also waiting on #8\n', text)
+        self.assertIn(f'- #8 — blocked on scope (partial review) ([review](https://github.com/{REPO}/pull/8'
+                      '#issuecomment-80)); unblocks 1:\n  - #7 — also waiting on #2', text)
+        self.assertIn('**Stacks needing a refresh or retarget**', text)
+        self.assertIn("- `stack/gone-base` — #13 waits on it: refresh it from its parents' merged work, or retarget",
+                      text)
+
+    def test_a_fresh_push_waits_for_the_trusted_checks_on_its_new_head(self):
+        old, new = sha('reviewed head'), sha('fresh push')
+        hub = Hub([pr(20, head=old, title='Transition (Layer 9)', statusCheckRollup=deepcopy(TRUSTED_OK))], {})
+        data = board(PROJECT, POLICY, api=SurveyReader(hub, bulk=True), client=Client(hub))
+        self.assertEqual([p['number'] for p in lists(data)['ready']], [20])
+        # The same PR right after a push: CI is green, but the trusted run has posted nothing yet.
+        hub.prs[0].update(headRefOid=new, statusCheckRollup=deepcopy(GREEN))
+        data = board(PROJECT, POLICY, api=SurveyReader(hub, bulk=True), client=Client(hub))
+        found = lists(data)
+        self.assertEqual(found['ready'], [])
+        [waiting] = found['ci']
+        self.assertEqual(waiting['readiness_reason'], f'awaits the trusted build on {new[:7]} (trusted-build, '
+                                                      'trusted-scope, trusted-merge not posted yet)')
+        self.assertEqual(dash.state(waiting), 'waiting for CI')
 
     def test_ten_of_ten_is_ready_to_merge_only_when_the_controller_says_so(self):
         data, by = self.build()
@@ -157,13 +209,29 @@ class BoardTest(unittest.TestCase):
         self.assertEqual(dash.state(by[6]), '10/10 on current head')
         text = dash.render(SUGGESTED, [], {n: ['SphereCeti/A.lean'] for n in by}, data,
                            datetime(2026, 12, 8, 12, tzinfo=timezone.utc))
-        self.assertIn('- #6 — needs_update: the head does not contain current main', text)
+        self.assertIn('- #6 — 10/10 on current head; controller: needs_update (the head does not contain current '
+                      'main)', text)
         self.assertNotIn('- #5 —', text)
         _, by = self.build({5: RuntimeError('gh: Resource not accessible by integration'),
                             6: {'state': 'would_merge', 'reasons': []}})
         self.assertEqual(dash.state(by[5]), '10/10 on current head')
         self.assertEqual(by[5]['controller']['reasons'],
                          ['controller not consulted: gh: Resource not accessible by integration'])
+
+    def test_the_controllers_reason_is_carried_verbatim_and_clipped(self):
+        reason = ('review inputs changed on main since the review: library: SphereCeti/E8/Theta.lean, '
+                  'SphereCeti/E8/Lattice.lean')
+        long = reason + ''.join(f', SphereCeti/E8/Part{i}.lean' for i in range(20))
+        data, by = self.build({5: {'state': 'needs_review', 'reasons': [reason]},
+                               6: {'state': 'needs_review', 'reasons': [long]}})
+        text = dash.render(SUGGESTED, [], {n: ['SphereCeti/A.lean'] for n in by}, data,
+                           datetime(2026, 12, 8, 12, tzinfo=timezone.utc))
+        self.assertIn(f'- #5 — 10/10 on current head; controller: needs_review ({reason})', text)
+        [line] = [l for l in text.splitlines() if l.startswith('- #6 — ')]
+        self.assertTrue(line.startswith(f'- #6 — 10/10 on current head; controller: needs_review ({reason}, '
+                                        'SphereCeti/E8/Part0.lean'))
+        self.assertTrue(line.endswith('…)'))
+        self.assertLessEqual(len(line), len('- #6 — 10/10 on current head; controller: needs_review ()') + 240)
 
     def test_render_layout_counts_and_the_e8_track(self):
         data, by = self.build()
@@ -175,13 +243,13 @@ class BoardTest(unittest.TestCase):
                   {'number': 33, 'title': 'Infra', 'mergedAt': '2026-12-06T00:00:00Z', 'files': [{'path': 'scripts/x.py'}]}]
         files = {n: ['SphereCeti/A.lean'] for n in by}
         files[2] = ['SphereCeti/E8/Inherited.lean', 'SphereCeti/Leech/Shells.lean']  # a Leech PR over E8 work
-        files[12] = ['README.md']
+        files[14] = ['README.md']
         text = dash.render(SUGGESTED, merged, files, data, now)
         sections = [line for line in text.splitlines() if line.startswith('## ')]
         self.assertEqual(sections, ['## Who can move what?', '## Pipeline', '## E8 track', '## Merged in the last 7 days'])
-        self.assertIn('**2 content PRs merged** (1 in the last 7 days) · **11 open:** 1 ready to merge, '
+        self.assertIn('**2 content PRs merged** (1 in the last 7 days) · **13 open:** 1 ready to merge, '
                       '1 10/10 on current head, 1 changes requested, 1 blocked, 1 author replied, 1 revised, '
-                      '2 awaiting first review, 1 waiting for CI, 2 waiting on a parent.', text)
+                      '3 awaiting first review, 1 waiting for CI, 3 waiting on a parent.', text)
         self.assertNotIn('\n\n\n', text)
         self.assertIn('| 6 · E8 and Leech lattices | 1 | 1 changes requested, 1 awaiting first review, '
                       '1 waiting on a parent |', text)

@@ -258,6 +258,7 @@ def survey(project, requested=None, *, api=None) -> dict:
         for pause in (*RESURVEY, None):
             try:
                 actor, raw, api.queue_comments = fetch(api, project.repository)
+                api.queue_raw = {pr["number"]: pr for pr in raw}  # the rollups, for the dashboard
                 break
             except QueueChanged:
                 if pause is None:

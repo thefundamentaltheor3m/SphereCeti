@@ -145,21 +145,29 @@ It reuses the CLI's own logic (`sphereceti.board`), so it agrees with `spherecet
 
 Everything is about each PR's current head, never about the account that runs it.
 
-1. **Who can move what?** Three lists come first:
-   - **Ready for review:** revised, author replied, or never reviewed. CI review-ready, not a
-     draft, not conflicting, and not held by a parent.
-   - **Waiting for CI:** for example a trusted build pending. Each moves to Ready for review once
-     its build passes.
-   - **Author action that unblocks others:** a PR whose current-head review requests changes or
-     blocks, and whose stacked descendants wait on it, with the rubrics to address and the PRs it
-     unblocks (`#64 — address generality; unblocks #65 and #71`). It also lists each base branch
-     no PR heads, with the open PRs it bundles. Those are the PRs whose current head is among its
-     commits beyond main, plus those its children's titles name ("stacked on #229 and #212").
+1. **Who can move what?** This view is account-independent: it answers "who can help?". `sphereceti
+   reviews` answers "what should I review?". Three lists come first:
+   - **Ready for an eligible reviewer:** revised, author replied, or never reviewed. The trusted
+     checks have passed on the *current* head, and it is not a draft, not conflicting, and not
+     held by a parent. Right after a push, before the trusted run posts, a PR is under Waiting for CI.
+   - **Waiting for CI:** for example the trusted build not posted yet, or pending. Each moves up
+     once the trusted checks pass on its current head.
+   - **Author action that unblocks others:** a PR whose author can act, by addressing its
+     current-head review (linked), resolving conflicts or fixing CI, and that others wait on.
+     - Most unblocked first.
+     - Each child it unblocks is listed under it, transitively and through base branches, with
+       anything else that child waits on ("also waiting on #8", "also: failing CI"). Nothing
+       promises a child is ready when the parent lands.
+     - A base branch is a branch no PR heads. A PR a base branch was built from counts as its
+       parent if any commit of the PR's own line of work is among the base's commits beyond main,
+       or if the children's titles name it. If the PR was revised since, the line says the base
+       needs refreshing.
+   - **Stacks needing a refresh or retarget:** for maintainers, base branches with no open parent.
 2. **Pipeline:** one summary line, then the open PRs per layer by state:
    - **ready to merge:** only when the merge controller's own read-only preview
      (`merge-control --pr N --json`) says it would merge;
-   - **10/10 on current head:** otherwise, with the controller's reason, or "controller not
-     consulted" and why;
+   - **10/10 on current head:** otherwise, with the controller's state and its reason verbatim
+     (clipped at about 240 characters), or "controller not consulted" and why;
    - changes requested; blocked (a partial review that stopped on a block counts); author replied;
      revised; awaiting first review; partial review; waiting for CI; failing CI; waiting on a
      parent; conflicting; draft.

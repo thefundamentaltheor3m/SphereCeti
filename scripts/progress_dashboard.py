@@ -123,57 +123,77 @@ def numbers(values) -> str:
     return join(f"#{n}" for n in values)
 
 
+def clip(text, size=240) -> str:
+    """Verbatim up to `size` characters, then cut at a word with an ellipsis."""
+    if len(text) <= size:
+        return text
+    cut = text[:size - 1]
+    return (cut.rsplit(" ", 1)[0] if " " in cut[size // 2:] else cut).rstrip(" ,;:") + "…"
+
+
 def short(title, size=70) -> str:
     return title if len(title) <= size else title[:size - 1].rstrip() + "…"
 
 
-def finding(p) -> str:
-    review = p["review"]
-    word = "blocked on" if review["state"] == "blocked" else "address"
-    partial = " (partial review)" if review.get("partial") else ""
-    return f"{word} {', '.join(review['rubrics'])}{partial}"
+def child_lines(children) -> list[str]:
+    out = []
+    for c in children:
+        notes = ([f"also waiting on {numbers(c['also_waiting'])}"] if c["also_waiting"] else []) + \
+                ([f"also: {', '.join(c['also'])}"] if c["also"] else [])
+        out.append(f"  - #{c['pr']}" + (f" — {'; '.join(notes)}" if notes else ""))
+    return out
+
+
+def refresh_note(entry) -> str:
+    bases = entry["refresh"]
+    if not bases:
+        return ""
+    if len(bases) > 2:
+        return f" ({len(bases)} base branches were built from an earlier head of it: refresh them)"
+    return f" ({join(f'`{b}`' for b in bases)} {'was' if len(bases) == 1 else 'were'} built from an earlier head of it: " \
+           f"refresh {'it' if len(bases) == 1 else 'them'})"
 
 
 def who_can_move(data) -> list[str]:
     from sphereceti.board import lists
     found = lists(data)
-    by_number = {p["number"]: p for p in data["prs"]}
-    out = ["## Who can move what?", "", f"**Ready for review ({len(found['ready'])})** — a reviewer can take these now:"]
+    out = ["## Who can move what?", "",
+           "_Account-independent: who can help, PR by PR, from each PR's current head. "
+           "`sphereceti reviews` answers what you should review._", "",
+           f"**Ready for an eligible reviewer ({len(found['ready'])})** — trusted checks pass on the current "
+           "head and no parent holds it:"]
     for p in found["ready"]:
         review = p["review"]
         tag = {"revised": "revised since its last review", "author_replied": "author replied",
                "new": "no review yet", "partial": f"partial review ({review.get('approvals', 0)}/10, no finding)"}
-        extra = f"; unblocks {numbers(p['descendants'])}" if p["descendants"] else ""
-        out.append(f"- #{p['number']} {short(p['title'])} — {tag[review['state']]}{extra}")
+        unblocks = f"; unblocks {len(p['children'])}:" if p["children"] else ""
+        out.append(f"- #{p['number']} {short(p['title'])} — {tag[review['state']]}{refresh_note(p)}{unblocks}")
+        out += child_lines(p["children"])
     out += ([] if found["ready"] else ["- none"]) + ["",
-            f"**Waiting for CI ({len(found['ci'])})** — each moves to Ready for review once its trusted build passes:"]
+            f"**Waiting for CI ({len(found['ci'])})** — each moves up once the trusted checks pass on its current head:"]
     for p in found["ci"]:
         why = (p["readiness_reason"] or "awaits CI").removeprefix("awaits ")
         then = " (10/10; then the merge controller)" if p["review"]["state"] == "approved" else ""
         out.append(f"- #{p['number']} {short(p['title'])} — {why}{then}")
     out += ([] if found["ci"] else ["- none"]) + ["",
-            f"**Author action that unblocks others ({len(found['unblock']) + len(data['bases'])})**:"]
+            f"**Author action that unblocks others ({len(found['unblock'])})** — most unblocked first:"]
     for entry in found["unblock"]:
         p = entry["pr"]
-        via = f" (through {', '.join(f'`{b}`' for b in entry['via'])})" if entry["via"] else ""
-        out.append(f"- #{p['number']} — {finding(p)}; unblocks {numbers(entry['unblocks'])}{via}")
-    for base in data["bases"]:
-        waits = join(f"#{n} ({label(by_number[n])})" if n in by_number else f"#{n}" for n in base["parents"])
-        verb = "waits" if len(base["children"]) == 1 else "wait"
-        line = f"- `{base['branch']}` (no PR of its own) — {numbers(base['children'])} "
-        line += (f"{verb} on {waits}" if waits else
-                 f"{verb} on no open PR: refresh the base from its parents' merged work, or retarget")
-        out.append(line + (f"; {base['note']}" if base.get("note") else ""))
-    if not found["unblock"] and not data["bases"]:
+        record = p["review"].get("record")
+        link = f" ([review]({record}))" if record and p["review"]["state"] in ("changes", "blocked") else ""
+        out.append(f"- #{p['number']} — {'; '.join(entry['action'])}{link}{refresh_note(entry)}; "
+                   f"unblocks {len(entry['children'])}:")
+        out += child_lines(entry["children"])
+    if not found["unblock"]:
         out.append("- none")
+    if found["stale_bases"]:
+        out += ["", "**Stacks needing a refresh or retarget** (maintainers) — no open PR is among their parents:"]
+        for base in found["stale_bases"]:
+            verb = "waits" if len(base["children"]) == 1 else "wait"
+            note = f"; {base['note']}" if base.get("note") else ""
+            out.append(f"- `{base['branch']}` — {numbers(base['children'])} {verb} on it: refresh it from its "
+                       f"parents' merged work, or retarget{note}")
     return out
-
-
-def label(p) -> str:
-    s = state(p)
-    if s in ("changes requested", "blocked"):
-        return finding(p)
-    return s
 
 
 def render(suggested, merged, open_files, data, now) -> str:
@@ -206,8 +226,9 @@ def render(suggested, merged, open_files, data, now) -> str:
         out.append("**10/10 on current head, not yet ready to merge** (the merge controller's read-only preview):")
         for p in controller:
             c = p.get("controller") or {}
-            why = "; ".join(c.get("reasons") or []) or "no reason given"
-            out.append(f"- #{p['number']} — {c.get('state') or 'controller not consulted'}: {why}")
+            why = clip("; ".join(c.get("reasons") or []) or "no reason given")
+            what = f"controller: {c['state']} ({why})" if c.get("state") else why
+            out.append(f"- #{p['number']} — 10/10 on current head; {what}")
         out.append("")
     out += ["| Layer | Merged PRs | Open PRs |", "|---|---:|---|"]
     for layer, name in LAYERS.items():
