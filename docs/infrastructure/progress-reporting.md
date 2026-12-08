@@ -128,3 +128,90 @@ source installs exercise the CLI from a foreign cwd with conflicting local confi
 
 All infrastructure lands before roadmap #1. The live landing map belongs in the
 infrastructure tracking issue, not in this guide.
+
+## Dashboard issue
+
+Separately from the periodic prose reports, the pinned issue
+[#279](https://github.com/thefundamentaltheor3m/SphereCeti/issues/279) is a live status board.
+`.github/workflows/progress-dashboard.yml` regenerates its body with
+`scripts/progress_dashboard.py publish 279` after every push to main, hourly, and on demand.
+Run `python3 scripts/progress_dashboard.py render` locally (with `gh` signed in) to print it.
+
+It reuses the CLI's own logic (`sphereceti.board`), so it agrees with `sphereceti reviews`:
+- the survey and readiness: CI review-ready, not a draft, not conflicting;
+- the stack gate: waiting on a parent PR, or on a `stack/*-base` branch no PR heads;
+- the official review-record reader: authorized publishers, the PR's author excluded, carry-over
+  through update-branch merges.
+
+Everything is about each PR's current head, never about the account that runs it.
+
+The issue opens with what matters most and moves to the details:
+
+1. **A headline,** two lines:
+   - the admitted targets and how they divide, e.g. "242 admitted roadmap targets · 108 named in
+     merged PRs (45%) · 43 named only in open PRs · 91 with no linked PR found" (the three add up
+     to the total);
+   - the merges, and the main commit the counts come from: "57 content PRs merged, 5 this week ·
+     counts from main at abc1234".
+
+   It has no queue mechanics.
+2. **Progress by layer**, the first section. Each layer's admitted targets are the declarations
+   whose body contains `sorry` in that layer's section of `SphereCetiRoadmap/Suggested.lean`, with
+   comments stripped and namespaces tracked. An earlier rough count gave 239, so compare with counts
+   made this way. This is name matching only. Each target gets one label, the first that applies:
+   - **named in merged PRs:** a merged content PR's description names it;
+   - **named only in open PRs:** only open content PRs' descriptions name it;
+   - **no linked PR found:** neither does.
+
+   - **Table:** one row per layer, a bold **Total** row, and the columns Layer, Progress, Named in
+     merged PRs, Named only in open PRs, No linked PR and Targets.
+     - Progress is a 20-cell bar, the same width in every row: █ merged, ▒ open only, ░ none.
+     - A layer with no admitted targets shows `—` and no bar.
+   - **Contributor pointer:** under the table, a line points to `sphereceti intend <declaration>`
+     (and `--register`, see #43) for claiming a target with no linked PR.
+   - **Per-layer lists:** one collapsed list per layer that has targets, grouped as "No linked PR
+     found" first (where contributors can start), then "Named only in open PRs", then "Named in
+     merged PRs", each with the PRs that name it. A target named in both counts once, under merged.
+   - **Name matching:** word boundaries on namespace-qualified names (`IntegralPresentation.
+     carrierEquiv`, `E8.rootCard`) and `SphereCeti.Suggested.`-qualified ones. A bare short name
+     counts only if it is unique among the targets and at least 8 characters. A form two targets
+     share is never used.
+   - **Caveat:** a name in a description means the PR was about that target, not necessarily that
+     it settled it.
+3. **Who can move what?** This view is account-independent: it answers "who can help?". `sphereceti
+   reviews` answers "what should I review?". Three lists come first:
+   - **Ready for an eligible reviewer:** revised, author replied, or never reviewed. The trusted
+     checks have passed on the *current* head, and it is not a draft, not conflicting, and not
+     held by a parent. Right after a push, before the trusted run posts, a PR is under Waiting for CI.
+   - **Waiting for CI:** for example the trusted build not posted yet, or pending. Each moves up
+     once the trusted checks pass on its current head.
+   - **Author action that unblocks others:** a PR whose author can act, by addressing its
+     current-head review (linked), resolving conflicts or fixing CI, and that others wait on.
+     - Most unblocked first.
+     - Each child it unblocks is listed under it, transitively and through base branches, with
+       anything else that child waits on ("also waiting on #8", "also: failing CI"). Nothing
+       promises a child is ready when the parent lands. After six children, the rest are
+       counted ("+N more").
+     - A base branch is a branch no PR heads. A PR a base branch was built from counts as its
+       parent if any commit of the PR's own line of work is among the base's commits beyond main,
+       or if the children's titles name it. If the PR was revised since, the line says the base
+       needs refreshing.
+   - **Stacks needing a refresh or retarget:** for maintainers, base branches with no open parent.
+4. **Pipeline:** one summary line, then the open PRs per layer by state:
+   - **ready to merge:** only when the merge controller's own read-only preview
+     (`merge-control --pr N --json`) says it would merge;
+   - **10/10 on current head:** otherwise, with the controller's state and its reason verbatim
+     (clipped at about 240 characters), or "controller not consulted" and why;
+   - changes requested; blocked (a partial review that stopped on a block counts); author replied;
+     revised; awaiting first review; partial review; waiting for CI; failing CI; waiting on a
+     parent; conflicting; draft.
+5. **E8 track:** classified by the PR's own target, its title (E8 or Leech). Only an untitled
+   track falls back to files, so a Leech PR bundled over E8 work is not counted as E8.
+6. **Merged in the last 7 days**, then the raw admission counts in a collapsed table, and the
+   notes. The raw counts are the `sorry` count in each layer's section. They fall only when a
+   target is connected, so a layer can read 0 while its theorems still depend on unfinished
+   results.
+
+The workflow checks out only main's own script, `tools/` and resources: the `sphereceti` package
+has no runtime dependencies. It reads the roadmap, the policy and pull requests through the API,
+and edits that one issue. It never affects review, CI or merging.
