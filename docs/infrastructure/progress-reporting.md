@@ -137,14 +137,39 @@ Separately from the periodic prose reports, the pinned issue
 `scripts/progress_dashboard.py publish 279` after every push to main, hourly, and on demand.
 Run `python3 scripts/progress_dashboard.py render` locally (with `gh` signed in) to print it.
 
-- **Per layer:** the admitted targets (the `sorry` count in that layer's section of
-  `SphereCetiRoadmap/Suggested.lean`), merged content PRs, and open content PRs by review state.
-  The admitted count falls only when a target is connected to its library proof, so merged PRs
-  are the day-to-day measure. Layers come from PR titles ("Layer 6", "Layers 7 and 8").
-- **Review states** come from official `sphereceti review` records by authorized reviewers other
-  than the author: 10/10, revised since the last review, changes requested, awaiting a first
-  review, stacked (reviewed after the parent merges), conflicting, or draft.
-- **E8 track:** PRs whose title mentions E8 or that change `SphereCeti/E8/`.
+It reuses the CLI's own logic (`sphereceti.board`), so it agrees with `sphereceti reviews`:
+- the survey and readiness: CI review-ready, not a draft, not conflicting;
+- the stack gate: waiting on a parent PR, or on a `stack/*-base` branch no PR heads;
+- the official review-record reader: authorized publishers, the PR's author excluded, carry-over
+  through update-branch merges.
 
-The dashboard only reads the roadmap, the policy and pull requests, and edits that one issue. It
-never affects review, CI or merging.
+Everything is about each PR's current head, never about the account that runs it.
+
+1. **Who can move what?** Three lists come first:
+   - **Ready for review:** revised, author replied, or never reviewed. CI review-ready, not a
+     draft, not conflicting, and not held by a parent.
+   - **Waiting for CI:** for example a trusted build pending. Each moves to Ready for review once
+     its build passes.
+   - **Author action that unblocks others:** a PR whose current-head review requests changes or
+     blocks, and whose stacked descendants wait on it, with the rubrics to address and the PRs it
+     unblocks (`#64 — address generality; unblocks #65 and #71`). It also lists each base branch
+     no PR heads, with the open PRs it bundles. Those are the PRs whose current head is among its
+     commits beyond main, plus those its children's titles name ("stacked on #229 and #212").
+2. **Pipeline:** one summary line, then the open PRs per layer by state:
+   - **ready to merge:** only when the merge controller's own read-only preview
+     (`merge-control --pr N --json`) says it would merge;
+   - **10/10 on current head:** otherwise, with the controller's reason, or "controller not
+     consulted" and why;
+   - changes requested; blocked (a partial review that stopped on a block counts); author replied;
+     revised; awaiting first review; partial review; waiting for CI; failing CI; waiting on a
+     parent; conflicting; draft.
+3. **Admitted targets per layer:** the `sorry` count in each layer's section of
+   `SphereCetiRoadmap/Suggested.lean`, in a collapsed section. It falls only when a target is
+   connected to its library proof. A layer can read 0 while its theorems still depend on
+   unfinished results, so the bare number is not a completeness measure.
+4. **E8 track:** classified by the PR's own target, its title (E8 or Leech). Only an untitled
+   track falls back to files, so a Leech PR bundled over E8 work is not counted as E8.
+
+The workflow checks out only main's own script, `tools/` and resources: the `sphereceti` package
+has no runtime dependencies. It reads the roadmap, the policy and pull requests through the API,
+and edits that one issue. It never affects review, CI or merging.

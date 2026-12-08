@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The progress dashboard counts layers, review states and the E8 track from plain data."""
-import base64
+"""The progress dashboard: who can move each PR, from the CLI's own queue logic, and the layer counts."""
+from copy import deepcopy
 from datetime import datetime, timezone
-import json
 from pathlib import Path
 import re
 import sys
@@ -10,9 +9,21 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
+sys.path.insert(0, str(ROOT / 'tools' / 'project'))
 import progress_dashboard as dash
+from sphereceti.board import board, lists, review_of, stacked_on
+from sphereceti.config import parse_policy
+from sphereceti.local_review import RUBRICS
+from sphereceti.ready_to_merge import Cached
+from sphereceti.review_records import RecordError, make_record
+from review_fixture import automation_policy
+from test_fast_queue import Hub, RestClient, SurveyReader
+from test_review_queue import BASE, HEAD, OLD, PROJECT, REPO, comment, pr
 
-H, OLD = 'a' * 40, 'b' * 40
+CAROL, BOB = 2009342, 11
+POLICY = parse_policy(automation_policy(authorized_reviewers=[f'user:{CAROL}', f'user:{BOB}']))
+DIGESTS = ('dependency_digest', 'engine_digest', 'effective_rubrics_digest', 'installed_tooling_digest',
+           'policy_digest', 'review_context_digest', 'description_digest')
 SUGGESTED = """/-! ## Layer 0: imports -/
 #check foo
 /-! ## Layer 6: E8 and Leech lattice data -/
@@ -21,74 +32,199 @@ theorem b : True := sorry
 /-! ## Layer 9: magic -/
 theorem c : True := sorry
 """
+GREEN = [{'__typename': 'CheckRun', 'status': 'COMPLETED', 'conclusion': 'SUCCESS'}]
+PENDING = [{'__typename': 'CheckRun', 'status': 'IN_PROGRESS', 'conclusion': None}]
 
 
-def marker(head, approve=10, advisory=False, completion='complete'):
-    verdicts = {f'r{i}': ('approve' if i < approve else 'request_changes') for i in range(10)}
-    data = {'head': head, 'advisory': advisory, 'completion': completion, 'verdicts': verdicts}
-    return f'<!--sphereceti-review:v1 {base64.b64encode(json.dumps(data).encode()).decode()}-->'
+def rec(cid, number, head=HEAD, verdicts=None, completion='complete', login='carol', user_id=CAROL):
+    """A review record as `sphereceti review` posts it; partial records are advisory, as make_record says."""
+    result = {'repository': REPO, 'pr': number, 'head': head, 'base': BASE, 'diff_base': BASE, 'tooling': 'd' * 40,
+              'completion': completion, 'execution_mode': 'commit', 'tooling_approved': True,
+              'installed_tooling_matches_T': True, 'missing_context': [], 'config_differences': [],
+              'verdicts': {r: 'approve' for r in RUBRICS} | (verdicts or {}), 'reviews': {},
+              **{k: 'e' * 64 for k in DIGESTS}}
+    c = comment(cid, number, make_record(result)[1], login, user_id=user_id)
+    c['html_url'] = f'https://github.com/{REPO}/pull/{number}#issuecomment-{cid}'
+    return c
 
 
-def pr(number, title, paths, *, comments=(), base='main', head=H, draft=False, mergeable='MERGEABLE', author='chris'):
-    return {'number': number, 'title': title, 'isDraft': draft, 'baseRefName': base, 'headRefOid': head,
-            'mergeable': mergeable, 'author': {'login': author}, 'files': {'nodes': [{'path': p} for p in paths]},
-            'comments': {'nodes': [{'body': b, 'author': {'login': who, 'databaseId': uid}} for b, who, uid in comments]}}
+class Client(RestClient):
+    """The REST reads the board makes beyond the queue's: main, and a base branch's commits."""
+
+    def __init__(self, hub, branches=None):
+        super().__init__(hub)
+        self.branches = branches or {}
+
+    def call(self, endpoint, **kwargs):
+        path = endpoint.removeprefix(f'repos/{REPO}/')
+        if path == 'commits/main':
+            return {'sha': BASE}
+        if path.startswith('compare/main...'):
+            branch = path.removeprefix('compare/main...')
+            commits = self.branches.get(branch)
+            if commits is None:
+                raise RecordError('GitHub operation failed')
+            return {'ahead_by': len(commits), 'total_commits': len(commits), 'commits': [{'sha': s} for s in commits]}
+        if path.startswith('git/commits/'):
+            raise RecordError('GitHub operation failed')  # carry-over then says no, as for a missing commit
+        if path.startswith('pulls?state=closed&head='):
+            return [[]]  # no merged PR headed a stack/*-base branch
+        return super().call(endpoint, **kwargs)
 
 
-REVIEWER = ('cameron', 7)
+def world():
+    """#1 new; #2 changes requested with child #3 (on its branch) and #7 (on a base branch); #4 waits
+    for CI; #5 and #6 are 10/10; #8 is a partial review that stopped on a block; #9 was revised; #10
+    has its author's own 10/10 only; #11 answered its findings."""
+    heads = {n: (f'{n:x}' * 40)[:40] for n in range(1, 12)}
+    prs = [pr(1, head=heads[1], title='Prove the E8 root count (Layer 6)'),
+           pr(2, head=heads[2], title='Leech shells (Layer 6)', headRefName='leech-shells'),
+           pr(3, head=heads[3], title='Leech minimal vectors (Layer 6)', baseRefName='leech-shells'),
+           pr(4, head=heads[4], title='Magic contour (Layer 9)', statusCheckRollup=PENDING),
+           pr(5, head=heads[5], title='Ready one (Layer 9)'),
+           pr(6, head=heads[6], title='Behind one (Layer 9)'),
+           pr(7, head=heads[7], title='Leech kernels (Layer 9, stacked on #2 and #8)', baseRefName='stack/leech-base'),
+           pr(8, head=heads[8], title='Partial one (Layer 9)'),
+           pr(9, head=heads[9], title='Revised one (Layer 9)'),
+           pr(10, head=heads[10], title='Self-reviewed (Layer 9)'),
+           pr(11, head=heads[11], title='Replied (Layer 9)')]
+    comments = {
+        2: [rec(20, 2, heads[2], {'generality': 'request_changes'})],
+        5: [rec(50, 5, heads[5])],
+        6: [rec(60, 6, heads[6])],
+        8: [rec(80, 8, heads[8], {'scope': 'block'}, completion='partial')],
+        9: [rec(90, 9, OLD, {'naming': 'request_changes'})],
+        10: [rec(100, 10, heads[10], login='bob', user_id=BOB)],
+        11: [rec(110, 11, heads[11], {'naming': 'request_changes'}), comment(111, 11, 'Renamed; see the diff.', 'bob')],
+    }
+    return Hub(prs, comments), heads
 
 
-class DashboardTests(unittest.TestCase):
-    def test_targets_are_counted_per_layer_section(self):
+def controller_of(results):
+    def controller(number):
+        value = results[number]
+        if isinstance(value, Exception):
+            raise value
+        return value
+    return controller
+
+
+class BoardTest(unittest.TestCase):
+    def build(self, results=None):
+        hub, heads = world()
+        client = Client(hub, {'stack/leech-base': [heads[8], 'f' * 40]})
+        results = results or {5: {'state': 'would_merge', 'reasons': []},
+                              6: {'state': 'needs_update', 'reasons': ['the head does not contain current main']}}
+        data = board(PROJECT, POLICY, api=SurveyReader(hub, bulk=True), client=client,
+                     controller=controller_of(results))
+        return data, {p['number']: p for p in data['prs']}
+
+    def test_review_states_come_from_official_records_about_the_current_head(self):
+        _, by = self.build()
+        states = {n: p['review']['state'] for n, p in by.items()}
+        self.assertEqual(states, {1: 'new', 2: 'changes', 3: 'new', 4: 'new', 5: 'approved', 6: 'approved',
+                                  7: 'new', 8: 'blocked', 9: 'revised', 10: 'new', 11: 'author_replied'})
+        self.assertEqual(by[2]['review']['rubrics'], ['generality'])
+        self.assertTrue(by[8]['review']['partial'])  # a partial review that stopped on a block is not "unreviewed"
+        self.assertEqual(by[8]['review']['rubrics'], ['scope'])
+
+    def test_the_three_lists(self):
+        data, by = self.build()
+        found = lists(data)
+        self.assertEqual([p['number'] for p in found['ready']], [1, 9, 10, 11])
+        self.assertEqual([p['number'] for p in found['ci']], [4])
+        self.assertEqual([(e['pr']['number'], e['unblocks'], e['via']) for e in found['unblock']],
+                         [(2, [3, 7], ['stack/leech-base']), (8, [7], ['stack/leech-base'])])
+        self.assertEqual(data['bases'], [{'branch': 'stack/leech-base', 'children': [7], 'parents': [2, 8],
+                                          'note': None}])
+        self.assertEqual(by[3]['waiting_on'], 'waiting on parent #2 (9/10 on its head)')
+        lines = dash.who_can_move(data)
+        self.assertEqual(lines[0], '## Who can move what?')
+        text = '\n'.join(lines)
+        self.assertIn('**Ready for review (4)**', text)
+        self.assertIn('- #9 Revised one (Layer 9) — revised since its last review', text)
+        self.assertIn('- #11 Replied (Layer 9) — author replied', text)
+        self.assertIn('**Waiting for CI (1)**', text)
+        self.assertIn('- #4 Magic contour (Layer 9) — CI (pending)', text)
+        self.assertIn('- #2 — address generality; unblocks #3 and #7 (through `stack/leech-base`)', text)
+        self.assertIn('- #8 — blocked on scope (partial review); unblocks #7 (through `stack/leech-base`)', text)
+        self.assertIn('- `stack/leech-base` (no PR of its own) — #7 waits on #2 (address generality) and '
+                      '#8 (blocked on scope (partial review))', text)
+
+    def test_ten_of_ten_is_ready_to_merge_only_when_the_controller_says_so(self):
+        data, by = self.build()
+        self.assertEqual(dash.state(by[5]), 'ready to merge')
+        self.assertEqual(dash.state(by[6]), '10/10 on current head')
+        text = dash.render(SUGGESTED, [], {n: ['SphereCeti/A.lean'] for n in by}, data,
+                           datetime(2026, 12, 8, 12, tzinfo=timezone.utc))
+        self.assertIn('- #6 — needs_update: the head does not contain current main', text)
+        self.assertNotIn('- #5 —', text)
+        _, by = self.build({5: RuntimeError('gh: Resource not accessible by integration'),
+                            6: {'state': 'would_merge', 'reasons': []}})
+        self.assertEqual(dash.state(by[5]), '10/10 on current head')
+        self.assertEqual(by[5]['controller']['reasons'],
+                         ['controller not consulted: gh: Resource not accessible by integration'])
+
+    def test_render_layout_counts_and_the_e8_track(self):
+        data, by = self.build()
+        now = datetime(2026, 12, 8, 12, tzinfo=timezone.utc)
+        merged = [{'number': 31, 'title': 'E8 roots (Layer 6, G2)', 'mergedAt': '2026-12-05T00:00:00Z',
+                   'files': [{'path': 'SphereCeti/E8/Roots.lean'}]},
+                  {'number': 32, 'title': 'Leech magic (Layer 9)', 'mergedAt': '2026-11-01T00:00:00Z',
+                   'files': [{'path': 'SphereCeti/E8/Bundled.lean'}, {'path': 'SphereCeti/Leech/Magic.lean'}]},
+                  {'number': 33, 'title': 'Infra', 'mergedAt': '2026-12-06T00:00:00Z', 'files': [{'path': 'scripts/x.py'}]}]
+        files = {n: ['SphereCeti/A.lean'] for n in by}
+        files[2] = ['SphereCeti/E8/Inherited.lean', 'SphereCeti/Leech/Shells.lean']  # a Leech PR over E8 work
+        files[12] = ['README.md']
+        text = dash.render(SUGGESTED, merged, files, data, now)
+        sections = [line for line in text.splitlines() if line.startswith('## ')]
+        self.assertEqual(sections, ['## Who can move what?', '## Pipeline', '## E8 track', '## Merged in the last 7 days'])
+        self.assertIn('**2 content PRs merged** (1 in the last 7 days) · **11 open:** 1 ready to merge, '
+                      '1 10/10 on current head, 1 changes requested, 1 blocked, 1 author replied, 1 revised, '
+                      '2 awaiting first review, 1 waiting for CI, 2 waiting on a parent.', text)
+        self.assertNotIn('\n\n\n', text)
+        self.assertIn('| 6 · E8 and Leech lattices | 1 | 1 changes requested, 1 awaiting first review, '
+                      '1 waiting on a parent |', text)
+        # The admitted-target counts are collapsed, with the caveat.
+        details = text.split('<details>', 1)[1].split('</details>', 1)[0]
+        self.assertIn('| 6 · E8 and Leech lattices | 2 |', details)
+        self.assertIn('Layer 11 does', details)
+        self.assertNotIn('Admitted targets |', text.split('<details>', 1)[0])
+        # E8 by each PR's own target: #1's title says E8; #2 and #32 are Leech despite inherited E8 files.
+        self.assertIn('1 E8 PRs merged; 1 open', text)
+        self.assertIn('- **awaiting first review:** #1', text)
+
+    def test_one_state_per_pr(self):
+        base = {'draft': False, 'mergeable': 'MERGEABLE', 'waiting_on': None, 'readiness': None,
+                'review': {'state': 'new'}}
+        cases = [({}, 'awaiting first review'), ({'readiness': 'awaiting_ci'}, 'waiting for CI'),
+                 ({'readiness': 'not_ready'}, 'failing CI'), ({'waiting_on': 'waiting on parent #2'}, 'waiting on a parent'),
+                 ({'review': {'state': 'changes'}, 'readiness': 'not_ready'}, 'changes requested'),
+                 ({'review': {'state': 'blocked'}}, 'blocked'), ({'review': {'state': 'partial'}}, 'partial review'),
+                 ({'review': {'state': 'approved'}, 'controller': {'state': 'needs_review'}}, '10/10 on current head'),
+                 ({'review': {'state': 'approved'}, 'controller': {'state': 'would_merge'}}, 'ready to merge'),
+                 ({'mergeable': 'CONFLICTING', 'review': {'state': 'approved'}}, 'conflicting'),
+                 ({'draft': True, 'mergeable': 'CONFLICTING'}, 'draft')]
+        for updates, expected in cases:
+            with self.subTest(expected=expected):
+                self.assertEqual(dash.state({**base, **updates}), expected)
+
+    def test_e8_classification_by_the_prs_own_target(self):
+        self.assertTrue(dash.is_e8('Prove the E8 theta identity', []))
+        self.assertFalse(dash.is_e8('Assemble the Leech auxiliary function (Layer 9, L7)',
+                                    ['SphereCeti/E8/PlusEigen.lean', 'SphereCeti/Leech/Magic.lean']))
+        self.assertTrue(dash.is_e8('Prove a lemma', ['SphereCeti/E8/Roots.lean']))
+        self.assertFalse(dash.is_e8('Prove a lemma', ['SphereCeti/E8/Roots.lean', 'SphereCeti/Leech/A.lean']))
+        self.assertEqual(stacked_on('Leech kernels (Layer 9, L4, stacked on #225, #213, #212)'), [225, 213, 212])
+        self.assertEqual(stacked_on('E8 (Layer 9, K2, stacked on #229 and #212)'), [229, 212])
+        self.assertEqual(stacked_on('No stack here'), [])
+
+    def test_targets_and_layers(self):
         self.assertEqual(dash.targets_per_layer(SUGGESTED), {0: 0, 6: 2, 9: 1})
-
-    def test_layer_comes_from_the_title(self):
         self.assertEqual(dash.layer_of('Prove the E8 root count (Layer 6, G2)'), 6)
         self.assertEqual(dash.layer_of('Prove exact double zeros (Layers 7 and 8)'), 7)
         self.assertIsNone(dash.layer_of('Fix a typo'))
         self.assertIsNone(dash.layer_of('Layer 42 nonsense'))
-
-    def test_review_states(self):
-        auth = {'7'}
-        ok = (marker(H),) + REVIEWER
-        cases = [
-            (pr(1, 't', ['SphereCeti/A.lean'], comments=[ok]), '10/10, merging'),
-            (pr(2, 't', ['SphereCeti/A.lean'], comments=[(marker(OLD),) + REVIEWER]), 'revised, awaiting re-review'),
-            (pr(3, 't', ['SphereCeti/A.lean'], comments=[(marker(H, 8),) + REVIEWER]), 'changes requested'),
-            (pr(4, 't', ['SphereCeti/A.lean']), 'awaiting first review'),
-            (pr(5, 't', ['SphereCeti/A.lean'], comments=[ok], base='proof/parent'), 'stacked, 10/10'),
-            (pr(6, 't', ['SphereCeti/A.lean'], comments=[(marker(OLD),) + REVIEWER], base='proof/p'), 'stacked, revised'),
-            (pr(7, 't', ['SphereCeti/A.lean'], base='proof/p'), 'stacked, unreviewed'),
-            (pr(8, 't', ['SphereCeti/A.lean'], mergeable='CONFLICTING', comments=[ok]), 'conflicting'),
-            (pr(9, 't', ['SphereCeti/A.lean'], draft=True), 'draft'),
-            # Records that do not count: advisory, partial, unauthorized, or by the PR's author.
-            (pr(10, 't', ['SphereCeti/A.lean'], comments=[(marker(H, advisory=True),) + REVIEWER]), 'awaiting first review'),
-            (pr(11, 't', ['SphereCeti/A.lean'], comments=[(marker(H, completion='partial'),) + REVIEWER]), 'awaiting first review'),
-            (pr(12, 't', ['SphereCeti/A.lean'], comments=[(marker(H), 'mallory', 99)]), 'awaiting first review'),
-            (pr(13, 't', ['SphereCeti/A.lean'], comments=[(marker(H), 'chris', 7)]), 'awaiting first review'),
-        ]
-        for p, expected in cases:
-            with self.subTest(pr=p['number']):
-                self.assertEqual(dash.review_state(p, auth), expected)
-
-    def test_render_counts_content_prs_layers_and_the_e8_track(self):
-        now = datetime(2026, 12, 8, 12, tzinfo=timezone.utc)
-        merged = [{'number': 1, 'title': 'E8 roots (Layer 6, G2)', 'mergedAt': '2026-12-05T00:00:00Z',
-                   'files': [{'path': 'SphereCeti/E8/Roots.lean'}]},
-                  {'number': 2, 'title': 'Magic (Layer 9)', 'mergedAt': '2026-11-01T00:00:00Z',
-                   'files': [{'path': 'SphereCeti/Magic.lean'}]},
-                  {'number': 3, 'title': 'Infra', 'mergedAt': '2026-12-06T00:00:00Z', 'files': [{'path': 'scripts/x.py'}]}]
-        open_prs = [pr(10, 'E8 kernels (Layer 9)', ['SphereCeti/E8/K.lean'], comments=[(marker(H),) + REVIEWER]),
-                    pr(11, 'Contours (Layer 9)', ['SphereCeti/C.lean']),
-                    pr(12, 'Docs', ['README.md'])]
-        text = dash.render(SUGGESTED, merged, open_prs, {'7'}, now)
-        self.assertIn('**2 content PRs merged** (1 in the last 7 days)', text)
-        self.assertIn('**2 open:** 1 10/10, merging, 1 awaiting first review.', text)
-        self.assertIn('| 6 · E8 and Leech lattices | 2 | 1 | — |', text)
-        self.assertIn('| 9 · magic functions | 1 | 1 | 1 10/10, merging, 1 awaiting first review |', text)
-        self.assertIn('1 E8 PRs merged; 1 open.', text)
-        self.assertIn('- **10/10, merging:** #10', text)
-        self.assertRegex(text, r'### Merged in the last 7 days\n\n#1\n')
 
     def test_workflow_runs_from_main_with_minimal_permissions_and_pinned_actions(self):
         text = (ROOT / '.github/workflows/progress-dashboard.yml').read_text()
@@ -96,9 +232,14 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(re.findall(r'^  (\w+):', triggers, re.M), ['push', 'schedule', 'workflow_dispatch'])
         self.assertIn('permissions: {}', text)
         self.assertIn('issues: write', text)
+        self.assertNotIn('pull_request', text)  # never checks out or runs pull-request code
         for uses in re.findall(r'^\s*(?:- )?uses:\s*(\S+)', text, re.M):
             with self.subTest(uses=uses):
                 self.assertRegex(uses, r'@[0-9a-f]{40}$')
+        # The sparse checkout has what the sphereceti package needs to run from source.
+        for path in ('scripts/progress_dashboard.py', 'tools/project/', 'tools/review/', 'policy/', 'sphereceti.toml'):
+            with self.subTest(path=path):
+                self.assertIn(path, text)
 
 
 if __name__ == '__main__': unittest.main()

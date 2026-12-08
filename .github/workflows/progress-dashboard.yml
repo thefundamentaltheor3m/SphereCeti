@@ -1,7 +1,9 @@
 # Regenerates the pinned progress dashboard issue (#279) from main's roadmap and the PR queue.
-# Runs scripts/progress_dashboard.py from the default branch with the job token. It reads the
-# roadmap, policy and pull requests through the API and edits only that issue's body. Nothing here
-# checks out or runs pull-request code, and the dashboard never affects review or merging.
+# Runs scripts/progress_dashboard.py from the default branch with the job token. It uses the
+# sphereceti package from main's own tools/project (no dependencies to install) for the CLI's queue,
+# readiness, stack and review-record logic, and the merge controller's read-only preview. It reads
+# the roadmap, policy and pull requests through the API and edits only that issue's body. Nothing
+# here checks out or runs pull-request code, and the dashboard never affects review or merging.
 name: Progress dashboard
 
 on:
@@ -20,16 +22,31 @@ concurrency:
 jobs:
   dashboard:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 30
     permissions:
       contents: read
       issues: write
       pull-requests: read
+      actions: read
+      checks: read
+      statuses: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: scripts/progress_dashboard.py
+          # main's own code and resources: the script, the sphereceti package (stdlib only) and
+          # the packaged resources it reads from a source checkout.
+          sparse-checkout: |
+            scripts/progress_dashboard.py
+            tools/project/
+            tools/review/
+            tools/ci/
+            tools/upstream-lock.toml
+            policy/
+            sphereceti.toml
+            lake-manifest.json
+            lean-toolchain
+            lakefile.toml
           sparse-checkout-cone-mode: false
       - name: Regenerate the dashboard issue
         env:

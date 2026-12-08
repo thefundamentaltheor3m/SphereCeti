@@ -1,21 +1,17 @@
 #!/usr/bin/env python3
 """Render, and optionally publish, SphereCeti's progress dashboard issue.
 
-Run by .github/workflows/progress-dashboard.yml every hour from the default branch with the job
-token (`issues: write`), or locally with `gh` signed in. It reads only:
+Run by .github/workflows/progress-dashboard.yml from the default branch with the job token
+(`issues: write`), or locally with `gh` signed in. `render` prints the Markdown; `publish ISSUE`
+replaces that issue's body. The dashboard is a summary for people: it never affects review,
+merging or CI, and comment text is parsed as data.
 
-- `SphereCetiRoadmap/Suggested.lean` at main, for the admitted targets in each roadmap layer;
-- merged and open pull requests through the GitHub API (titles, files, mergeability, and the
-  `sphereceti review` record markers in their comments);
-- `policy/automation.toml` at main, for the authorized reviewers whose records count.
-
-`render` prints the Markdown; `publish ISSUE` replaces that issue's body. The dashboard is a
-summary for people. It never affects review, merging or CI, and comment text is parsed as data.
-
-Layers come from PR titles ("Layer 6", "Layers 7 and 8"; the first is used), which the
-contribution guide asks for. A content PR is one that changes `SphereCeti/`. The admitted-target
-count is the `sorry` count in each layer's section of `Suggested.lean`; it falls only when a target
-is connected to its library proof, so merged PRs are the better measure of day-to-day progress.
+What each open PR needs comes from the CLI's own logic (sphereceti.board): the survey and
+readiness that `sphereceti reviews` uses, its stack gate, the official review-record reader, and
+for a 10/10 the merge controller's read-only preview (`merge-control --pr N --json`). It is about
+each PR's current head, never about the account that runs it. Layers come from PR titles ("Layer
+6", "Layers 7 and 8"; the first is used), which the contribution guide asks for. A content PR is
+one that changes `SphereCeti/`.
 """
 from __future__ import annotations
 
@@ -23,25 +19,28 @@ import base64
 import collections
 from datetime import datetime, timedelta, timezone
 import json
+from pathlib import Path
 import re
 import subprocess
 import sys
-import tomllib
+
+ROOT = Path(__file__).resolve().parents[1]
+TOOLS = ROOT / "tools" / "project"
+sys.path.insert(0, str(TOOLS))
 
 REPO = "thefundamentaltheor3m/SphereCeti"
-MARKER = "sphereceti-review:v1 "
 LAYERS = {0: "toolchain migration", 1: "packing API", 2: "lattice bridge", 3: "periodic density",
           4: "Poisson summation, Cohn–Elkies", 5: "theta series", 6: "E8 and Leech lattices",
           7: "radial profiles, signed kernels", 8: "contour deformation", 9: "magic functions",
           10: "equality and rigidity", 11: "main theorems"}
-STATES = ("10/10, merging", "revised, awaiting re-review", "awaiting first review",
-          "changes requested", "stacked, 10/10", "stacked, revised", "stacked, unreviewed",
-          "stacked, changes requested",
-          "conflicting", "draft")
-OPEN_QUERY = """query($endCursor:String){repository(owner:"thefundamentaltheor3m",name:"SphereCeti"){
-pullRequests(states:OPEN,first:30,after:$endCursor){pageInfo{hasNextPage endCursor}
-nodes{number title isDraft baseRefName headRefOid mergeable author{login} files(first:100){nodes{path}}
-comments(last:100){nodes{body author{login ... on User{databaseId}}}}}}}}"""
+# One state per open content PR, in the order the table lists them.
+STATES = ("ready to merge", "10/10 on current head", "changes requested", "blocked", "author replied",
+          "revised", "awaiting first review", "partial review", "waiting for CI", "failing CI",
+          "waiting on a parent", "conflicting", "draft")
+FILES_QUERY = """query($endCursor:String){repository(owner:"thefundamentaltheor3m",name:"SphereCeti"){
+pullRequests(states:OPEN,first:50,after:$endCursor){pageInfo{hasNextPage endCursor}
+nodes{number files(first:100){nodes{path}}}}}}"""
+CONTROLLER_TIMEOUT = 600  # seconds for one read-only merge-controller preview
 
 
 def gh(*args) -> str:
@@ -79,51 +78,105 @@ def is_content(paths) -> bool:
 
 
 def is_e8(title: str, paths) -> bool:
-    return "E8" in title or any(p.startswith("SphereCeti/E8/") for p in paths)
+    """The PR's own target: its title first ("E8" or "Leech"); only an untitled track falls back to
+    files, and then only when it touches E8 and not Leech. A PR bundled on or stacked over E8 work
+    inherits those files, so files alone would count Leech PRs as E8."""
+    if re.search(r"\bE8\b", title):
+        return True
+    if re.search(r"\bLeech\b", title):
+        return False
+    paths = list(paths)
+    return any(p.startswith("SphereCeti/E8/") for p in paths) and not any(p.startswith("SphereCeti/Leech/") for p in paths)
 
 
-def record(body: str):
-    if MARKER not in body:
-        return None
-    payload = body.split(MARKER, 1)[1].split("-->", 1)[0].strip()
-    for decode in (base64.b64decode, base64.urlsafe_b64decode):
-        try:
-            return json.loads(decode(payload + "=" * (-len(payload) % 4)))
-        except Exception:
-            continue
-    return None
-
-
-def review_state(pr, authorized) -> str:
-    if pr["isDraft"]:
+def state(p) -> str:
+    """The one state an open PR is counted under (see STATES)."""
+    review = p["review"]["state"]
+    if p["draft"]:
         return "draft"
-    if pr["mergeable"] == "CONFLICTING":
+    if p["mergeable"] == "CONFLICTING":
         return "conflicting"
-    latest = None
-    for comment in pr["comments"]["nodes"]:
-        data = record(comment["body"])
-        author = comment.get("author") or {}
-        if not data or data.get("advisory") or data.get("completion") != "complete":
-            continue
-        if str(author.get("databaseId")) not in authorized or author.get("login") == pr["author"]["login"]:
-            continue
-        latest = data
-    stacked = pr["baseRefName"] != "main"
-    if latest is None:
-        return "stacked, unreviewed" if stacked else "awaiting first review"
-    if latest.get("head") != pr["headRefOid"]:
-        return "stacked, revised" if stacked else "revised, awaiting re-review"
-    verdicts = [v if isinstance(v, str) else (v or {}).get("verdict") for v in (latest.get("verdicts") or {}).values()]
-    if verdicts.count("approve") == 10:
-        return "stacked, 10/10" if stacked else "10/10, merging"
-    return "stacked, changes requested" if stacked else "changes requested"
+    if review == "approved":
+        return "ready to merge" if (p.get("controller") or {}).get("state") == "would_merge" else "10/10 on current head"
+    if review in ("changes", "blocked"):
+        return "changes requested" if review == "changes" else "blocked"
+    if p["waiting_on"]:
+        return "waiting on a parent"
+    if p["readiness"] in ("awaiting_ci", "awaiting_refresh", "awaiting_github"):
+        return "waiting for CI"
+    if p["readiness"]:
+        return "failing CI"  # not reviewable until it is fixed: the author's move
+    return {"author_replied": "author replied", "revised": "revised", "new": "awaiting first review",
+            "partial": "partial review"}.get(review, "awaiting first review")
 
 
 def summarize(counter) -> str:
     return ", ".join(f"{n} {s}" for s, n in sorted(counter.items(), key=lambda x: (STATES.index(x[0]), -x[1]))) or "—"
 
 
-def render(suggested, merged, open_prs, authorized, now) -> str:
+def join(items) -> str:
+    items = list(items)
+    return "" if not items else items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def numbers(values) -> str:
+    return join(f"#{n}" for n in values)
+
+
+def short(title, size=70) -> str:
+    return title if len(title) <= size else title[:size - 1].rstrip() + "…"
+
+
+def finding(p) -> str:
+    review = p["review"]
+    word = "blocked on" if review["state"] == "blocked" else "address"
+    partial = " (partial review)" if review.get("partial") else ""
+    return f"{word} {', '.join(review['rubrics'])}{partial}"
+
+
+def who_can_move(data) -> list[str]:
+    from sphereceti.board import lists
+    found = lists(data)
+    by_number = {p["number"]: p for p in data["prs"]}
+    out = ["## Who can move what?", "", f"**Ready for review ({len(found['ready'])})** — a reviewer can take these now:"]
+    for p in found["ready"]:
+        review = p["review"]
+        tag = {"revised": "revised since its last review", "author_replied": "author replied",
+               "new": "no review yet", "partial": f"partial review ({review.get('approvals', 0)}/10, no finding)"}
+        extra = f"; unblocks {numbers(p['descendants'])}" if p["descendants"] else ""
+        out.append(f"- #{p['number']} {short(p['title'])} — {tag[review['state']]}{extra}")
+    out += ([] if found["ready"] else ["- none"]) + ["",
+            f"**Waiting for CI ({len(found['ci'])})** — each moves to Ready for review once its trusted build passes:"]
+    for p in found["ci"]:
+        why = (p["readiness_reason"] or "awaits CI").removeprefix("awaits ")
+        then = " (10/10; then the merge controller)" if p["review"]["state"] == "approved" else ""
+        out.append(f"- #{p['number']} {short(p['title'])} — {why}{then}")
+    out += ([] if found["ci"] else ["- none"]) + ["",
+            f"**Author action that unblocks others ({len(found['unblock']) + len(data['bases'])})**:"]
+    for entry in found["unblock"]:
+        p = entry["pr"]
+        via = f" (through {', '.join(f'`{b}`' for b in entry['via'])})" if entry["via"] else ""
+        out.append(f"- #{p['number']} — {finding(p)}; unblocks {numbers(entry['unblocks'])}{via}")
+    for base in data["bases"]:
+        waits = join(f"#{n} ({label(by_number[n])})" if n in by_number else f"#{n}" for n in base["parents"])
+        verb = "waits" if len(base["children"]) == 1 else "wait"
+        line = f"- `{base['branch']}` (no PR of its own) — {numbers(base['children'])} "
+        line += (f"{verb} on {waits}" if waits else
+                 f"{verb} on no open PR: refresh the base from its parents' merged work, or retarget")
+        out.append(line + (f"; {base['note']}" if base.get("note") else ""))
+    if not found["unblock"] and not data["bases"]:
+        out.append("- none")
+    return out
+
+
+def label(p) -> str:
+    s = state(p)
+    if s in ("changes requested", "blocked"):
+        return finding(p)
+    return s
+
+
+def render(suggested, merged, open_files, data, now) -> str:
     targets = targets_per_layer(suggested)
     week = now - timedelta(days=7)
     merged = [p for p in merged if is_content(f["path"] for f in p["files"])]
@@ -131,49 +184,89 @@ def render(suggested, merged, open_prs, authorized, now) -> str:
                     key=lambda p: p["mergedAt"])
     merged_by_layer = collections.Counter(layer_of(p["title"]) for p in merged)
     open_by_layer, open_states, e8_open = collections.defaultdict(collections.Counter), collections.Counter(), []
-    for pr in open_prs:
-        paths = [f["path"] for f in pr["files"]["nodes"]]
-        if not is_content(paths):
-            continue
-        state = review_state(pr, authorized)
-        open_by_layer[layer_of(pr["title"])][state] += 1
-        open_states[state] += 1
-        if is_e8(pr["title"], paths):
-            e8_open.append((pr["number"], state))
+    content = [p for p in data["prs"] if is_content(open_files.get(p["number"], []))]
+    for p in content:
+        s = state(p)
+        open_by_layer[layer_of(p["title"])][s] += 1
+        open_states[s] += 1
+        if is_e8(p["title"], open_files.get(p["number"], [])):
+            e8_open.append((p["number"], s))
     e8_merged = sum(1 for p in merged if is_e8(p["title"], [f["path"] for f in p["files"]]))
+    controller = [p for p in content if p["review"]["state"] == "approved" and state(p) == "10/10 on current head"]
 
-    out = [f"_Updated {now:%Y-%m-%d %H:%M} UTC by `scripts/progress_dashboard.py`; regenerated hourly._", "",
-           f"**{len(merged)} content PRs merged** ({len(recent)} in the last 7 days). "
-           f"**{sum(open_states.values())} open:** {summarize(open_states)}.", "",
-           "| Layer | Admitted targets | Merged PRs | Open PRs |", "|---|---:|---:|---|"]
+    out = [f"_Updated {now:%Y-%m-%d %H:%M} UTC by `scripts/progress_dashboard.py`; regenerated after each push to "
+           "main and hourly._", ""]
+    out += who_can_move({**data, "prs": content, "bases": [b for b in data["bases"]
+                                                         if any(n in {p["number"] for p in content}
+                                                                for n in b["children"])]})
+    out += ["", "## Pipeline", "",
+            f"**{len(merged)} content PRs merged** ({len(recent)} in the last 7 days) · "
+            f"**{len(content)} open:** {summarize(open_states)}.", ""]
+    if controller:
+        out.append("**10/10 on current head, not yet ready to merge** (the merge controller's read-only preview):")
+        for p in controller:
+            c = p.get("controller") or {}
+            why = "; ".join(c.get("reasons") or []) or "no reason given"
+            out.append(f"- #{p['number']} — {c.get('state') or 'controller not consulted'}: {why}")
+        out.append("")
+    out += ["| Layer | Merged PRs | Open PRs |", "|---|---:|---|"]
     for layer, name in LAYERS.items():
-        out.append(f"| {layer} · {name} | {targets.get(layer, '—')} | {merged_by_layer.get(layer, 0)} "
-                   f"| {summarize(open_by_layer.get(layer, {}))} |")
+        out.append(f"| {layer} · {name} | {merged_by_layer.get(layer, 0)} | {summarize(open_by_layer.get(layer, {}))} |")
     if merged_by_layer.get(None) or open_by_layer.get(None):
-        out.append(f"| no layer in the title | | {merged_by_layer.get(None, 0)} | {summarize(open_by_layer.get(None, {}))} |")
-    out += ["", f"### E8 track", "", f"{e8_merged} E8 PRs merged; {len(e8_open)} open."]
-    for state in STATES:
-        numbers = [f"#{n}" for n, s in sorted(e8_open) if s == state]
-        if numbers:
-            out.append(f"- **{state}:** {', '.join(numbers)}")
-    out += ["", "### Merged in the last 7 days", "",
-            ", ".join(f"#{p['number']}" for p in recent) or "none", "",
-            "<sub>Admitted targets: `sorry` count in each layer's section of `SphereCetiRoadmap/Suggested.lean`; it "
-            "falls only when a target is connected to its library proof. Layers come from PR titles. Review states "
-            "use official `sphereceti review` records by authorized reviewers. Stacked PRs are reviewed after "
-            "their parent merges.</sub>"]
+        out.append(f"| no layer in the title | {merged_by_layer.get(None, 0)} | {summarize(open_by_layer.get(None, {}))} |")
+    out += ["", "<details><summary>Admitted targets per layer (<code>sorry</code> count in "
+            "<code>SphereCetiRoadmap/Suggested.lean</code>)</summary>", "",
+            "| Layer | Admitted targets |", "|---|---:|"]
+    for layer, name in LAYERS.items():
+        out.append(f"| {layer} · {name} | {targets.get(layer, '—')} |")
+    out += ["", "The count falls only when a target is connected to its library proof, so it lags merged work. "
+            "A layer can read 0 while its theorems still depend on unfinished results (Layer 11 does), so the bare "
+            "number is not a measure of completeness.", "", "</details>", "",
+            "## E8 track", "", f"{e8_merged} E8 PRs merged; {len(e8_open)} open (classified by each PR's own "
+            "target: its title, not files inherited from a bundled or stacked branch)."]
+    for s in STATES:
+        found = [f"#{n}" for n, t in sorted(e8_open) if t == s]
+        if found:
+            out.append(f"- **{s}:** {', '.join(found)}")
+    out += ["", "## Merged in the last 7 days", "", ", ".join(f"#{p['number']}" for p in recent) or "none", "",
+            "<sub>Review states use official `sphereceti review` records by authorized reviewers other than the "
+            "author, about each PR's current head (a partial review that stopped on a block counts as blocked). "
+            "\"Ready to merge\" means the merge controller's own preview would merge it. Readiness and stacks are "
+            "the CLI's (`sphereceti reviews`). Layers come from PR titles.</sub>"]
     return "\n".join(out) + "\n"
 
 
+def controller(number) -> dict:
+    """The merge controller's read-only preview for one PR: {'state', 'reasons'}."""
+    command = [sys.executable, "-c", f"import sys; sys.path.insert(0, {str(TOOLS)!r}); "
+               "from sphereceti.cli import main; sys.exit(main(sys.argv[1:]))",
+               "merge-control", "--pr", str(number), "--json"]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=CONTROLLER_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"its preview took longer than {CONTROLLER_TIMEOUT // 60} minutes")
+    if result.returncode:
+        last = (result.stderr.strip().splitlines() or ["no diagnostic"])[-1]
+        raise RuntimeError(last.removeprefix("sphereceti merge-control: "))
+    report = json.loads(result.stdout)
+    [entry] = [r for r in report.get("results") or [] if r.get("pr") == number] or [{}]
+    reasons = entry.get("reasons") or ([entry["reason"]] if entry.get("reason") else [])
+    return {"state": entry.get("state"), "reasons": reasons}
+
+
 def collect():
+    from sphereceti.board import board
+    from sphereceti.config import parse_policy, parse_project, resource_text
+    project = parse_project(resource_text("sphereceti.toml"))
+    policy = parse_policy(resource_text("automation.toml"))
     suggested = base64.b64decode(json.loads(gh("api", f"repos/{REPO}/contents/SphereCetiRoadmap/Suggested.lean?ref=main"))["content"]).decode()
-    policy = base64.b64decode(json.loads(gh("api", f"repos/{REPO}/contents/policy/automation.toml?ref=main"))["content"]).decode()
-    authorized = {entry.split(":", 1)[1] for entry in tomllib.loads(policy)["authorized_reviewers"]}
     merged = json.loads(gh("pr", "list", "--repo", REPO, "--state", "merged", "--limit", "1000",
                            "--json", "number,title,mergedAt,files"))
-    open_prs = [n for page in stream(gh("api", "graphql", "--paginate", "-f", f"query={OPEN_QUERY}"))
-                for n in page["data"]["repository"]["pullRequests"]["nodes"]]
-    return suggested, merged, open_prs, authorized
+    open_files = {n["number"]: [f["path"] for f in n["files"]["nodes"]]
+                  for page in stream(gh("api", "graphql", "--paginate", "-f", f"query={FILES_QUERY}"))
+                  for n in page["data"]["repository"]["pullRequests"]["nodes"]}
+    data = board(project, policy, controller=controller)
+    return suggested, merged, open_files, data
 
 
 def main(argv) -> int:
