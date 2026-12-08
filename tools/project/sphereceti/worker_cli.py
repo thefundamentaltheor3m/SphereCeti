@@ -159,9 +159,10 @@ def newest_attempts(checks):
     When CI starts twice on one head (a push, then a retarget), GitHub keeps the first run's
     CANCELLED checks in the commit's rollup beside the rerun. Only the newest run of a job decides:
     a newer run in progress is pending, only a successful newer run clears an earlier cancellation,
-    a failing newest run stays failed, and a lone cancelled run stays failed. Check runs without a
-    workflow and job name, and status contexts (already the latest per context), are kept as they
-    are, so different jobs are never merged. Runs that cannot be ordered (no job ID and the same
+    a failing newest run stays failed, and a lone cancelled run stays failed. Runs are grouped
+    strictly by workflow name and job name. Only Actions check runs are superseded: check runs
+    without both names, and status contexts (the trusted statuses keep their own producer and
+    run-binding checks), are kept as they are, so different jobs are never merged. Runs that cannot be ordered (no job ID and the same
     start) are all kept."""
     newest, kept = {}, []
     for check in checks:

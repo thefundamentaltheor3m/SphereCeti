@@ -322,8 +322,11 @@ commit's rollup.
 - A failing newest run stays failed.
 - A lone cancelled run is still a failure.
 
-Runs that can't be told apart are all counted. A rollup of 100 or more checks still never reads
-as green. For review readiness only, that exception also
+- Grouping is strictly by workflow and job name, so the same job name in two workflows is two
+  jobs. Runs that can't be told apart are all counted.
+- Only Actions check runs are superseded. The trusted statuses (`trusted-build`, `trusted-scope`,
+  `trusted-merge`) are untouched and keep their producer, run-attempt and binding checks.
+- A rollup of 100 or more checks still never reads as green. For review readiness only, that exception also
 accepts a trusted run on the **same PR head** whose attested tooling, and the PR's recorded base,
 are older approved main commits: equal to or ancestors of current main, checked with GitHub's
 compare API (an unknown or diverged commit is not ready). Every producer, workflow, run,

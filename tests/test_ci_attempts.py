@@ -59,6 +59,23 @@ class NewestAttemptTest(unittest.TestCase):
         status = {'__typename': 'StatusContext', 'context': 'trusted-build', 'state': 'SUCCESS'}
         self.assertIn(status, newest_attempts([status] + FIRST))
 
+    def test_jobs_are_grouped_by_workflow_and_job_never_by_display_name_alone(self):
+        # Two workflows publish a job named `build` on the same head: the newer green one from one
+        # workflow must leave the other workflow's failure visible.
+        other_failure = run('build', 'FAILURE', 100, workflow='Lean')
+        newer_green = run('build', 'SUCCESS', 200, workflow='CI', started='2026-12-08T14:51:12Z')
+        self.assertEqual(ci_summary([other_failure, newer_green]), 'failed')
+        self.assertEqual(len(newest_attempts([other_failure, newer_green])), 2)
+
+    def test_status_contexts_are_never_superseded(self):
+        # Only Actions check runs are superseded. The trusted statuses keep their own producer,
+        # run-attempt and binding checks (merge_checks, review readiness); a second status with the
+        # same context never clears a failure here.
+        failed = {'__typename': 'StatusContext', 'context': 'trusted-build', 'state': 'FAILURE', 'targetUrl': 'a'}
+        later = {'__typename': 'StatusContext', 'context': 'trusted-build', 'state': 'SUCCESS', 'targetUrl': 'b'}
+        self.assertEqual(newest_attempts([failed, later]), [failed, later])
+        self.assertEqual(ci_summary([failed, later] + RERUN), 'failed')
+
     def test_a_capped_page_never_reads_green(self):
         many = [run(f'job-{i}', 'SUCCESS', i) for i in range(50)] * 2  # 100 entries, 50 jobs twice
         self.assertEqual(ci_summary(many), 'unknown')
