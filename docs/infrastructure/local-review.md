@@ -890,9 +890,30 @@ project overlays, import manifest, and upstream license. Resource lookup is anch
 installed package, with a module-anchored development fallback; the caller's cwd cannot supply
 rubrics or project identity. There is no mutable upstream `main` fallback.
 
-Two explicit prompt overlays adapt the upstream shared protocol and scope rubric to
-SphereCeti's roadmap-package role and approved-evidence boundary. The original rubric files,
-reference credits, and all upstream tests remain unchanged. Exact TauCeti imports, namespaces,
+Explicit prompt overlays in `tools/review/project/` adapt the upstream shared protocol and three
+rubrics to SphereCeti's roadmap-package role and approved-evidence boundary:
+
+- `_common.md`, the shared protocol.
+- `scope.md`: roadmap fit checks a PR's actual mathematical dependencies, not roadmap stage
+  order. A PR may supply its own prerequisites, and spanning stages is not by itself a second
+  topic. This follows TauCetiReview `4a15fa6`; earlier, a missing earlier stage meant
+  `request_changes` (for example on #119).
+- `attribution.md`: the imported rubric plus SphereCeti's provenance rules (`CONTRIBUTING.md`,
+  `PROVENANCE.md`). Adapted code names repository, exact commit and path; results formalized
+  from the literature cite the paper in the module docstring. Adapting TauCetiReview
+  `4a15fa6`, SphereCeti's own roadmap (`README.md`, `MIGRATION.md`, `SphereCetiRoadmap/`) is
+  credited by linking the target in the PR description; a module-docstring citation is optional. Sphere-Packing-Lean code and the papers behind targets
+  are real sources, not roadmap credit.
+- `reuse.md`: the imported rubric, searching the pinned `dependencies/` and the candidate
+  library `code/SphereCeti/`. The roadmap modules, which the library may not import, are not
+  duplicated by the library that proves them; nor is material absent from the pins, or a general
+  lemma staged for upstream with its destination named (it is still checked for an existing
+  declaration). Redefining a pinned TauCeti object is a
+  `block`. TauCetiReview `4a15fa6`'s rule is adopted verbatim: a characteristic lemma (`*_def`,
+  `*_apply`, `mem_*_iff`) counts as duplication only when a caller can use an existing public
+  theorem without unfolding the definition (see the #63 reuse dispute).
+
+The original rubric files, reference credits, and all upstream tests remain unchanged. Exact TauCeti imports, namespaces,
 and mathematical destinations keep their names. Effective prompt bytes and installed tooling
 have separate full content digests in the evidence record.
 
