@@ -311,7 +311,22 @@ rerun. Selection reuses the worker's read-only `survey` and `plan`; it never wri
 
 **Eligible PRs** are open PRs the planner offers for `review-assessment`: not a draft,
 mergeable, and with passing review readiness (CI passed, or the authenticated human-review
-scope exception with main-only skipped jobs). For review readiness only, that exception also
+scope exception with main-only skipped jobs).
+
+CI is judged from each job's newest run on the head, as `gh pr checks` shows it, wherever CI is
+judged: review readiness, `sphereceti reviews`, `merge-ready` and the dashboard. When CI starts
+twice on one head (a push, then a retarget), GitHub keeps the first run's CANCELLED checks in the
+commit's rollup.
+- A newer run in progress reads as pending.
+- Only a successful newer run clears an earlier cancellation.
+- A failing newest run stays failed.
+- A lone cancelled run is still a failure.
+
+- Grouping is strictly by workflow and job name, so the same job name in two workflows is two
+  jobs. Runs that can't be told apart are all counted.
+- Only Actions check runs are superseded. The trusted statuses (`trusted-build`, `trusted-scope`,
+  `trusted-merge`) are untouched and keep their producer, run-attempt and binding checks.
+- A rollup of 100 or more checks still never reads as green. For review readiness only, that exception also
 accepts a trusted run on the **same PR head** whose attested tooling, and the PR's recorded base,
 are older approved main commits: equal to or ancestors of current main, checked with GitHub's
 compare API (an unknown or diverged commit is not ready). Every producer, workflow, run,
