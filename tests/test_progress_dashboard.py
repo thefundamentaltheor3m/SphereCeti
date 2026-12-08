@@ -279,8 +279,8 @@ class BoardTest(unittest.TestCase):
         self.assertEqual(sections, ['## Progress by layer', '## Who can move what?', '## Pipeline', '## E8 track',
                                     '## Merged in the last 7 days'])
         lines = text.splitlines()
-        self.assertRegex(lines[2], r'^\*\*\d+ of \d+ roadmap targets named in merged PRs \(\d+%\)\*\* · '
-                                   r'2 content PRs merged, 1 this week$')
+        self.assertRegex(lines[2], r'^\*\*\d+ admitted roadmap targets\*\* · ')
+        self.assertEqual(lines[4], '2 content PRs merged, 1 this week')
         self.assertLess(text.index('## E8 track'), text.index('## Merged in the last 7 days'))
         self.assertLess(text.index('## Merged in the last 7 days'), text.index('<details><summary>Raw'))
         self.assertLess(text.index('<details><summary>Raw'), text.index('<sub>Review states'))
@@ -299,39 +299,69 @@ class BoardTest(unittest.TestCase):
         self.assertIn('1 E8 PRs merged; 1 open', text)
         self.assertIn('- **awaiting first review:** #1', text)
 
-    def test_progress_by_layer(self):
+    MERGED = {10: 'Proves `IntegralPresentation.carrierEquiv` (Layer 2)', 11: 'isOptimal everywhere',
+              12: 'Uses SphereCeti.Suggested.E8.isOptimal'}
+    OPEN = {20: 'Works on E8.rootCard and carrierEquiv', 21: 'Mentions Leech.E8.rootCard and rootCards only'}
+
+    def test_progress_by_layer_table_and_lists(self):
         targets = dash.admitted_targets(ROADMAP)
         self.assertEqual([(t['layer'], t['name']) for t in targets], [
             (2, 'EuclideanLattice.IntegralPresentation.carrierEquiv'), (2, 'EuclideanLattice.shortName_ok'),
             (6, 'E8.rootCard'), (6, 'E8.isOptimal'), (6, 'Leech.isOptimal'), (6, 'Leech.instShells')])
-        merged = {10: 'Proves `IntegralPresentation.carrierEquiv` (Layer 2)', 11: 'isOptimal everywhere',
-                  12: 'Uses SphereCeti.Suggested.E8.isOptimal'}
-        open_ = {20: 'Works on E8.rootCard and carrierEquiv', 21: 'Mentions Leech.E8.rootCard and rootCards only'}
-        lines = dash.progress_by_layer(ROADMAP, merged, open_, dash.targets_per_layer(ROADMAP))
+        classified = dash.classify(ROADMAP, self.MERGED, self.OPEN)
+        self.assertEqual({t['name']: (t['label'], t['prs']) for t in classified}, {
+            'EuclideanLattice.IntegralPresentation.carrierEquiv': ('merged', [10]),  # also open #20: counted once
+            'EuclideanLattice.shortName_ok': ('none', []), 'E8.rootCard': ('open', [20]),
+            'E8.isOptimal': ('merged', [12]),  # the SphereCeti.Suggested-qualified name
+            'Leech.isOptimal': ('none', []),  # the bare `isOptimal` is ambiguous
+            'Leech.instShells': ('none', [])})
+        lines = dash.progress_by_layer(classified)
         text = '\n'.join(lines)
         self.assertEqual(lines[0], '## Progress by layer')
-        self.assertIn('Name matching only: a target\'s name in a PR description means that PR was about the '
+        self.assertIn("Name matching only: a target's name in a PR description means that PR was about the "
                       'target, not necessarily that it proved it.', text)
-        self.assertIn('**Layer 2 · lattice bridge** `██████░░░░░░` 1/2 named in merged PRs', text)
-        self.assertIn('- `EuclideanLattice.IntegralPresentation.carrierEquiv` — named in merged PRs (#10)', text)
-        self.assertIn('- `EuclideanLattice.shortName_ok` — no linked work found', text)
-        self.assertIn('**Layer 6 · E8 and Leech lattices** `███░░░░░░░░░` 1/4 named in merged PRs · 1 named only in '
-                      'open PRs', text)
-        self.assertIn('- `E8.rootCard` — named only in open PRs (#20)', text)
-        # carrierEquiv is also named by open #20, but counts once, under merged.
-        self.assertIn('**Layer 2 · lattice bridge** `██████░░░░░░` 1/2 named in merged PRs\n', text)
-        self.assertIn('- `E8.isOptimal` — named in merged PRs (#12)', text)  # the SphereCeti.Suggested-qualified name
-        self.assertIn('- `Leech.isOptimal` — no linked work found', text)  # the bare `isOptimal` is ambiguous
+        self.assertIn('| Layer | Progress | Named in merged PRs | Named only in open PRs | No linked PR | Targets |', text)
+        self.assertIn('| 2 · lattice bridge | `' + '█' * 10 + '░' * 10 + '` | 1 | 0 | 1 | 2 |', text)
+        self.assertIn('| 6 · E8 and Leech lattices | `' + '█' * 5 + '▒' * 5 + '░' * 10 + '` | 1 | 1 | 2 | 4 |', text)
+        self.assertIn('| 0 · toolchain migration | | — | — | — | — |', text)
+        self.assertIn('| 11 · main theorems | | — | — | — | — |', text)
+        self.assertIn('| **Total** | `' + '█' * 7 + '▒' * 3 + '░' * 10 + '` | **2** | **1** | **3** | **6** |', text)
+        self.assertIn('run `sphereceti intend <declaration>` to see whether anyone has already claimed one', text)
         self.assertNotRegex(text, r'\b(done|proved)\b(?! it)')
-        self.assertIn('**Layer 11 · main theorems** — no admitted targets', text)
-        self.assertIn('**Layer 0 · toolchain migration** — no admitted targets', text)
+        self.assertNotIn('\n\n\n', text)
+        # One collapsed list per layer with targets: unlinked first, then open only, then merged.
+        self.assertIn('<details><summary>Layer 6 · E8 and Leech lattices — 4 targets (2 with no linked PR)</summary>', text)
+        self.assertNotIn('Layer 0 · toolchain migration —', text)
+        layer6 = text.split('<summary>Layer 6', 1)[1].split('</details>', 1)[0]
+        self.assertLess(layer6.index('**No linked PR found (2)**'), layer6.index('**Named only in open PRs (1)**'))
+        self.assertLess(layer6.index('**Named only in open PRs (1)**'), layer6.index('**Named in merged PRs (1)**'))
+        self.assertIn('- `E8.rootCard` — #20', layer6)
+        self.assertIn('- `Leech.isOptimal`\n', layer6)
+
+    def test_every_bar_has_the_same_width(self):
+        widths = {len(dash.bar(m, o, t)) for t in range(0, 40) for m in range(t + 1) for o in range(t - m + 1)}
+        self.assertEqual(widths, {20})
+        self.assertEqual(dash.bar(18, 2, 21), '█' * 17 + '▒' * 2 + '░')
+        self.assertEqual(dash.bar(0, 0, 0), '░' * 20)
+        self.assertEqual(dash.bar(5, 0, 5), '█' * 20)
 
     def test_headline(self):
-        merged = {10: 'Proves `IntegralPresentation.carrierEquiv`', 12: 'Uses SphereCeti.Suggested.E8.isOptimal'}
-        self.assertEqual(dash.headline(ROADMAP, merged, 57, 5),
-                         '**2 of 6 roadmap targets named in merged PRs (33%)** · 57 content PRs merged, 5 this week')
-        self.assertEqual(dash.headline('', {}, 0, 0),
-                         '**0 of 0 roadmap targets named in merged PRs** · 0 content PRs merged, 0 this week')
+        classified = dash.classify(ROADMAP, self.MERGED, self.OPEN)
+        lines = dash.headline(classified, 57, 5, 'abcdef1234')
+        self.assertEqual(lines, ['**6 admitted roadmap targets** · 2 named in merged PRs (33%) · 1 named only in open '
+                                 'PRs · 3 with no linked PR found', '',
+                                 '57 content PRs merged, 5 this week · counts from main at abcdef1'])
+        numbers = [int(n) for n in re.findall(r'(\d+) (?:named|with)', lines[0])]
+        self.assertEqual(sum(numbers), 6)  # the three labels add up to the targets
+        self.assertEqual(dash.headline([], 0, 0)[0], '**0 admitted roadmap targets** · 0 named in merged PRs · '
+                                                    '0 named only in open PRs · 0 with no linked PR found')
+
+    def test_children_beyond_six_are_counted(self):
+        children = [{'pr': n, 'also_waiting': [], 'also': []} for n in range(100, 109)]
+        lines = dash.child_lines(children)
+        self.assertEqual(lines[:6], [f'  - #{n}' for n in range(100, 106)])
+        self.assertEqual(lines[6:], ['  - +3 more: #106, #107, #108'])
+        self.assertEqual(len(dash.child_lines(children[:6])), 6)
 
     def test_names_match_qualified_unique_bare_and_never_ambiguously(self):
         targets = dash.admitted_targets(ROADMAP)
@@ -346,12 +376,6 @@ class BoardTest(unittest.TestCase):
                                3: 'Leech.E8.rootCard', 4: 'proof of shortName_ok'}, targets)
         self.assertEqual(found.get('E8.rootCard'), [2])
         self.assertEqual(found.get('EuclideanLattice.shortName_ok'), [4])
-
-    def test_bars(self):
-        self.assertEqual(dash.bar(18, 21), '██████████░░')
-        self.assertEqual(dash.bar(0, 21), '░' * 12)
-        self.assertEqual(dash.bar(21, 21), '█' * 12)
-        self.assertEqual(dash.bar(0, 0), '░' * 12)
 
     def test_one_state_per_pr(self):
         base = {'draft': False, 'mergeable': 'MERGEABLE', 'waiting_on': None, 'readiness': None,
