@@ -759,3 +759,26 @@ class InstalledFlowTests(unittest.TestCase):
         self.assertEqual(case.decision()['eligibility'],'blocked')
 
 if __name__=='__main__':unittest.main()
+
+
+class ControllerErrorDetailTests(unittest.TestCase):
+    def test_an_unexpected_failure_is_named_but_still_refuses(self):
+        """A refused workflow run once said only 'incomplete or unavailable controller evidence'
+        (SphereCeti #117, 2026-12-01), which left the cause undiagnosable from its log."""
+        import contextlib, io
+        import sphereceti.cli as cli
+        import sphereceti.merge_controller as controller
+        for error, expected in ((KeyError('pull_requests'), "KeyError: 'pull_requests'"),
+                                (subprocess.CalledProcessError(1, ['gh', 'api']), 'CalledProcessError'),
+                                (ValueError('  two\n  lines  '), 'ValueError: two lines'),
+                                (OSError(), 'OSError: no detail')):
+            with self.subTest(error=type(error).__name__):
+                err = io.StringIO()
+                with patch.object(controller, 'run', side_effect=error), contextlib.redirect_stderr(err), \
+                        self.assertRaises(SystemExit) as stop:
+                    cli.main(['merge-control', '--pr', '1'])
+                self.assertEqual(stop.exception.code, 2)
+                text = err.getvalue()
+                self.assertIn('incomplete or unavailable controller evidence (', text)
+                self.assertIn(expected, text)
+                self.assertEqual(text.count('\n'), 1)
