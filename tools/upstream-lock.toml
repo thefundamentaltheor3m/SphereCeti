@@ -80,6 +80,17 @@ license_status = "recorded"
 adaptation = "Later fixes onto the afb424e review import. TauCetiReview #194 (merged 51149da792cd8b28aba617f118d1ae01aefbe501) adds the credential-free, inference-free Codex sandbox diagnostic; #196 (merged 8cb4374133d429627c31d9835bfe6fc9d71771e9) restores only PATH and a private per-attempt TMPDIR for the Codex sandbox launcher and adds --compare-path/--compare-tmpdir. sandbox_check.py and two tests are the 8cb4374 bytes; reviewers.py ports the #194/#196 hunks. The diagnostic is exposed as sphereceti review-check-sandbox in a fresh interpreter, not as an upstream console script; its one /bin/sh test moves to tests/test_review_sandbox.py. #196's inspection-failure narrowing (amending #193, not imported) is omitted. Per-file hashes: tools/review/import-manifest.json."
 
 [[components]]
+name = "review-rubric-overlays"
+repository = "TauCetiProject/TauCetiReview"
+commit = "4a15fa65c66f114125f964c0f1c0d0ffdd3aec5a"
+source_paths = ["rubrics/scope.md", "rubrics/attribution.md", "rubrics/reuse.md", "LICENSE"]
+destination_paths = ["tools/review/project/scope.md", "tools/review/project/attribution.md", "tools/review/project/reuse.md", "docs/infrastructure/local-review.md"]
+state = "imported"
+license = "Apache-2.0"
+license_status = "recorded"
+adaptation = "Later rubric changes applied as project overlays; the afb424e imported rubric files stay byte-identical. scope.md (already a SphereCeti overlay) adopts 4a15fa6's dependency rule (check actual dependencies, not roadmap stage numbers; a PR may supply prerequisites; spanning stages is not a separate topic) and drops the missing-stage request_changes condition; 4a15fa6's corrected-target sentence is not adopted, because SphereCeti changes target statements only in explicit roadmap PRs. attribution.md is the imported rubric plus an adaptation of 4a15fa6's roadmap-credit rule: the roadmap target (README.md, MIGRATION.md, SphereCetiRoadmap/) is credited in the PR description, and a module-docstring citation is optional rather than forbidden, and SphereCeti's provenance rules from CONTRIBUTING.md and PROVENANCE.md (adapted code names repository, exact commit and path; papers are cited in module docstrings). reuse.md is the imported rubric searching dependencies/ and code/SphereCeti/, with SphereCeti exceptions (roadmap modules the library cannot import, material absent from the pins, staging for upstream with a named destination, still checked for an existing declaration), a block for redefining a pinned TauCeti object, and 4a15fa6's characteristic-lemma paragraph verbatim."
+
+[[components]]
 name = "review-pricing"
 repository = "TauCetiProject/TauCetiReview"
 commit = "4684a52a03859a5e22ba2af736720426de373e1f"

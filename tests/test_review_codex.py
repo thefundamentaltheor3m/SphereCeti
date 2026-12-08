@@ -112,22 +112,22 @@ class CodexReviewTests(unittest.TestCase):
     def spent_today(self):
         return self.fixture.ledger()["days"][str(datetime.date.today())]
 
-    def test_default_sol62_subscription_review_is_admitted_and_estimated(self):
+    def test_default_sol61_subscription_review_is_admitted_and_estimated(self):
         self.fixture.codex_subscription()
         result = self.review("--auth", "subscription")
         self.assertEqual(result["verdicts"]["correctness"], "approve")
         [call] = self.fixture.codex_calls()
-        self.assertEqual(model(call["argv"]), "gpt-6.2-sol")
+        self.assertEqual(model(call["argv"]), "gpt-6.1-sol")
         # The default effort is passed explicitly, and recorded with the result.
-        self.assertEqual(efforts(call), ["medium"])
-        self.assertEqual(result["codex_effort"], "medium")
+        self.assertEqual(efforts(call), ["high"])
+        self.assertEqual(result["codex_effort"], "high")
         self.assertIsNone(call["openai_key"])
         # Subscription runs carry no provider bill, so the shared daily budget is charged the
         # dated list-price estimate: (20k fresh x 2.00 + 80k cached x 0.10 + 1k out x 10.00) / 1M.
         self.assertAlmostEqual(self.spent_today(), 0.058)
         [(record, run)] = self.archived_runs()
         self.assertEqual(record["request"]["auth"], "subscription")
-        self.assertEqual((run["provider"], run["model"]), ("codex", "gpt-6.2-sol"))
+        self.assertEqual((run["provider"], run["model"]), ("codex", "gpt-6.1-sol"))
         self.assertTrue(run["cost_estimated"])
         self.assertAlmostEqual(run["cost_usd"], 0.058)
         self.assertEqual(run["usage"]["input_tokens"], 100000)  # raw Codex usage is retained
@@ -135,12 +135,14 @@ class CodexReviewTests(unittest.TestCase):
         [state] = self.fixture.ledger()["prs"].values()
         self.assertEqual(state["rounds"][-1]["tokens"], NORMALIZED)
 
-    def test_explicit_sol61_still_wins_and_bills_the_same_rates(self):
+    def test_explicit_sol62_still_wins_and_bills_the_same_rates(self):
         self.fixture.codex_subscription()
-        self.review("--auth", "subscription", "--codex-model", "gpt-6.1-sol")
+        result = self.review("--auth", "subscription", "--codex-model", "gpt-6.2-sol")
         [call] = self.fixture.codex_calls()
-        self.assertEqual(model(call["argv"]), "gpt-6.1-sol")
-        self.assertAlmostEqual(self.spent_today(), 0.058)  # Sol 6.2's default run costs the same
+        self.assertEqual(model(call["argv"]), "gpt-6.2-sol")
+        self.assertEqual(efforts(call), ["high"])  # the default effort applies to any model
+        self.assertEqual(result["codex_effort"], "high")
+        self.assertAlmostEqual(self.spent_today(), 0.058)  # the same list rates as the Sol 6.1 default
 
     def test_explicit_effort_wins_over_personal_codex_configuration(self):
         self.fixture.codex_subscription()
@@ -156,7 +158,7 @@ class CodexReviewTests(unittest.TestCase):
         (self.fixture.home / ".codex/config.toml").write_text('model_reasoning_effort = "xhigh"\n')
         self.review("--auth", "subscription")
         [call] = self.fixture.codex_calls()
-        self.assertEqual(efforts(call), ["medium"])  # never left to the personal xhigh
+        self.assertEqual(efforts(call), ["high"])  # never left to the personal xhigh
 
     def test_invalid_effort_is_rejected_before_any_call(self):
         for value in ("minimal", "ultra", "max", "HIGH"):
