@@ -128,3 +128,23 @@ source installs exercise the CLI from a foreign cwd with conflicting local confi
 
 All infrastructure lands before roadmap #1. The live landing map belongs in the
 infrastructure tracking issue, not in this guide.
+
+## Dashboard issue
+
+Separately from the periodic prose reports, the pinned issue
+[#279](https://github.com/thefundamentaltheor3m/SphereCeti/issues/279) is a live status board.
+`.github/workflows/progress-dashboard.yml` regenerates its body with
+`scripts/progress_dashboard.py publish 279` after every push to main, hourly, and on demand.
+Run `python3 scripts/progress_dashboard.py render` locally (with `gh` signed in) to print it.
+
+- **Per layer:** the admitted targets (the `sorry` count in that layer's section of
+  `SphereCetiRoadmap/Suggested.lean`), merged content PRs, and open content PRs by review state.
+  The admitted count falls only when a target is connected to its library proof, so merged PRs
+  are the day-to-day measure. Layers come from PR titles ("Layer 6", "Layers 7 and 8").
+- **Review states** come from official `sphereceti review` records by authorized reviewers other
+  than the author: 10/10, revised since the last review, changes requested, awaiting a first
+  review, stacked (reviewed after the parent merges), conflicting, or draft.
+- **E8 track:** PRs whose title mentions E8 or that change `SphereCeti/E8/`.
+
+The dashboard only reads the roadmap, the policy and pull requests, and edits that one issue. It
+never affects review, CI or merging.

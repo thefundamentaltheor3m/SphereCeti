@@ -1,0 +1,37 @@
+# Regenerates the pinned progress dashboard issue (#279) from main's roadmap and the PR queue.
+# Runs scripts/progress_dashboard.py from the default branch with the job token. It reads the
+# roadmap, policy and pull requests through the API and edits only that issue's body. Nothing here
+# checks out or runs pull-request code, and the dashboard never affects review or merging.
+name: Progress dashboard
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "41 * * * *"
+  workflow_dispatch: {}
+
+permissions: {}
+
+concurrency:
+  group: progress-dashboard
+  cancel-in-progress: true
+
+jobs:
+  dashboard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/progress_dashboard.py
+          sparse-checkout-cone-mode: false
+      - name: Regenerate the dashboard issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/progress_dashboard.py publish 279
