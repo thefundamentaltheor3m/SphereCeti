@@ -815,7 +815,7 @@ Elsewhere they print every tenth item and the last, so a log never gets carriage
 [19:04:26] Evidence for #63 ready in 42s
 [19:04:27] Posting "reviewing now" claim on #63…
 [19:04:28] claim posted: https://github.com/thefundamentaltheor3m/SphereCeti/pull/63#issuecomment-1
-[19:04:28] Rubric 1/10 correctness: running (codex gpt-6.2-sol (medium))…
+[19:04:28] Rubric 1/10 correctness: running (codex gpt-6.1-sol (high))…
 [19:06:38] Rubric 1/10 correctness: approve (2m10s, est. $0.07)
 ...
 [19:31:02] Posting record…
@@ -972,19 +972,21 @@ group on timeout or interruption.
 
 ## Codex model selection and accounting
 
-`sphereceti review` uses Sol 6.2 (`gpt-6.2-sol`) when Codex is selected. Use
-`--codex-model MODEL` to choose a different model, for example `--codex-model gpt-6.1-sol` for
-the previous default.
+`sphereceti review` uses Sol 6.1 (`gpt-6.1-sol`) at `high` effort when Codex is selected. Use
+`--codex-model MODEL` to choose a different model, for example `--codex-model gpt-6.2-sol`. Sol 6.2
+was the default from 2026-11-28 (#261) until its much stricter verdicts were compared with Sol 6.1
+on the same heads ([#273](https://github.com/thefundamentaltheor3m/SphereCeti/issues/273)): 6.1 at
+`high` is the bar the merged PRs were held to.
 
 Every Codex call also gets an explicit reasoning effort, `--codex-effort`, which defaults to
-`medium`. It is passed as `-c model_reasoning_effort=<effort>`, which takes precedence over
+`high`. It is passed as `-c model_reasoning_effort=<effort>`, which takes precedence over
 `~/.codex/config.toml`, so a contributor's personal Codex configuration no longer changes a
 review. Before, each review silently inherited that setting, and the model's own default was
 `low`. The choices are `low`, `medium`, `high` and `xhigh`. These are the efforts that
 codex-cli 0.171.0's bundled catalog lists for the Sol models, without `max` and without `ultra`,
 which delegates to sub-agents that reviews withhold; `minimal` is not offered for them. Higher
 efforts take longer, and the attempt timeout still applies. The plan line and progress lines name
-the effort (`codex gpt-6.2-sol (medium)`). `result.json` records it as `codex_effort`, and the
+the effort (`codex gpt-6.1-sol (high)`). `result.json` records it as `codex_effort`, and the
 engine request's argument list carries it too. It is not part of the review record marker or any
 digest. Batch (`--new`, `--revised`, `--all`) and bare `review` use the same flag. `worker run`
 has its own `--codex-effort`, also defaulting to `medium` (it previously passed none), and records
