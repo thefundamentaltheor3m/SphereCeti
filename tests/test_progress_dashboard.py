@@ -32,6 +32,34 @@ theorem b : True := sorry
 /-! ## Layer 9: magic -/
 theorem c : True := sorry
 """
+ROADMAP = '''namespace SphereCeti.Suggested
+noncomputable section
+/-! ## Layer 0: imports -/
+/-! ## Layer 2: lattice bridge
+A namespace word inside a comment is not a namespace. -/
+namespace EuclideanLattice
+/-- The carrier equivalence. -/
+noncomputable def IntegralPresentation.carrierEquiv : Nat := by
+  sorry
+theorem shortName_ok : True := sorry
+theorem already_proved : True := trivial
+end EuclideanLattice
+/-! ## Layer 6: E8 and Leech -/
+namespace E8
+theorem rootCard : True := sorry
+theorem isOptimal : True := sorry -- a comment: sorry
+end E8
+namespace Leech
+theorem isOptimal : True := sorry
+instance instShells : Inhabited Nat := sorry
+instance : Inhabited Bool := sorry
+end Leech
+/-! ## Layer 11: the main theorems -/
+theorem main_thm : True := by
+  exact E8.isOptimal
+end
+end SphereCeti.Suggested
+'''
 GREEN = [{'__typename': 'CheckRun', 'status': 'COMPLETED', 'conclusion': 'SUCCESS'}]
 TRUSTED_OK = GREEN + [{'__typename': 'StatusContext', 'context': c, 'state': 'SUCCESS', 'targetUrl': 'u'}
                       for c in ('trusted-build', 'trusted-scope', 'trusted-merge')]
@@ -246,21 +274,64 @@ class BoardTest(unittest.TestCase):
         files[14] = ['README.md']
         text = dash.render(SUGGESTED, merged, files, data, now)
         sections = [line for line in text.splitlines() if line.startswith('## ')]
-        self.assertEqual(sections, ['## Who can move what?', '## Pipeline', '## E8 track', '## Merged in the last 7 days'])
+        self.assertEqual(sections, ['## Who can move what?', '## Progress by layer', '## Pipeline', '## E8 track',
+                                    '## Merged in the last 7 days'])
         self.assertIn('**2 content PRs merged** (1 in the last 7 days) · **13 open:** 1 ready to merge, '
                       '1 10/10 on current head, 1 changes requested, 1 blocked, 1 author replied, 1 revised, '
                       '3 awaiting first review, 1 waiting for CI, 3 waiting on a parent.', text)
         self.assertNotIn('\n\n\n', text)
         self.assertIn('| 6 · E8 and Leech lattices | 1 | 1 changes requested, 1 awaiting first review, '
                       '1 waiting on a parent |', text)
-        # The admitted-target counts are collapsed, with the caveat.
-        details = text.split('<details>', 1)[1].split('</details>', 1)[0]
+        # The raw admitted-target counts are collapsed in Progress by layer, with the caveat.
+        details = text.split('<details><summary>Raw admitted-target counts', 1)[1].split('</details>', 1)[0]
         self.assertIn('| 6 · E8 and Leech lattices | 2 |', details)
         self.assertIn('Layer 11 does', details)
-        self.assertNotIn('Admitted targets |', text.split('<details>', 1)[0])
+        self.assertNotIn('`sorry` count |', text.split('<details><summary>Raw', 1)[0])
         # E8 by each PR's own target: #1's title says E8; #2 and #32 are Leech despite inherited E8 files.
         self.assertIn('1 E8 PRs merged; 1 open', text)
         self.assertIn('- **awaiting first review:** #1', text)
+
+    def test_progress_by_layer(self):
+        targets = dash.admitted_targets(ROADMAP)
+        self.assertEqual([(t['layer'], t['name']) for t in targets], [
+            (2, 'EuclideanLattice.IntegralPresentation.carrierEquiv'), (2, 'EuclideanLattice.shortName_ok'),
+            (6, 'E8.rootCard'), (6, 'E8.isOptimal'), (6, 'Leech.isOptimal'), (6, 'Leech.instShells')])
+        merged = {10: 'Proves `IntegralPresentation.carrierEquiv` (Layer 2)', 11: 'isOptimal everywhere',
+                  12: 'Uses SphereCeti.Suggested.E8.isOptimal'}
+        open_ = {20: 'Works on E8.rootCard and carrierEquiv', 21: 'Mentions Leech.E8.rootCard and rootCards only'}
+        lines = dash.progress_by_layer(ROADMAP, merged, open_, dash.targets_per_layer(ROADMAP))
+        text = '\n'.join(lines)
+        self.assertEqual(lines[0], '## Progress by layer')
+        self.assertIn("done = named by a merged PR's description, as CONTRIBUTING asks", text)
+        self.assertIn('**Layer 2 · lattice bridge** `██████░░░░░░` 1/2 done', text)
+        self.assertIn('- `EuclideanLattice.IntegralPresentation.carrierEquiv` — done (#10)', text)
+        self.assertIn('- `EuclideanLattice.shortName_ok` — not started', text)
+        self.assertIn('**Layer 6 · E8 and Leech lattices** `███░░░░░░░░░` 1/4 done · 1 in progress', text)
+        self.assertIn('- `E8.rootCard` — in progress (#20)', text)
+        self.assertIn('- `E8.isOptimal` — done (#12)', text)  # the SphereCeti.Suggested-qualified name
+        self.assertIn('- `Leech.isOptimal` — not started', text)  # the bare `isOptimal` is ambiguous
+        self.assertIn('**Layer 11 · main theorems** — no admitted targets', text)
+        self.assertIn('**Layer 0 · toolchain migration** — no admitted targets', text)
+
+    def test_names_match_qualified_unique_bare_and_never_ambiguously(self):
+        targets = dash.admitted_targets(ROADMAP)
+        forms = dash.aliases(targets)
+        self.assertEqual(forms['IntegralPresentation.carrierEquiv'], 'EuclideanLattice.IntegralPresentation.carrierEquiv')
+        self.assertEqual(forms['carrierEquiv'], 'EuclideanLattice.IntegralPresentation.carrierEquiv')
+        self.assertEqual(forms['rootCard'], 'E8.rootCard')  # unique and 8 characters
+        self.assertEqual(forms['SphereCeti.Suggested.Leech.isOptimal'], 'Leech.isOptimal')
+        self.assertNotIn('isOptimal', forms)  # two targets share it
+        self.assertEqual(forms['instShells'], 'Leech.instShells')  # unique, 10 characters
+        found = dash.named_by({1: 'E8.rootCard_le and E8.rootCards', 2: 'see `E8.rootCard`.',
+                               3: 'Leech.E8.rootCard', 4: 'proof of shortName_ok'}, targets)
+        self.assertEqual(found.get('E8.rootCard'), [2])
+        self.assertEqual(found.get('EuclideanLattice.shortName_ok'), [4])
+
+    def test_bars(self):
+        self.assertEqual(dash.bar(18, 21), '██████████░░')
+        self.assertEqual(dash.bar(0, 21), '░' * 12)
+        self.assertEqual(dash.bar(21, 21), '█' * 12)
+        self.assertEqual(dash.bar(0, 0), '░' * 12)
 
     def test_one_state_per_pr(self):
         base = {'draft': False, 'mergeable': 'MERGEABLE', 'waiting_on': None, 'readiness': None,

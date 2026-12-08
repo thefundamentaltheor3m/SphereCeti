@@ -39,7 +39,7 @@ STATES = ("ready to merge", "10/10 on current head", "changes requested", "block
           "waiting on a parent", "conflicting", "draft")
 FILES_QUERY = """query($endCursor:String){repository(owner:"thefundamentaltheor3m",name:"SphereCeti"){
 pullRequests(states:OPEN,first:50,after:$endCursor){pageInfo{hasNextPage endCursor}
-nodes{number files(first:100){nodes{path}}}}}}"""
+nodes{number title body files(first:100){nodes{path}}}}}}"""
 CONTROLLER_TIMEOUT = 600  # seconds for one read-only merge-controller preview
 
 
@@ -135,6 +135,145 @@ def short(title, size=70) -> str:
     return title if len(title) <= size else title[:size - 1].rstrip() + "…"
 
 
+DECLARATION = re.compile(r"^\s*(?:@\[[^\]]*\]\s*)*(?:(?:private|protected|noncomputable|partial|unsafe|nonrec)\s+)*"
+                         r"(theorem|lemma|def|abbrev|instance|structure|class|inductive|opaque|irreducible_def)"
+                         r"(?:\s+([^\s:({\[]+))?")
+BAR = 12  # characters in a layer's progress bar
+
+
+def strip_comments(text: str) -> str:
+    """Lean source with comments blanked out (nested block comments, line comments) and line
+    breaks kept, so that line numbers still match the original."""
+    out, i, depth = [], 0, 0
+    while i < len(text):
+        two = text[i:i + 2]
+        if depth == 0 and two == "--":
+            end = text.find("\n", i)
+            end = len(text) if end < 0 else end
+            out.append(" " * (end - i))
+            i = end
+        elif two == "/-":
+            depth += 1
+            out.append("  ")
+            i += 2
+        elif depth and two == "-/":
+            depth -= 1
+            out.append("  ")
+            i += 2
+        else:
+            out.append(text[i] if depth == 0 or text[i] == "\n" else " ")
+            i += 1
+    return "".join(out)
+
+
+def admitted_targets(suggested: str) -> list[dict]:
+    """Declarations whose body contains `sorry`, per layer, with their namespace-qualified names
+    (without `SphereCeti.Suggested`)."""
+    layers = [(suggested.count("\n", 0, m.start()), int(m.group(1)))
+              for m in re.finditer(r"^/-! ## Layer (\d+)", suggested, re.M)]
+    lines = strip_comments(suggested).split("\n")
+    stack, found, current = [], [], None
+
+    def close():
+        if current and current["name"] and re.search(r"\bsorry\b", "\n".join(current["body"])):
+            layer = max((l for start, l in layers if start <= current["line"]), default=None)
+            found.append({"name": current["name"], "layer": layer})
+
+    for number, line in enumerate(lines):
+        words = line.split()
+        if words[:1] == ["namespace"] and len(words) > 1:
+            close(); current = None
+            stack.append(("namespace", words[1].split(".")))
+        elif words[:1] == ["section"] or words[:2] == ["noncomputable", "section"]:
+            close(); current = None
+            stack.append(("section", []))
+        elif words[:1] == ["end"] and line[:1] != " ":
+            close(); current = None
+            if stack:
+                stack.pop()
+        elif (match := DECLARATION.match(line)) and line[:1] != " ":
+            close()
+            name = (match.group(2) or "").removeprefix("_root_.") or None
+            spaces = [part for kind, parts in stack if kind == "namespace" for part in parts]
+            spaces = spaces[2:] if spaces[:2] == ["SphereCeti", "Suggested"] else spaces
+            current = {"name": ".".join(spaces + [name]) if name else None, "line": number, "body": [line]}
+        elif current is not None:
+            current["body"].append(line)
+    close()
+    return found
+
+
+def aliases(targets) -> dict:
+    """{name as a description may write it: target}: every namespace suffix of two or more parts,
+    the `SphereCeti.Suggested.`-qualified name, and the bare short name when it is unique among the
+    targets and at least 8 characters. A form two targets share is ambiguous and dropped."""
+    forms = collections.defaultdict(set)
+    shorts = collections.Counter(t["name"].rsplit(".", 1)[-1] for t in targets)
+    for t in targets:
+        parts = t["name"].split(".")
+        names = {".".join(parts[i:]) for i in range(len(parts) - 1)} | {"SphereCeti.Suggested." + t["name"]}
+        if shorts[parts[-1]] == 1 and len(parts[-1]) >= 8:
+            names.add(parts[-1])
+        for name in names:
+            forms[name].add(t["name"])
+    return {name: next(iter(owners)) for name, owners in forms.items() if len(owners) == 1}
+
+
+def named_by(texts, targets) -> dict:
+    """{target name: [PR numbers whose description names it]} (word-boundary matches)."""
+    found = collections.defaultdict(set)
+    forms = aliases(targets)
+    patterns = [(re.compile(r"(?<![\w.'])" + re.escape(form) + r"(?![\w'₀-₉ᵢ-ᵪ])"), target)
+                for form, target in forms.items()]
+    for number, text in texts.items():
+        for pattern, target in patterns:
+            if pattern.search(text or ""):
+                found[target].add(number)
+    return {target: sorted(numbers) for target, numbers in found.items()}
+
+
+def bar(done, total) -> str:
+    filled = round(BAR * done / total) if total else 0
+    return "█" * filled + "░" * (BAR - filled)
+
+
+def progress_by_layer(suggested, merged_text, open_text, sorry_counts) -> list[str]:
+    """Each layer's admitted targets: done (named by a merged content PR's description), in progress
+    (named only by open ones), or not started."""
+    targets = admitted_targets(suggested)
+    done, active = named_by(merged_text, targets), named_by(open_text, targets)
+    out = ["## Progress by layer", "",
+           "_done = named by a merged PR's description, as CONTRIBUTING asks; the roadmap admission count falls "
+           "only when a target is connected._", ""]
+    for layer, title in LAYERS.items():
+        mine = [t for t in targets if t["layer"] == layer]
+        if not mine:
+            out += [f"**Layer {layer} · {title}** — no admitted targets", ""]
+            continue
+        finished = [t for t in mine if t["name"] in done]
+        moving = [t for t in mine if t["name"] not in done and t["name"] in active]
+        out.append(f"**Layer {layer} · {title}** `{bar(len(finished), len(mine))}` {len(finished)}/{len(mine)} done"
+                   + (f" · {len(moving)} in progress" if moving else ""))
+        out += ["<details><summary>targets</summary>", ""]
+        for t in mine:
+            if t["name"] in done:
+                note = "done (" + ", ".join(f"#{n}" for n in done[t["name"]]) + ")"
+            elif t["name"] in active:
+                note = "in progress (" + ", ".join(f"#{n}" for n in active[t["name"]]) + ")"
+            else:
+                note = "not started"
+            out.append(f"- `{t['name']}` — {note}")
+        out += ["", "</details>", ""]
+    out += ["<details><summary>Raw admitted-target counts (<code>sorry</code> in "
+            "<code>SphereCetiRoadmap/Suggested.lean</code>)</summary>", "",
+            "| Layer | `sorry` count |", "|---|---:|"]
+    out += [f"| {layer} · {title} | {sorry_counts.get(layer, '—')} |" for layer, title in LAYERS.items()]
+    out += ["", "The count falls only when a target is connected to its library proof, so it lags merged work. "
+            "A layer can read 0 while its theorems still depend on unfinished results (Layer 11 does), so the bare "
+            "number is not a measure of completeness.", "", "</details>"]
+    return out
+
+
 def child_lines(children) -> list[str]:
     out = []
     for c in children:
@@ -196,7 +335,7 @@ def who_can_move(data) -> list[str]:
     return out
 
 
-def render(suggested, merged, open_files, data, now) -> str:
+def render(suggested, merged, open_files, data, now, descriptions=None) -> str:
     targets = targets_per_layer(suggested)
     week = now - timedelta(days=7)
     merged = [p for p in merged if is_content(f["path"] for f in p["files"])]
@@ -219,6 +358,9 @@ def render(suggested, merged, open_files, data, now) -> str:
     out += who_can_move({**data, "prs": content, "bases": [b for b in data["bases"]
                                                          if any(n in {p["number"] for p in content}
                                                                 for n in b["children"])]})
+    open_text = {p["number"]: (descriptions or {}).get(p["number"], p["title"]) for p in content}
+    merged_text = {p["number"]: f"{p['title']}\n{p.get('body') or ''}" for p in merged}
+    out += [""] + progress_by_layer(suggested, merged_text, open_text, targets)
     out += ["", "## Pipeline", "",
             f"**{len(merged)} content PRs merged** ({len(recent)} in the last 7 days) · "
             f"**{len(content)} open:** {summarize(open_states)}.", ""]
@@ -235,14 +377,7 @@ def render(suggested, merged, open_files, data, now) -> str:
         out.append(f"| {layer} · {name} | {merged_by_layer.get(layer, 0)} | {summarize(open_by_layer.get(layer, {}))} |")
     if merged_by_layer.get(None) or open_by_layer.get(None):
         out.append(f"| no layer in the title | {merged_by_layer.get(None, 0)} | {summarize(open_by_layer.get(None, {}))} |")
-    out += ["", "<details><summary>Admitted targets per layer (<code>sorry</code> count in "
-            "<code>SphereCetiRoadmap/Suggested.lean</code>)</summary>", "",
-            "| Layer | Admitted targets |", "|---|---:|"]
-    for layer, name in LAYERS.items():
-        out.append(f"| {layer} · {name} | {targets.get(layer, '—')} |")
-    out += ["", "The count falls only when a target is connected to its library proof, so it lags merged work. "
-            "A layer can read 0 while its theorems still depend on unfinished results (Layer 11 does), so the bare "
-            "number is not a measure of completeness.", "", "</details>", "",
+    out += ["",
             "## E8 track", "", f"{e8_merged} E8 PRs merged; {len(e8_open)} open (classified by each PR's own "
             "target: its title, not files inherited from a bundled or stacked branch)."]
     for s in STATES:
@@ -282,19 +417,21 @@ def collect():
     policy = parse_policy(resource_text("automation.toml"))
     suggested = base64.b64decode(json.loads(gh("api", f"repos/{REPO}/contents/SphereCetiRoadmap/Suggested.lean?ref=main"))["content"]).decode()
     merged = json.loads(gh("pr", "list", "--repo", REPO, "--state", "merged", "--limit", "1000",
-                           "--json", "number,title,mergedAt,files"))
-    open_files = {n["number"]: [f["path"] for f in n["files"]["nodes"]]
-                  for page in stream(gh("api", "graphql", "--paginate", "-f", f"query={FILES_QUERY}"))
-                  for n in page["data"]["repository"]["pullRequests"]["nodes"]}
+                           "--json", "number,title,body,mergedAt,files"))
+    nodes = [n for page in stream(gh("api", "graphql", "--paginate", "-f", f"query={FILES_QUERY}"))
+             for n in page["data"]["repository"]["pullRequests"]["nodes"]]
+    open_files = {n["number"]: [f["path"] for f in n["files"]["nodes"]] for n in nodes}
+    descriptions = {n["number"]: f"{n.get('title') or ''}\n{n.get('body') or ''}" for n in nodes}
     data = board(project, policy, controller=controller)
-    return suggested, merged, open_files, data
+    return suggested, merged, open_files, data, descriptions
 
 
 def main(argv) -> int:
     if len(argv) < 2 or argv[1] not in ("render", "publish") or (argv[1] == "publish" and len(argv) != 3):
         print("usage: progress_dashboard.py render | publish ISSUE", file=sys.stderr)
         return 2
-    body = render(*collect(), datetime.now(timezone.utc))
+    suggested, merged, open_files, data, descriptions = collect()
+    body = render(suggested, merged, open_files, data, datetime.now(timezone.utc), descriptions)
     if argv[1] == "render":
         print(body)
         return 0
