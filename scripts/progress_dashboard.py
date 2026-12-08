@@ -238,30 +238,30 @@ def bar(done, total) -> str:
 
 
 def progress_by_layer(suggested, merged_text, open_text, sorry_counts) -> list[str]:
-    """Each layer's admitted targets: done (named by a merged content PR's description), in progress
-    (named only by open ones), or not started."""
+    """Each layer's admitted targets by the linked work found for them, one label per target:
+    named in a merged content PR's description, else named only in open ones, else none found."""
     targets = admitted_targets(suggested)
-    done, active = named_by(merged_text, targets), named_by(open_text, targets)
+    merged, active = named_by(merged_text, targets), named_by(open_text, targets)
     out = ["## Progress by layer", "",
-           "_done = named by a merged PR's description, as CONTRIBUTING asks; the roadmap admission count falls "
-           "only when a target is connected._", ""]
+           "_Name matching only: a target's name in a PR description means that PR was about the target, not "
+           "necessarily that it proved it. The roadmap's admission count falls only when a target is connected._", ""]
     for layer, title in LAYERS.items():
         mine = [t for t in targets if t["layer"] == layer]
         if not mine:
             out += [f"**Layer {layer} · {title}** — no admitted targets", ""]
             continue
-        finished = [t for t in mine if t["name"] in done]
-        moving = [t for t in mine if t["name"] not in done and t["name"] in active]
-        out.append(f"**Layer {layer} · {title}** `{bar(len(finished), len(mine))}` {len(finished)}/{len(mine)} done"
-                   + (f" · {len(moving)} in progress" if moving else ""))
-        out += ["<details><summary>targets</summary>", ""]
+        named = [t for t in mine if t["name"] in merged]
+        open_only = [t for t in mine if t["name"] not in merged and t["name"] in active]
+        out.append(f"**Layer {layer} · {title}** `{bar(len(named), len(mine))}` {len(named)}/{len(mine)} named in "
+                   "merged PRs" + (f" · {len(open_only)} in open PRs" if open_only else ""))
+        out += ["<details><summary>targets and the PRs that name them</summary>", ""]
         for t in mine:
-            if t["name"] in done:
-                note = "done (" + ", ".join(f"#{n}" for n in done[t["name"]]) + ")"
+            if t["name"] in merged:
+                note = "named in merged PRs (" + ", ".join(f"#{n}" for n in merged[t["name"]]) + ")"
             elif t["name"] in active:
-                note = "in progress (" + ", ".join(f"#{n}" for n in active[t["name"]]) + ")"
+                note = "named in open PRs (" + ", ".join(f"#{n}" for n in active[t["name"]]) + ")"
             else:
-                note = "not started"
+                note = "no linked work found"
             out.append(f"- `{t['name']}` — {note}")
         out += ["", "</details>", ""]
     out += ["<details><summary>Raw admitted-target counts (<code>sorry</code> in "

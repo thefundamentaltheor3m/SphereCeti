@@ -302,14 +302,17 @@ class BoardTest(unittest.TestCase):
         lines = dash.progress_by_layer(ROADMAP, merged, open_, dash.targets_per_layer(ROADMAP))
         text = '\n'.join(lines)
         self.assertEqual(lines[0], '## Progress by layer')
-        self.assertIn("done = named by a merged PR's description, as CONTRIBUTING asks", text)
-        self.assertIn('**Layer 2 · lattice bridge** `██████░░░░░░` 1/2 done', text)
-        self.assertIn('- `EuclideanLattice.IntegralPresentation.carrierEquiv` — done (#10)', text)
-        self.assertIn('- `EuclideanLattice.shortName_ok` — not started', text)
-        self.assertIn('**Layer 6 · E8 and Leech lattices** `███░░░░░░░░░` 1/4 done · 1 in progress', text)
-        self.assertIn('- `E8.rootCard` — in progress (#20)', text)
-        self.assertIn('- `E8.isOptimal` — done (#12)', text)  # the SphereCeti.Suggested-qualified name
-        self.assertIn('- `Leech.isOptimal` — not started', text)  # the bare `isOptimal` is ambiguous
+        self.assertIn('Name matching only: a target\'s name in a PR description means that PR was about the '
+                      'target, not necessarily that it proved it.', text)
+        self.assertIn('**Layer 2 · lattice bridge** `██████░░░░░░` 1/2 named in merged PRs', text)
+        self.assertIn('- `EuclideanLattice.IntegralPresentation.carrierEquiv` — named in merged PRs (#10)', text)
+        self.assertIn('- `EuclideanLattice.shortName_ok` — no linked work found', text)
+        self.assertIn('**Layer 6 · E8 and Leech lattices** `███░░░░░░░░░` 1/4 named in merged PRs · 1 in open PRs',
+                      text)
+        self.assertIn('- `E8.rootCard` — named in open PRs (#20)', text)  # counted once: merged first
+        self.assertIn('- `E8.isOptimal` — named in merged PRs (#12)', text)  # the SphereCeti.Suggested-qualified name
+        self.assertIn('- `Leech.isOptimal` — no linked work found', text)  # the bare `isOptimal` is ambiguous
+        self.assertNotRegex(text, r'\b(done|proved)\b(?! it)')
         self.assertIn('**Layer 11 · main theorems** — no admitted targets', text)
         self.assertIn('**Layer 0 · toolchain migration** — no admitted targets', text)
 

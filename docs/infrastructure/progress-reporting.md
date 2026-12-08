@@ -164,21 +164,22 @@ Everything is about each PR's current head, never about the account that runs it
        needs refreshing.
    - **Stacks needing a refresh or retarget:** for maintainers, base branches with no open parent.
 2. **Progress by layer:** each layer's admitted targets, the declarations whose body in that
-   layer's section of `SphereCetiRoadmap/Suggested.lean` contains `sorry`. Each target is one of:
-   - **done:** named by a merged content PR's description;
-   - **in progress:** named only by open content PRs' descriptions;
-   - **not started:** named by neither.
+   layer's section of `SphereCetiRoadmap/Suggested.lean` contains `sorry`. This is name matching
+   only. Each target gets one label, the first that applies:
+   - **named in merged PRs:** a merged content PR's description names it;
+   - **named in open PRs:** only open content PRs' descriptions name it;
+   - **no linked work found:** neither does.
 
-   - **Display:** one line per layer with a text bar, e.g. `18/21 done · 2 in progress`, and a
-     collapsed list of its targets with their PRs.
+   - **Display:** one line per layer with a text bar, e.g. `18/21 named in merged PRs · 2 in open
+     PRs`, and a collapsed list of its targets with the PRs that name them, so readers can check.
    - **Name matching:** word boundaries on namespace-qualified names (`IntegralPresentation.
      carrierEquiv`, `E8.rootCard`) and `SphereCeti.Suggested.`-qualified ones. A bare short name
      counts only if it is unique among the targets and at least 8 characters. A form two targets
      share is never used.
-   - **Caveat:** "done" means a merged description names it, as CONTRIBUTING asks. Some mentions
-     are context rather than proof. The raw `sorry` counts sit in a collapsed table with their
-     caveat: they fall only when a target is connected, so a layer can read 0 while its theorems
-     still depend on unfinished results.
+   - **Caveat:** a name in a description means the PR was about that target, not necessarily that
+     it settled it. The raw `sorry` counts sit in a collapsed table with their caveat: they fall
+     only when a target is connected, so a layer can read 0 while its theorems still depend on
+     unfinished results.
 3. **Pipeline:** one summary line, then the open PRs per layer by state:
    - **ready to merge:** only when the merge controller's own read-only preview
      (`merge-control --pr N --json`) says it would merge;
