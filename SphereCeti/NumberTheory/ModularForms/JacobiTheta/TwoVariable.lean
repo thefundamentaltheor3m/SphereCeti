@@ -7,6 +7,7 @@ Authors: SphereCeti contributors
 module
 
 public import Mathlib.NumberTheory.ModularForms.JacobiTheta.TwoVariable
+import TauCeti.Analysis.SpecialFunctions.Exp.Periodic
 
 /-!
 # Integer translates in `τ` of the two-variable Jacobi theta function
@@ -35,13 +36,17 @@ by `m / 2`: `jacobiTheta₂ z (τ + m) = jacobiTheta₂ (z + m / 2) τ`. -/
 theorem jacobiTheta₂_add_intCast_right (z τ : ℂ) (m : ℤ) :
     jacobiTheta₂ z (τ + m) = jacobiTheta₂ (z + m / 2) τ := by
   simp only [jacobiTheta₂, jacobiTheta₂_term]
-  refine tsum_congr fun n ↦ Complex.exp_eq_exp_iff_exists_int.mpr ?_
-  -- The exponents differ by `π i m n (n - 1)`, and `n (n - 1)` is even.
+  refine tsum_congr fun n ↦ ?_
+  -- The exponents are `π i` times numbers differing by `m n (n - 1) = 2 m k`.
   obtain ⟨k, hk⟩ := Int.even_mul_pred_self n
-  refine ⟨m * k, ?_⟩
   have hk' : (n : ℂ) * (n - 1) = k + k := by exact_mod_cast hk
-  push_cast
-  linear_combination (π * I * m) * hk'
+  calc cexp (2 * π * I * n * z + π * I * n ^ 2 * (τ + m))
+      = cexp (π * I * (2 * n * z + n ^ 2 * (τ + m))) := by ring_nf
+    _ = cexp (π * I * (2 * n * (z + m / 2) + n ^ 2 * τ)) :=
+      Complex.exp_pi_mul_I_mul_eq_of_sub_eq (m := m * k) (by
+        push_cast
+        linear_combination (m : ℂ) * hk')
+    _ = cexp (2 * π * I * n * (z + m / 2) + π * I * n ^ 2 * τ) := by ring_nf
 
 /-- Translating `τ` by `1` in the two-variable Jacobi theta function is translating `z` by
 `1 / 2`: `jacobiTheta₂ z (τ + 1) = jacobiTheta₂ (z + 1 / 2) τ`. -/
