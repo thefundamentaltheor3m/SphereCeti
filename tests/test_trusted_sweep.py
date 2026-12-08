@@ -61,7 +61,8 @@ class TrustedSweepTests(unittest.TestCase):
     def test_workflow_runs_only_on_main_with_minimal_permissions_and_pinned_actions(self):
         text = (ROOT / '.github/workflows/trusted-sweep.yml').read_text()
         triggers = text.split('\non:\n', 1)[1].split('\npermissions:', 1)[0]
-        self.assertEqual(re.findall(r'^  (\w+):', triggers, re.M), ['schedule', 'workflow_dispatch'])
+        self.assertEqual(re.findall(r'^  (\w+):', triggers, re.M), ['workflow_run', 'schedule', 'workflow_dispatch'])
+        self.assertIn('workflows: [CI]', triggers)  # never pull_request or pull_request_target
         self.assertIn('permissions: {}', text)
         self.assertNotIn('ref: ${{', text)  # never checks out a PR
         for uses in re.findall(r'^\s*(?:- )?uses:\s*(\S+)', text, re.M):
