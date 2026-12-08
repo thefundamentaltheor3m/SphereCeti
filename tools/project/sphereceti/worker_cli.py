@@ -140,13 +140,52 @@ class GitHub:
         return load_json(result.stdout)
 
 
+JOB_ID = re.compile(r"/job/(\d+)(?:$|[/?#])")
+UNSTARTED = "0001-01-01T00:00:00Z"  # gh's zero time for a job that has not started
+
+
+def attempt(check):
+    """Ordering of one job's runs: GitHub's job ID (it grows with every run and attempt), then the
+    start time, an unstarted (queued) job counting as the newest."""
+    found = JOB_ID.search(str(check.get("detailsUrl") or ""))
+    started = check.get("startedAt")
+    return (int(found.group(1)) if found else 0,
+            "9999" if not started or started == UNSTARTED else str(started))
+
+
+def newest_attempts(checks):
+    """The rollup with only the newest run of each (workflow, job).
+
+    When CI starts twice on one head (a push, then a retarget), GitHub keeps the first run's
+    CANCELLED checks in the commit's rollup beside the rerun. Only the newest run of a job decides:
+    a newer run in progress is pending, only a successful newer run clears an earlier cancellation,
+    a failing newest run stays failed, and a lone cancelled run stays failed. Runs are grouped
+    strictly by workflow name and job name. Only Actions check runs are superseded: check runs
+    without both names, and status contexts (the trusted statuses keep their own producer and
+    run-binding checks), are kept as they are, so different jobs are never merged. Runs that cannot be ordered (no job ID and the same
+    start) are all kept."""
+    newest, kept = {}, []
+    for check in checks:
+        if (isinstance(check, dict) and check.get("__typename") == "CheckRun" and check.get("workflowName")
+                and check.get("name")):
+            key = (check["workflowName"], check["name"])
+            best = newest.get(key)
+            if best is None or attempt(check) > attempt(best[0]):
+                newest[key] = [check]
+            elif attempt(check) == attempt(best[0]):
+                best.append(check)
+            continue
+        kept.append(check)
+    return kept + [c for runs in newest.values() for c in runs]
+
+
 def ci_summary(checks) -> str:
     require(checks is None or isinstance(checks, list), "invalid check summary")
     if not checks:
         return "unknown"
     observed = []
     counted = 0
-    for check in checks:
+    for check in newest_attempts(checks):
         require(isinstance(check, dict), "invalid check observation")
         if main_only_skip(check):
             # Never run on a pull request (see MAIN_ONLY_JOBS): neither evidence nor a gap.
