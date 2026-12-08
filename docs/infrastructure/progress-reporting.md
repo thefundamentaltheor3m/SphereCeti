@@ -147,18 +147,31 @@ Everything is about each PR's current head, never about the account that runs it
 
 The issue opens with what matters most and moves to the details:
 
-1. **A headline:** overall progress in one line, e.g. "108 of 242 roadmap targets named in
-   merged PRs (45%) · 57 content PRs merged, 5 this week". It has no queue mechanics.
-2. **Progress by layer**, the first section: each layer's admitted targets, the declarations
-   whose body in that layer's section of `SphereCetiRoadmap/Suggested.lean` contains `sorry`. This
-   is name matching only. Each target gets one label, the first that applies:
+1. **A headline,** two lines:
+   - the admitted targets and how they divide, e.g. "242 admitted roadmap targets · 108 named in
+     merged PRs (45%) · 43 named only in open PRs · 91 with no linked PR found" (the three add up
+     to the total);
+   - the merges, and the main commit the counts come from: "57 content PRs merged, 5 this week ·
+     counts from main at abc1234".
+
+   It has no queue mechanics.
+2. **Progress by layer**, the first section. Each layer's admitted targets are the declarations
+   whose body contains `sorry` in that layer's section of `SphereCetiRoadmap/Suggested.lean`, with
+   comments stripped and namespaces tracked. An earlier rough count gave 239, so compare with counts
+   made this way. This is name matching only. Each target gets one label, the first that applies:
    - **named in merged PRs:** a merged content PR's description names it;
    - **named only in open PRs:** only open content PRs' descriptions name it;
-   - **no linked work found:** neither does.
+   - **no linked PR found:** neither does.
 
-   - **Display:** one line per layer with a text bar, e.g. `18/21 named in merged PRs · 2 named
-     only in open PRs`, and a collapsed list of its targets with the PRs that name them, so readers
-     can check. A target named in both counts once, under merged.
+   - **Table:** one row per layer, a bold **Total** row, and the columns Layer, Progress, Named in
+     merged PRs, Named only in open PRs, No linked PR and Targets.
+     - Progress is a 20-cell bar, the same width in every row: █ merged, ▒ open only, ░ none.
+     - A layer with no admitted targets shows `—` and no bar.
+   - **Contributor pointer:** under the table, a line points to `sphereceti intend <declaration>`
+     (and `--register`, see #43) for claiming a target with no linked PR.
+   - **Per-layer lists:** one collapsed list per layer that has targets, grouped as "No linked PR
+     found" first (where contributors can start), then "Named only in open PRs", then "Named in
+     merged PRs", each with the PRs that name it. A target named in both counts once, under merged.
    - **Name matching:** word boundaries on namespace-qualified names (`IntegralPresentation.
      carrierEquiv`, `E8.rootCard`) and `SphereCeti.Suggested.`-qualified ones. A bare short name
      counts only if it is unique among the targets and at least 8 characters. A form two targets
@@ -177,7 +190,8 @@ The issue opens with what matters most and moves to the details:
      - Most unblocked first.
      - Each child it unblocks is listed under it, transitively and through base branches, with
        anything else that child waits on ("also waiting on #8", "also: failing CI"). Nothing
-       promises a child is ready when the parent lands.
+       promises a child is ready when the parent lands. After six children, the rest are
+       counted ("+N more").
      - A base branch is a branch no PR heads. A PR a base branch was built from counts as its
        parent if any commit of the PR's own line of work is among the base's commits beyond main,
        or if the children's titles name it. If the PR was revised since, the line says the base

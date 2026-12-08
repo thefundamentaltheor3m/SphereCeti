@@ -138,7 +138,7 @@ def short(title, size=70) -> str:
 DECLARATION = re.compile(r"^\s*(?:@\[[^\]]*\]\s*)*(?:(?:private|protected|noncomputable|partial|unsafe|nonrec)\s+)*"
                          r"(theorem|lemma|def|abbrev|instance|structure|class|inductive|opaque|irreducible_def)"
                          r"(?:\s+([^\s:({\[]+))?")
-BAR = 12  # characters in a layer's progress bar
+BAR = 20  # cells in every progress bar
 
 
 def strip_comments(text: str) -> str:
@@ -232,38 +232,74 @@ def named_by(texts, targets) -> dict:
     return {target: sorted(numbers) for target, numbers in found.items()}
 
 
-def bar(done, total) -> str:
-    filled = round(BAR * done / total) if total else 0
-    return "█" * filled + "░" * (BAR - filled)
+def bar(merged, open_only, total, width=BAR) -> str:
+    """A fixed-width bar: merged (█), named only in open PRs (▒), no linked PR (░). Every bar has
+    exactly `width` cells."""
+    if not total:
+        return "░" * width
+    full = round(width * merged / total)
+    reached = round(width * (merged + open_only) / total)
+    return "█" * full + "▒" * (reached - full) + "░" * (width - reached)
 
 
-def progress_by_layer(suggested, merged_text, open_text, sorry_counts) -> list[str]:
-    """Each layer's admitted targets by the linked work found for them, one label per target:
-    named in a merged content PR's description, else named only in open ones, else none found."""
+LABELS = ("none", "open", "merged")  # the details list order: where contributors can start, first
+TITLES = {"merged": "Named in merged PRs", "open": "Named only in open PRs", "none": "No linked PR found"}
+
+
+def classify(suggested, merged_text, open_text) -> list[dict]:
+    """Each admitted target with one label, the first that applies: named in merged PRs, named only
+    in open PRs, or no linked PR found; and the PRs that name it."""
     targets = admitted_targets(suggested)
     merged, active = named_by(merged_text, targets), named_by(open_text, targets)
+    out = []
+    for t in targets:
+        if t["name"] in merged:
+            out.append({**t, "label": "merged", "prs": merged[t["name"]]})
+        elif t["name"] in active:
+            out.append({**t, "label": "open", "prs": active[t["name"]]})
+        else:
+            out.append({**t, "label": "none", "prs": []})
+    return out
+
+
+def prs(numbers) -> str:
+    return ", ".join(f"#{n}" for n in numbers)
+
+
+def progress_by_layer(classified) -> list[str]:
+    """A table with one fixed-width bar per layer and a Total row, a pointer for contributors, then
+    each layer's targets grouped by label, unlinked ones first."""
     out = ["## Progress by layer", "",
            "_Name matching only: a target's name in a PR description means that PR was about the target, not "
-           "necessarily that it proved it. The roadmap's admission count falls only when a target is connected._", ""]
+           "necessarily that it proved it. The roadmap's admission count falls only when a target is connected._", "",
+           "| Layer | Progress | Named in merged PRs | Named only in open PRs | No linked PR | Targets |",
+           "|---|---|---:|---:|---:|---:|"]
+    count = lambda items, label: sum(1 for t in items if t["label"] == label)
     for layer, title in LAYERS.items():
-        mine = [t for t in targets if t["layer"] == layer]
+        mine = [t for t in classified if t["layer"] == layer]
         if not mine:
-            out += [f"**Layer {layer} · {title}** — no admitted targets", ""]
+            out.append(f"| {layer} · {title} | | — | — | — | — |")
             continue
-        named = [t for t in mine if t["name"] in merged]
-        open_only = [t for t in mine if t["name"] not in merged and t["name"] in active]
-        out.append(f"**Layer {layer} · {title}** `{bar(len(named), len(mine))}` {len(named)}/{len(mine)} named in "
-                   "merged PRs" + (f" · {len(open_only)} named only in open PRs" if open_only else ""))
-        out += ["<details><summary>targets and the PRs that name them</summary>", ""]
-        for t in mine:
-            if t["name"] in merged:
-                note = "named in merged PRs (" + ", ".join(f"#{n}" for n in merged[t["name"]]) + ")"
-            elif t["name"] in active:
-                note = "named only in open PRs (" + ", ".join(f"#{n}" for n in active[t["name"]]) + ")"
-            else:
-                note = "no linked work found"
-            out.append(f"- `{t['name']}` — {note}")
-        out += ["", "</details>", ""]
+        m, o, n = count(mine, "merged"), count(mine, "open"), count(mine, "none")
+        out.append(f"| {layer} · {title} | `{bar(m, o, len(mine))}` | {m} | {o} | {n} | {len(mine)} |")
+    m, o, n = (count(classified, label) for label in ("merged", "open", "none"))
+    out.append(f"| **Total** | `{bar(m, o, len(classified))}` | **{m}** | **{o}** | **{n}** | **{len(classified)}** |")
+    out += ["", "Targets with no linked PR are open for work: run `sphereceti intend <declaration>` to see whether "
+            "anyone has already claimed one, and add `--register` to claim it (see #43).", ""]
+    for layer, title in LAYERS.items():
+        mine = [t for t in classified if t["layer"] == layer]
+        if not mine:
+            continue
+        out += [f"<details><summary>Layer {layer} · {title} — {len(mine)} targets "
+                f"({count(mine, 'none')} with no linked PR)</summary>", ""]
+        for label in LABELS:
+            group = [t for t in mine if t["label"] == label]
+            if not group:
+                continue
+            out.append(f"**{TITLES[label]} ({len(group)})**")
+            out += [f"- `{t['name']}`" + (f" — {prs(t['prs'])}" if t["prs"] else "") for t in group]
+            out.append("")
+        out += ["</details>", ""]
     while out and out[-1] == "":
         out.pop()
     return out
@@ -280,22 +316,27 @@ def raw_counts(sorry_counts) -> list[str]:
     return out
 
 
-def headline(suggested, merged_text, merged_count, this_week) -> str:
-    """Overall progress in one line: no queue mechanics."""
-    targets = admitted_targets(suggested)
-    named = named_by(merged_text, targets)
-    count = sum(1 for t in targets if t["name"] in named)
-    share = f" ({round(100 * count / len(targets))}%)" if targets else ""
-    return (f"**{count} of {len(targets)} roadmap targets named in merged PRs{share}** · "
-            f"{merged_count} content PRs merged, {this_week} this week")
+def headline(classified, merged_count, this_week, main_sha=None) -> list[str]:
+    """Overall progress in two lines: the targets by label (summing to the total), then the merges."""
+    total = len(classified)
+    m, o, n = (sum(1 for t in classified if t["label"] == label) for label in ("merged", "open", "none"))
+    share = f" ({round(100 * m / total)}%)" if total else ""
+    source = f" · counts from main at {main_sha[:7]}" if main_sha else ""
+    return [f"**{total} admitted roadmap targets** · {m} named in merged PRs{share} · {o} named only in open PRs · "
+            f"{n} with no linked PR found", "", f"{merged_count} content PRs merged, {this_week} this week{source}"]
+
+
+CHILDREN = 6  # children listed under one PR in "Who can move what?"; the rest are counted
 
 
 def child_lines(children) -> list[str]:
     out = []
-    for c in children:
+    for c in children[:CHILDREN]:
         notes = ([f"also waiting on {numbers(c['also_waiting'])}"] if c["also_waiting"] else []) + \
                 ([f"also: {', '.join(c['also'])}"] if c["also"] else [])
         out.append(f"  - #{c['pr']}" + (f" — {'; '.join(notes)}" if notes else ""))
+    if len(children) > CHILDREN:
+        out.append(f"  - +{len(children) - CHILDREN} more: {prs(c['pr'] for c in children[CHILDREN:])}")
     return out
 
 
@@ -351,7 +392,7 @@ def who_can_move(data) -> list[str]:
     return out
 
 
-def render(suggested, merged, open_files, data, now, descriptions=None) -> str:
+def render(suggested, merged, open_files, data, now, descriptions=None, main_sha=None) -> str:
     targets = targets_per_layer(suggested)
     week = now - timedelta(days=7)
     merged = [p for p in merged if is_content(f["path"] for f in p["files"])]
@@ -371,9 +412,10 @@ def render(suggested, merged, open_files, data, now, descriptions=None) -> str:
 
     open_text = {p["number"]: (descriptions or {}).get(p["number"], p["title"]) for p in content}
     merged_text = {p["number"]: f"{p['title']}\n{p.get('body') or ''}" for p in merged}
+    classified = classify(suggested, merged_text, open_text)
     out = [f"_Updated {now:%Y-%m-%d %H:%M} UTC by `scripts/progress_dashboard.py`; regenerated after each push to "
-           "main and hourly._", "", headline(suggested, merged_text, len(merged), len(recent)), ""]
-    out += progress_by_layer(suggested, merged_text, open_text, targets)
+           "main and hourly._", ""] + headline(classified, len(merged), len(recent), main_sha) + [""]
+    out += progress_by_layer(classified)
     out += [""] + who_can_move({**data, "prs": content, "bases": [b for b in data["bases"]
                                                                 if any(n in {p["number"] for p in content}
                                                                        for n in b["children"])]})
@@ -400,12 +442,15 @@ def render(suggested, merged, open_files, data, now, descriptions=None) -> str:
         found = [f"#{n}" for n, t in sorted(e8_open) if t == s]
         if found:
             out.append(f"- **{s}:** {', '.join(found)}")
-    out += ["", "## Merged in the last 7 days", "", ", ".join(f"#{p['number']}" for p in recent) or "none", ""]
+    out += ["", "## Merged in the last 7 days", "", prs(p['number'] for p in recent) or "none", ""]
     out += raw_counts(targets) + ["",
             "<sub>Review states use official `sphereceti review` records by authorized reviewers other than the "
             "author, about each PR's current head (a partial review that stopped on a block counts as blocked). "
             "\"Ready to merge\" means the merge controller's own preview would merge it. Readiness and stacks are "
-            "the CLI's (`sphereceti reviews`). Layers come from PR titles.</sub>"]
+            "the CLI's (`sphereceti reviews`). Layers come from PR titles. Roadmap targets are the declarations "
+            "whose body contains `sorry` in each layer's section of `SphereCetiRoadmap/Suggested.lean`, with comments "
+            "stripped and namespaces tracked; an earlier rough count gave 239, so compare with counts made this "
+            "way.</sub>"]
     return "\n".join(out) + "\n"
 
 
@@ -432,7 +477,9 @@ def collect():
     from sphereceti.config import parse_policy, parse_project, resource_text
     project = parse_project(resource_text("sphereceti.toml"))
     policy = parse_policy(resource_text("automation.toml"))
-    suggested = base64.b64decode(json.loads(gh("api", f"repos/{REPO}/contents/SphereCetiRoadmap/Suggested.lean?ref=main"))["content"]).decode()
+    main_sha = json.loads(gh("api", f"repos/{REPO}/commits/main"))["sha"]
+    suggested = base64.b64decode(json.loads(gh("api", f"repos/{REPO}/contents/SphereCetiRoadmap/Suggested.lean"
+                                                     f"?ref={main_sha}"))["content"]).decode()
     merged = json.loads(gh("pr", "list", "--repo", REPO, "--state", "merged", "--limit", "1000",
                            "--json", "number,title,body,mergedAt,files"))
     nodes = [n for page in stream(gh("api", "graphql", "--paginate", "-f", f"query={FILES_QUERY}"))
@@ -440,15 +487,15 @@ def collect():
     open_files = {n["number"]: [f["path"] for f in n["files"]["nodes"]] for n in nodes}
     descriptions = {n["number"]: f"{n.get('title') or ''}\n{n.get('body') or ''}" for n in nodes}
     data = board(project, policy, controller=controller)
-    return suggested, merged, open_files, data, descriptions
+    return suggested, merged, open_files, data, descriptions, main_sha
 
 
 def main(argv) -> int:
     if len(argv) < 2 or argv[1] not in ("render", "publish") or (argv[1] == "publish" and len(argv) != 3):
         print("usage: progress_dashboard.py render | publish ISSUE", file=sys.stderr)
         return 2
-    suggested, merged, open_files, data, descriptions = collect()
-    body = render(suggested, merged, open_files, data, datetime.now(timezone.utc), descriptions)
+    suggested, merged, open_files, data, descriptions, main_sha = collect()
+    body = render(suggested, merged, open_files, data, datetime.now(timezone.utc), descriptions, main_sha)
     if argv[1] == "render":
         print(body)
         return 0
