@@ -39,6 +39,24 @@ class NewestAttemptTest(unittest.TestCase):
         bare = [{**FIRST[0], 'detailsUrl': ''}, {**queued, 'detailsUrl': '', 'startedAt': '0001-01-01T00:00:00Z'}]
         self.assertEqual(ci_summary(bare), 'pending')
 
+    def test_an_older_run_finishing_after_its_replacement_started_stays_pending(self):
+        # The first run's job (older job ID, earlier start) completes at 15:10, after the
+        # replacement started at 14:51 and while it still runs: the replacement decides, so the
+        # head waits for CI. Completion time never chooses the newest attempt.
+        older = {**run('build', 'SUCCESS', 145801439958, started='2026-12-08T14:50:00Z'),
+                 'completedAt': '2026-12-08T15:10:00Z'}
+        newer = {**run('build', None, 147547729507, status='IN_PROGRESS', started='2026-12-08T14:51:12Z'),
+                 'completedAt': None}
+        self.assertEqual(ci_summary([older, newer]), 'pending')
+        self.assertEqual(ci_summary([newer, older]), 'pending')
+        self.assertEqual(newest_attempts([older, newer]), [newer])
+        # Without job IDs, the start time decides, still never the completion time.
+        bare = [{**older, 'detailsUrl': ''}, {**newer, 'detailsUrl': ''}]
+        self.assertEqual(ci_summary(bare), 'pending')
+        # Once the replacement finishes, its result is the head's.
+        done = {**newer, 'status': 'COMPLETED', 'conclusion': 'FAILURE', 'completedAt': '2026-12-08T15:20:00Z'}
+        self.assertEqual(ci_summary([older, done]), 'failed')
+
     def test_a_newer_failure_stays_failed_and_a_lone_cancellation_too(self):
         failing = run('build', 'FAILURE', 147547729507, started='2026-12-08T14:51:12Z')
         self.assertEqual(ci_summary(FIRST[:1] + [failing]), 'failed')
