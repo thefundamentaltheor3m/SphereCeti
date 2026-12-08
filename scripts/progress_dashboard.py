@@ -253,25 +253,41 @@ def progress_by_layer(suggested, merged_text, open_text, sorry_counts) -> list[s
         named = [t for t in mine if t["name"] in merged]
         open_only = [t for t in mine if t["name"] not in merged and t["name"] in active]
         out.append(f"**Layer {layer} · {title}** `{bar(len(named), len(mine))}` {len(named)}/{len(mine)} named in "
-                   "merged PRs" + (f" · {len(open_only)} in open PRs" if open_only else ""))
+                   "merged PRs" + (f" · {len(open_only)} named only in open PRs" if open_only else ""))
         out += ["<details><summary>targets and the PRs that name them</summary>", ""]
         for t in mine:
             if t["name"] in merged:
                 note = "named in merged PRs (" + ", ".join(f"#{n}" for n in merged[t["name"]]) + ")"
             elif t["name"] in active:
-                note = "named in open PRs (" + ", ".join(f"#{n}" for n in active[t["name"]]) + ")"
+                note = "named only in open PRs (" + ", ".join(f"#{n}" for n in active[t["name"]]) + ")"
             else:
                 note = "no linked work found"
             out.append(f"- `{t['name']}` — {note}")
         out += ["", "</details>", ""]
-    out += ["<details><summary>Raw admitted-target counts (<code>sorry</code> in "
-            "<code>SphereCetiRoadmap/Suggested.lean</code>)</summary>", "",
-            "| Layer | `sorry` count |", "|---|---:|"]
+    while out and out[-1] == "":
+        out.pop()
+    return out
+
+
+def raw_counts(sorry_counts) -> list[str]:
+    out = ["<details><summary>Raw admitted-target counts (<code>sorry</code> in "
+           "<code>SphereCetiRoadmap/Suggested.lean</code>)</summary>", "",
+           "| Layer | `sorry` count |", "|---|---:|"]
     out += [f"| {layer} · {title} | {sorry_counts.get(layer, '—')} |" for layer, title in LAYERS.items()]
     out += ["", "The count falls only when a target is connected to its library proof, so it lags merged work. "
             "A layer can read 0 while its theorems still depend on unfinished results (Layer 11 does), so the bare "
             "number is not a measure of completeness.", "", "</details>"]
     return out
+
+
+def headline(suggested, merged_text, merged_count, this_week) -> str:
+    """Overall progress in one line: no queue mechanics."""
+    targets = admitted_targets(suggested)
+    named = named_by(merged_text, targets)
+    count = sum(1 for t in targets if t["name"] in named)
+    share = f" ({round(100 * count / len(targets))}%)" if targets else ""
+    return (f"**{count} of {len(targets)} roadmap targets named in merged PRs{share}** · "
+            f"{merged_count} content PRs merged, {this_week} this week")
 
 
 def child_lines(children) -> list[str]:
@@ -353,14 +369,14 @@ def render(suggested, merged, open_files, data, now, descriptions=None) -> str:
     e8_merged = sum(1 for p in merged if is_e8(p["title"], [f["path"] for f in p["files"]]))
     controller = [p for p in content if p["review"]["state"] == "approved" and state(p) == "10/10 on current head"]
 
-    out = [f"_Updated {now:%Y-%m-%d %H:%M} UTC by `scripts/progress_dashboard.py`; regenerated after each push to "
-           "main and hourly._", ""]
-    out += who_can_move({**data, "prs": content, "bases": [b for b in data["bases"]
-                                                         if any(n in {p["number"] for p in content}
-                                                                for n in b["children"])]})
     open_text = {p["number"]: (descriptions or {}).get(p["number"], p["title"]) for p in content}
     merged_text = {p["number"]: f"{p['title']}\n{p.get('body') or ''}" for p in merged}
-    out += [""] + progress_by_layer(suggested, merged_text, open_text, targets)
+    out = [f"_Updated {now:%Y-%m-%d %H:%M} UTC by `scripts/progress_dashboard.py`; regenerated after each push to "
+           "main and hourly._", "", headline(suggested, merged_text, len(merged), len(recent)), ""]
+    out += progress_by_layer(suggested, merged_text, open_text, targets)
+    out += [""] + who_can_move({**data, "prs": content, "bases": [b for b in data["bases"]
+                                                                if any(n in {p["number"] for p in content}
+                                                                       for n in b["children"])]})
     out += ["", "## Pipeline", "",
             f"**{len(merged)} content PRs merged** ({len(recent)} in the last 7 days) · "
             f"**{len(content)} open:** {summarize(open_states)}.", ""]
@@ -384,7 +400,8 @@ def render(suggested, merged, open_files, data, now, descriptions=None) -> str:
         found = [f"#{n}" for n, t in sorted(e8_open) if t == s]
         if found:
             out.append(f"- **{s}:** {', '.join(found)}")
-    out += ["", "## Merged in the last 7 days", "", ", ".join(f"#{p['number']}" for p in recent) or "none", "",
+    out += ["", "## Merged in the last 7 days", "", ", ".join(f"#{p['number']}" for p in recent) or "none", ""]
+    out += raw_counts(targets) + ["",
             "<sub>Review states use official `sphereceti review` records by authorized reviewers other than the "
             "author, about each PR's current head (a partial review that stopped on a block counts as blocked). "
             "\"Ready to merge\" means the merge controller's own preview would merge it. Readiness and stacks are "

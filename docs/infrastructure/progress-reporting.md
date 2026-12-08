@@ -145,7 +145,27 @@ It reuses the CLI's own logic (`sphereceti.board`), so it agrees with `spherecet
 
 Everything is about each PR's current head, never about the account that runs it.
 
-1. **Who can move what?** This view is account-independent: it answers "who can help?". `sphereceti
+The issue opens with what matters most and moves to the details:
+
+1. **A headline:** overall progress in one line, e.g. "108 of 242 roadmap targets named in
+   merged PRs (45%) · 57 content PRs merged, 5 this week". It has no queue mechanics.
+2. **Progress by layer**, the first section: each layer's admitted targets, the declarations
+   whose body in that layer's section of `SphereCetiRoadmap/Suggested.lean` contains `sorry`. This
+   is name matching only. Each target gets one label, the first that applies:
+   - **named in merged PRs:** a merged content PR's description names it;
+   - **named only in open PRs:** only open content PRs' descriptions name it;
+   - **no linked work found:** neither does.
+
+   - **Display:** one line per layer with a text bar, e.g. `18/21 named in merged PRs · 2 named
+     only in open PRs`, and a collapsed list of its targets with the PRs that name them, so readers
+     can check. A target named in both counts once, under merged.
+   - **Name matching:** word boundaries on namespace-qualified names (`IntegralPresentation.
+     carrierEquiv`, `E8.rootCard`) and `SphereCeti.Suggested.`-qualified ones. A bare short name
+     counts only if it is unique among the targets and at least 8 characters. A form two targets
+     share is never used.
+   - **Caveat:** a name in a description means the PR was about that target, not necessarily that
+     it settled it.
+3. **Who can move what?** This view is account-independent: it answers "who can help?". `sphereceti
    reviews` answers "what should I review?". Three lists come first:
    - **Ready for an eligible reviewer:** revised, author replied, or never reviewed. The trusted
      checks have passed on the *current* head, and it is not a draft, not conflicting, and not
@@ -163,24 +183,7 @@ Everything is about each PR's current head, never about the account that runs it
        or if the children's titles name it. If the PR was revised since, the line says the base
        needs refreshing.
    - **Stacks needing a refresh or retarget:** for maintainers, base branches with no open parent.
-2. **Progress by layer:** each layer's admitted targets, the declarations whose body in that
-   layer's section of `SphereCetiRoadmap/Suggested.lean` contains `sorry`. This is name matching
-   only. Each target gets one label, the first that applies:
-   - **named in merged PRs:** a merged content PR's description names it;
-   - **named in open PRs:** only open content PRs' descriptions name it;
-   - **no linked work found:** neither does.
-
-   - **Display:** one line per layer with a text bar, e.g. `18/21 named in merged PRs · 2 in open
-     PRs`, and a collapsed list of its targets with the PRs that name them, so readers can check.
-   - **Name matching:** word boundaries on namespace-qualified names (`IntegralPresentation.
-     carrierEquiv`, `E8.rootCard`) and `SphereCeti.Suggested.`-qualified ones. A bare short name
-     counts only if it is unique among the targets and at least 8 characters. A form two targets
-     share is never used.
-   - **Caveat:** a name in a description means the PR was about that target, not necessarily that
-     it settled it. The raw `sorry` counts sit in a collapsed table with their caveat: they fall
-     only when a target is connected, so a layer can read 0 while its theorems still depend on
-     unfinished results.
-3. **Pipeline:** one summary line, then the open PRs per layer by state:
+4. **Pipeline:** one summary line, then the open PRs per layer by state:
    - **ready to merge:** only when the merge controller's own read-only preview
      (`merge-control --pr N --json`) says it would merge;
    - **10/10 on current head:** otherwise, with the controller's state and its reason verbatim
@@ -188,8 +191,12 @@ Everything is about each PR's current head, never about the account that runs it
    - changes requested; blocked (a partial review that stopped on a block counts); author replied;
      revised; awaiting first review; partial review; waiting for CI; failing CI; waiting on a
      parent; conflicting; draft.
-4. **E8 track:** classified by the PR's own target, its title (E8 or Leech). Only an untitled
+5. **E8 track:** classified by the PR's own target, its title (E8 or Leech). Only an untitled
    track falls back to files, so a Leech PR bundled over E8 work is not counted as E8.
+6. **Merged in the last 7 days**, then the raw admission counts in a collapsed table, and the
+   notes. The raw counts are the `sorry` count in each layer's section. They fall only when a
+   target is connected, so a layer can read 0 while its theorems still depend on unfinished
+   results.
 
 The workflow checks out only main's own script, `tools/` and resources: the `sphereceti` package
 has no runtime dependencies. It reads the roadmap, the policy and pull requests through the API,

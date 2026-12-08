@@ -274,8 +274,16 @@ class BoardTest(unittest.TestCase):
         files[14] = ['README.md']
         text = dash.render(SUGGESTED, merged, files, data, now)
         sections = [line for line in text.splitlines() if line.startswith('## ')]
-        self.assertEqual(sections, ['## Who can move what?', '## Progress by layer', '## Pipeline', '## E8 track',
+        # Most important first: the headline, progress by layer, who can move what, the pipeline, then
+        # the E8 track, recent merges, the collapsed raw counts and the notes.
+        self.assertEqual(sections, ['## Progress by layer', '## Who can move what?', '## Pipeline', '## E8 track',
                                     '## Merged in the last 7 days'])
+        lines = text.splitlines()
+        self.assertRegex(lines[2], r'^\*\*\d+ of \d+ roadmap targets named in merged PRs \(\d+%\)\*\* · '
+                                   r'2 content PRs merged, 1 this week$')
+        self.assertLess(text.index('## E8 track'), text.index('## Merged in the last 7 days'))
+        self.assertLess(text.index('## Merged in the last 7 days'), text.index('<details><summary>Raw'))
+        self.assertLess(text.index('<details><summary>Raw'), text.index('<sub>Review states'))
         self.assertIn('**2 content PRs merged** (1 in the last 7 days) · **13 open:** 1 ready to merge, '
                       '1 10/10 on current head, 1 changes requested, 1 blocked, 1 author replied, 1 revised, '
                       '3 awaiting first review, 1 waiting for CI, 3 waiting on a parent.', text)
@@ -307,14 +315,23 @@ class BoardTest(unittest.TestCase):
         self.assertIn('**Layer 2 · lattice bridge** `██████░░░░░░` 1/2 named in merged PRs', text)
         self.assertIn('- `EuclideanLattice.IntegralPresentation.carrierEquiv` — named in merged PRs (#10)', text)
         self.assertIn('- `EuclideanLattice.shortName_ok` — no linked work found', text)
-        self.assertIn('**Layer 6 · E8 and Leech lattices** `███░░░░░░░░░` 1/4 named in merged PRs · 1 in open PRs',
-                      text)
-        self.assertIn('- `E8.rootCard` — named in open PRs (#20)', text)  # counted once: merged first
+        self.assertIn('**Layer 6 · E8 and Leech lattices** `███░░░░░░░░░` 1/4 named in merged PRs · 1 named only in '
+                      'open PRs', text)
+        self.assertIn('- `E8.rootCard` — named only in open PRs (#20)', text)
+        # carrierEquiv is also named by open #20, but counts once, under merged.
+        self.assertIn('**Layer 2 · lattice bridge** `██████░░░░░░` 1/2 named in merged PRs\n', text)
         self.assertIn('- `E8.isOptimal` — named in merged PRs (#12)', text)  # the SphereCeti.Suggested-qualified name
         self.assertIn('- `Leech.isOptimal` — no linked work found', text)  # the bare `isOptimal` is ambiguous
         self.assertNotRegex(text, r'\b(done|proved)\b(?! it)')
         self.assertIn('**Layer 11 · main theorems** — no admitted targets', text)
         self.assertIn('**Layer 0 · toolchain migration** — no admitted targets', text)
+
+    def test_headline(self):
+        merged = {10: 'Proves `IntegralPresentation.carrierEquiv`', 12: 'Uses SphereCeti.Suggested.E8.isOptimal'}
+        self.assertEqual(dash.headline(ROADMAP, merged, 57, 5),
+                         '**2 of 6 roadmap targets named in merged PRs (33%)** · 57 content PRs merged, 5 this week')
+        self.assertEqual(dash.headline('', {}, 0, 0),
+                         '**0 of 0 roadmap targets named in merged PRs** · 0 content PRs merged, 0 this week')
 
     def test_names_match_qualified_unique_bare_and_never_ambiguously(self):
         targets = dash.admitted_targets(ROADMAP)
