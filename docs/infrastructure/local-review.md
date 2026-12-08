@@ -311,7 +311,22 @@ rerun. Selection reuses the worker's read-only `survey` and `plan`; it never wri
 
 **Eligible PRs** are open PRs the planner offers for `review-assessment`: not a draft,
 mergeable, and with passing review readiness (CI passed, or the authenticated human-review
-scope exception with main-only skipped jobs). For review readiness only, that exception also
+scope exception with main-only skipped jobs).
+
+CI is judged from each job's newest run on the head, as `gh pr checks` shows it, wherever CI is
+judged: review readiness, `sphereceti reviews`, `merge-ready` and the dashboard. When CI starts
+twice on one head (a push, then a retarget), GitHub keeps the first run's CANCELLED checks in the
+commit's rollup.
+- A newer run in progress reads as pending.
+- Only a successful newer run clears an earlier cancellation.
+- A failing newest run stays failed.
+- A lone cancelled run is still a failure.
+
+- Grouping is strictly by workflow and job name, so the same job name in two workflows is two
+  jobs. Runs that can't be told apart are all counted.
+- Only Actions check runs are superseded. The trusted statuses (`trusted-build`, `trusted-scope`,
+  `trusted-merge`) are untouched and keep their producer, run-attempt and binding checks.
+- A rollup of 100 or more checks still never reads as green. For review readiness only, that exception also
 accepts a trusted run on the **same PR head** whose attested tooling, and the PR's recorded base,
 are older approved main commits: equal to or ancestors of current main, checked with GitHub's
 compare API (an unknown or diverged commit is not ready). Every producer, workflow, run,
@@ -800,7 +815,7 @@ Elsewhere they print every tenth item and the last, so a log never gets carriage
 [19:04:26] Evidence for #63 ready in 42s
 [19:04:27] Posting "reviewing now" claim on #63…
 [19:04:28] claim posted: https://github.com/thefundamentaltheor3m/SphereCeti/pull/63#issuecomment-1
-[19:04:28] Rubric 1/10 correctness: running (codex gpt-6.2-sol (medium))…
+[19:04:28] Rubric 1/10 correctness: running (codex gpt-6.1-sol (high))…
 [19:06:38] Rubric 1/10 correctness: approve (2m10s, est. $0.07)
 ...
 [19:31:02] Posting record…
@@ -875,9 +890,30 @@ project overlays, import manifest, and upstream license. Resource lookup is anch
 installed package, with a module-anchored development fallback; the caller's cwd cannot supply
 rubrics or project identity. There is no mutable upstream `main` fallback.
 
-Two explicit prompt overlays adapt the upstream shared protocol and scope rubric to
-SphereCeti's roadmap-package role and approved-evidence boundary. The original rubric files,
-reference credits, and all upstream tests remain unchanged. Exact TauCeti imports, namespaces,
+Explicit prompt overlays in `tools/review/project/` adapt the upstream shared protocol and three
+rubrics to SphereCeti's roadmap-package role and approved-evidence boundary:
+
+- `_common.md`, the shared protocol.
+- `scope.md`: roadmap fit checks a PR's actual mathematical dependencies, not roadmap stage
+  order. A PR may supply its own prerequisites, and spanning stages is not by itself a second
+  topic. This follows TauCetiReview `4a15fa6`; earlier, a missing earlier stage meant
+  `request_changes` (for example on #119).
+- `attribution.md`: the imported rubric plus SphereCeti's provenance rules (`CONTRIBUTING.md`,
+  `PROVENANCE.md`). Adapted code names repository, exact commit and path; results formalized
+  from the literature cite the paper in the module docstring. Adapting TauCetiReview
+  `4a15fa6`, SphereCeti's own roadmap (`README.md`, `MIGRATION.md`, `SphereCetiRoadmap/`) is
+  credited by linking the target in the PR description; a module-docstring citation is optional. Sphere-Packing-Lean code and the papers behind targets
+  are real sources, not roadmap credit.
+- `reuse.md`: the imported rubric, searching the pinned `dependencies/` and the candidate
+  library `code/SphereCeti/`. The roadmap modules, which the library may not import, are not
+  duplicated by the library that proves them; nor is material absent from the pins, or a general
+  lemma staged for upstream with its destination named (it is still checked for an existing
+  declaration). Redefining a pinned TauCeti object is a
+  `block`. TauCetiReview `4a15fa6`'s rule is adopted verbatim: a characteristic lemma (`*_def`,
+  `*_apply`, `mem_*_iff`) counts as duplication only when a caller can use an existing public
+  theorem without unfolding the definition (see the #63 reuse dispute).
+
+The original rubric files, reference credits, and all upstream tests remain unchanged. Exact TauCeti imports, namespaces,
 and mathematical destinations keep their names. Effective prompt bytes and installed tooling
 have separate full content digests in the evidence record.
 
@@ -957,19 +993,21 @@ group on timeout or interruption.
 
 ## Codex model selection and accounting
 
-`sphereceti review` uses Sol 6.2 (`gpt-6.2-sol`) when Codex is selected. Use
-`--codex-model MODEL` to choose a different model, for example `--codex-model gpt-6.1-sol` for
-the previous default.
+`sphereceti review` uses Sol 6.1 (`gpt-6.1-sol`) at `high` effort when Codex is selected. Use
+`--codex-model MODEL` to choose a different model, for example `--codex-model gpt-6.2-sol`. Sol 6.2
+was the default from 2026-11-28 (#261) until its much stricter verdicts were compared with Sol 6.1
+on the same heads ([#273](https://github.com/thefundamentaltheor3m/SphereCeti/issues/273)): 6.1 at
+`high` is the bar the merged PRs were held to.
 
 Every Codex call also gets an explicit reasoning effort, `--codex-effort`, which defaults to
-`medium`. It is passed as `-c model_reasoning_effort=<effort>`, which takes precedence over
+`high`. It is passed as `-c model_reasoning_effort=<effort>`, which takes precedence over
 `~/.codex/config.toml`, so a contributor's personal Codex configuration no longer changes a
 review. Before, each review silently inherited that setting, and the model's own default was
 `low`. The choices are `low`, `medium`, `high` and `xhigh`. These are the efforts that
 codex-cli 0.171.0's bundled catalog lists for the Sol models, without `max` and without `ultra`,
 which delegates to sub-agents that reviews withhold; `minimal` is not offered for them. Higher
 efforts take longer, and the attempt timeout still applies. The plan line and progress lines name
-the effort (`codex gpt-6.2-sol (medium)`). `result.json` records it as `codex_effort`, and the
+the effort (`codex gpt-6.1-sol (high)`). `result.json` records it as `codex_effort`, and the
 engine request's argument list carries it too. It is not part of the review record marker or any
 digest. Batch (`--new`, `--revised`, `--all`) and bare `review` use the same flag. `worker run`
 has its own `--codex-effort`, also defaulting to `medium` (it previously passed none), and records
