@@ -155,15 +155,15 @@ The issue opens with what matters most and moves to the details:
      counts from main at abc1234".
 
    It has no queue mechanics.
-2. **E8 optimality**, the first section: the most direct answer to "how close is the E8
-   sphere-packing theorem?". Layer 11's `spherePackingConstant_eight` is
-   `rw [E8.isOptimal, E8.packing_density]`, so four milestones together are the theorem: the E8
-   packing density, the unrestricted Cohn–Elkies bound, the auxiliary function and its Fourier
-   transform, and its signs and normalization.
+2. **E8 optimality**, the first section: the planned proof route to the E8 sphere-packing
+   theorem. Layer 11's `spherePackingConstant_eight` is `rw [E8.isOptimal, E8.packing_density]`,
+   and the route has four milestones: the E8 packing density, the unrestricted Cohn–Elkies bound,
+   the auxiliary function and its Fourier transform, and its signs and normalization.
    - **Mapping:** `E8_MILESTONES` in `scripts/progress_dashboard.py` lists each milestone's
      `Suggested.lean` targets, by the names Progress by layer uses, with a one-line rationale. A
      milestone includes the shared infrastructure it needs; Leech-only targets, and those that only
-     periodic uniqueness, the root count or stability use, are left out.
+     periodic uniqueness, the root count or stability use, are left out. Each target counts toward
+     one milestone only.
      - The tests check that every name is declared in `Suggested.lean`, so a renamed target fails
        them instead of silently leaving its milestone.
      - A target connected to its proof leaves the counts and is listed apart.
@@ -174,9 +174,22 @@ The issue opens with what matters most and moves to the details:
        then any author action "Who can move what?" lists for them ("#87: address generality");
      - otherwise "missing:" and the first three targets with no linked PR;
      - "no admitted targets left" once all of them are connected.
-   - **E8 theorem (Layer 11):** a bold last row over all four milestones. It reads "named in merged
-     PRs" only when all four do; otherwise it names the milestones it waits on.
+   - **E8 optimality route:** a bold last row over all four milestones, with its counts phrased as
+     "N targets named in merged PRs · M only in open PRs · K with no linked PR".
+   - **Under the table:**
+     - a line saying the targets are coverage of the planned proof route: whether the theorem
+       itself is complete is a separate question, answered by checking its transitive dependencies
+       for admissions, not by these counts;
+     - a note for each pinned input a milestone still uses. `E8.packing_density` invokes
+       `Pinned.E8Packing_density`, whose body is `sorry`: "Production density formula pinned;
+       local bridge still admitted". It is outside the counts, and the note goes once the
+       declaration no longer invokes `SphereCeti.Pinned`.
    - **Per-milestone lists:** collapsed, with the rationale, grouped as in the per-layer lists.
+     - A note can qualify a target: for example, only one direction of each `_zero_iff` target is
+       needed.
+     - "Not counted here" lists what a milestone mentions without counting: a pinned input, a
+       possible route (`E8.integralLatticeIsometry`, MIGRATION H1), or a target counted under
+       another milestone (`CohnElkies.bound_eq_lattice_density_of_isSharp`, under milestone 2).
    - **Caveat:** the same as in Progress by layer: named is not proved.
 3. **Progress by layer.** Each layer's admitted targets are the declarations
    whose body contains `sorry` in that layer's section of `SphereCetiRoadmap/Suggested.lean`, with
@@ -189,7 +202,12 @@ The issue opens with what matters most and moves to the details:
    - **Table:** one row per layer, a bold **Total** row, and the columns Layer, Progress, Named in
      merged PRs, Named only in open PRs, No linked PR and Targets.
      - Progress is a 20-cell bar, the same width in every row: █ merged, ▒ open only, ░ none.
-     - A layer with no admitted targets shows `—` and, instead of a bar, why: layer 0 holds only `#check` lines (its work is the toolchain migration), layer 5 is proved from the pinned TauCeti, and layer 11 is assembled from earlier targets, so it is complete once they are.
+     - A layer with no admitted targets shows `—` and, instead of a bar, a note on why:
+       - layer 0: toolchain and dependency checks tracked in `MIGRATION.md`;
+       - layer 5: theta identities supplied by pinned TauCeti and specialized through SphereCeti's
+         lattice bridge;
+       - layer 11: final formulas assembled, each depending on optimality and the packing's density
+         in its dimension.
    - **Contributor pointer:** under the table, a line points to `sphereceti intend <declaration>`
      (and `--register`, see #43) for claiming a target with no linked PR.
    - **Per-layer lists:** one collapsed list per layer that has targets, grouped as "No linked PR
