@@ -104,7 +104,8 @@ their hypotheses, normalization and conclusion correspond.  If a lemma belongs u
 proposed destination (the Mathlib or TauCeti file) in the PR description; leave `UPSTREAM.md` alone. Keep `Suggested.lean` as the
 specification. Landing a separate proof leaves its roadmap admission ledger entry intact
 while the target still depends on `sorryAx`. Change a target statement only in an explicit
-specification change. Start proof PRs from SphereCeti `main` or name one stacking dependency.
+specification change. Start proof PRs from SphereCeti `main` or name one stacking dependency
+(see [Stacked PRs](#stacked-prs)).
 Work using the current pins can start before Sphere-Packing-Lean's Phase A migration.
 
 Before opening the PR, run `sphereceti verify` and get an overall PASS. A skipped step means
@@ -118,6 +119,30 @@ Keeping a proof PR mergeable:
 - For a PR from a fork, GitHub holds the ordinary CI runs for a maintainer to approve until your
   first PR is merged. Waiting on that is expected, not a failure; the trusted build runs without
   approval.
+
+## Stacked PRs
+
+A PR against `main` should show only the change you're asking someone to review. If it depends on
+one open PR, target that parent and name it in the description. If it needs several open parents,
+wait for them to land.
+
+- **Bundles are not allowed.** A confirmed bundle is a PR against `main` that carries another open
+  PR's commits or content. Its diff asks reviewers to review that other PR again, and it conflicts
+  whenever the other PR changes.
+- **Single-parent stacking is allowed.** Set the PR's base to the parent's branch and name the
+  parent in the description; the `stacked` label is added automatically. A branch in a fork cannot
+  be a base here, so if the parent comes from a fork, wait for it to land. When the parent lands,
+  merge `main` into your branch as described above.
+- **Stacking on several open parents is discouraged** for new work. The existing `stack/*-base`
+  branches drain as their parents merge, and maintainers retarget their children.
+
+Stacking has caused most of our churn: stale bases, conflict surgery on retargets, and unreviewable
+bundles. The [stack check](docs/infrastructure/stack-check.md) comments on a PR whose Git history
+appears to carry another open PR's commits: it names the PRs and commits involved, suggests a next
+step, and updates or resolves its comment as things change. It never closes a PR. This policy is
+inspired by Tau Ceti's
+[no-stacking policy](https://github.com/TauCetiProject/TauCetiTools/blob/70275ec56d5b1cead0acd03c785bb145353e2fc6/tauceti_tools/assets/scripts/stack-policy.md),
+which prohibits stacked PRs outright; ours is staged.
 
 ## Automation attributes
 

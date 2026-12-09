@@ -21,6 +21,11 @@ Use `SphereCetiRoadmap/Suggested.lean` as the target specification. Keep proof b
 that file. Library modules must build independently of `SphereCetiRoadmap`, including its
 admitted targets and frozen compatibility model. Cite the target and any remaining prerequisites in the PR.
 
+A PR against `main` should show only the change you're asking someone to review. If it depends on
+one open PR, target that parent and name it in the description. If it needs several open parents,
+wait for them to land. Do not open a PR against `main` that carries another open PR's commits or
+content. See "Stacked PRs" in `CONTRIBUTING.md`.
+
 `SphereCetiRoadmap/Pinned.lean` is temporary and frozen to the public semantics of
 `Sphere-Packing-Lean@bad3de916074748eb88b7d1ee6dbf9494361ad17`.  Do not extend it with new project
 concepts.  After production migrates to the pinned 4.36 dependency line, delete it and import
