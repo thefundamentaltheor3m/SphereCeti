@@ -323,8 +323,10 @@ class BoardTest(unittest.TestCase):
         self.assertIn('| Layer | Progress | Named in merged PRs | Named only in open PRs | No linked PR | Targets |', text)
         self.assertIn('| 2 · lattice bridge | `' + '█' * 10 + '░' * 10 + '` | 1 | 0 | 1 | 2 |', text)
         self.assertIn('| 6 · E8 and Leech lattices | `' + '█' * 5 + '▒' * 5 + '░' * 10 + '` | 1 | 1 | 2 | 4 |', text)
-        self.assertIn('| 0 · toolchain migration | | — | — | — | — |', text)
-        self.assertIn('| 11 · main theorems | | — | — | — | — |', text)
+        # An empty row says why it is empty: dependency checks, proved upstream, or assembled.
+        self.assertIn('| 0 · toolchain migration | _only `#check` lines for the dependencies', text)
+        self.assertIn('| 11 · main theorems | _assembled: the main theorems rewrite with', text)
+        self.assertIn('complete once those targets are_ | — | — | — | — |', text)
         self.assertIn('| **Total** | `' + '█' * 7 + '▒' * 3 + '░' * 10 + '` | **2** | **1** | **3** | **6** |', text)
         self.assertIn('run `sphereceti intend <declaration>` to see whether anyone has already claimed one', text)
         self.assertNotRegex(text, r'\b(done|proved)\b(?! it)')

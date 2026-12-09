@@ -29,6 +29,11 @@ TOOLS = ROOT / "tools" / "project"
 sys.path.insert(0, str(TOOLS))
 
 REPO = "thefundamentaltheor3m/SphereCeti"
+# Why a layer has no admitted targets, so an empty row is not read as "nothing to do" or "done".
+NO_TARGETS = {0: "only `#check` lines for the dependencies; its work is the toolchain migration (MIGRATION A1–A2)",
+              5: "proved in `Suggested.lean` from the pinned TauCeti theta-series API",
+              11: "assembled: the main theorems rewrite with `E8.isOptimal`, `E8.packing_density` and their "
+                  "Leech analogues, so they are complete once those targets are"}
 LAYERS = {0: "toolchain migration", 1: "packing API", 2: "lattice bridge", 3: "periodic density",
           4: "Poisson summation, Cohn–Elkies", 5: "theta series", 6: "E8 and Leech lattices",
           7: "radial profiles, signed kernels", 8: "contour deformation", 9: "magic functions",
@@ -278,7 +283,7 @@ def progress_by_layer(classified) -> list[str]:
     for layer, title in LAYERS.items():
         mine = [t for t in classified if t["layer"] == layer]
         if not mine:
-            out.append(f"| {layer} · {title} | | — | — | — | — |")
+            out.append(f"| {layer} · {title} | _{NO_TARGETS.get(layer, 'no admitted targets')}_ | — | — | — | — |")
             continue
         m, o, n = count(mine, "merged"), count(mine, "open"), count(mine, "none")
         out.append(f"| {layer} · {title} | `{bar(m, o, len(mine))}` | {m} | {o} | {n} | {len(mine)} |")
