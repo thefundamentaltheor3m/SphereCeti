@@ -166,7 +166,7 @@ The issue opens with what matters most and moves to the details:
    - **Table:** one row per layer, a bold **Total** row, and the columns Layer, Progress, Named in
      merged PRs, Named only in open PRs, No linked PR and Targets.
      - Progress is a 20-cell bar, the same width in every row: █ merged, ▒ open only, ░ none.
-     - A layer with no admitted targets shows `—` and no bar.
+     - A layer with no admitted targets shows `—` and, instead of a bar, why: layer 0 holds only `#check` lines (its work is the toolchain migration), layer 5 is proved from the pinned TauCeti, and layer 11 is assembled from earlier targets, so it is complete once they are.
    - **Contributor pointer:** under the table, a line points to `sphereceti intend <declaration>`
      (and `--register`, see #43) for claiming a target with no linked PR.
    - **Per-layer lists:** one collapsed list per layer that has targets, grouped as "No linked PR
