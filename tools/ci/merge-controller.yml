@@ -22,8 +22,8 @@ on:
         options: ['', 'race']
         default: ''
   # ACTIVATION 3 (last, after the race probe passed): uncomment the two schedule lines.
-  # schedule:
-  #   - cron: '17 * * * *'
+  schedule:
+    - cron: '17 * * * *'
 # ACTIVATION 2: each `read` below becomes `write`.
 permissions:
   contents: write

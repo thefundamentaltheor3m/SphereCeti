@@ -269,15 +269,16 @@ class WorkflowTests(unittest.TestCase):
         inert = unflip(text)
         self.assertEqual(hashlib.sha256(inert.encode()).hexdigest(), INERT_SHA256)
         changed = [(a, b) for a, b in zip(inert.splitlines(), text.splitlines()) if a != b]
-        self.assertEqual(changed, [('  contents: read', '  contents: write'),
+        self.assertEqual(changed, [('  # schedule:', '  schedule:'), ("  #   - cron: '17 * * * *'", "    - cron: '17 * * * *'"),
+                                   ('  contents: read', '  contents: write'),
                                    ('  pull-requests: read', '  pull-requests: write'),
                                    ('  actions: read', '  actions: write'), ('  issues: read', '  issues: write'),
                                    ('          CONTROLLER: doctor', '          CONTROLLER: apply')])
-        self.assertEqual(flip(inert, schedule=False), text)
-        # The schedule is the last, separate PR, after the race probe's proof.
-        self.assertIn("  # schedule:\n  #   - cron: '17 * * * *'\n", text)
-        later = flip(inert)
-        self.assertEqual(len([1 for a, b in zip(text.splitlines(), later.splitlines()) if a != b]), 2)
+        # The schedule, the last activation step, landed after the race probe's proof.
+        self.assertEqual(flip(inert), text)
+        self.assertIn("  schedule:\n    - cron: '17 * * * *'\n", text)
+        earlier = flip(inert, schedule=False)
+        self.assertEqual(len([1 for a, b in zip(text.splitlines(), earlier.splitlines()) if a != b]), 2)
 
 
 # sha256 of .github/workflows/merge-controller.yml as reviewed inert in #158 (main eefc1be).
@@ -296,7 +297,8 @@ def flip(text, schedule=True):
 
 
 def unflip(text):
-    """The inverse of the activation flips applied here (mode and permissions)."""
+    """The inverse of the activation flips applied here (mode, permissions and the schedule)."""
+    text = text.replace("  schedule:\n    - cron: '17 * * * *'", "  # schedule:\n  #   - cron: '17 * * * *'")
     text = text.replace('          CONTROLLER: apply', '          CONTROLLER: doctor')
     head, rest = text.split('permissions:\n', 1)
     block, tail = rest.split('concurrency:', 1)
