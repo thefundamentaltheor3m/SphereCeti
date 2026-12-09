@@ -155,7 +155,30 @@ The issue opens with what matters most and moves to the details:
      counts from main at abc1234".
 
    It has no queue mechanics.
-2. **Progress by layer**, the first section. Each layer's admitted targets are the declarations
+2. **E8 optimality**, the first section: the most direct answer to "how close is the E8
+   sphere-packing theorem?". Layer 11's `spherePackingConstant_eight` is
+   `rw [E8.isOptimal, E8.packing_density]`, so four milestones together are the theorem: the E8
+   packing density, the unrestricted Cohn–Elkies bound, the auxiliary function and its Fourier
+   transform, and its signs and normalization.
+   - **Mapping:** `E8_MILESTONES` in `scripts/progress_dashboard.py` lists each milestone's
+     `Suggested.lean` targets, by the names Progress by layer uses, with a one-line rationale. A
+     milestone includes the shared infrastructure it needs; Leech-only targets, and those that only
+     periodic uniqueness, the root count or stability use, are left out.
+     - The tests check that every name is declared in `Suggested.lean`, so a renamed target fails
+       them instead of silently leaving its milestone.
+     - A target connected to its proof leaves the counts and is listed apart.
+   - **Table:** one row per milestone, with the columns of Progress by layer, the same 20-cell bar,
+     and a status:
+     - "named in merged PRs" when all its targets are;
+     - otherwise, when some targets are named only in open PRs, "in open PRs: #a, #b": those PRs,
+       then any author action "Who can move what?" lists for them ("#87: address generality");
+     - otherwise "missing:" and the first three targets with no linked PR;
+     - "no admitted targets left" once all of them are connected.
+   - **E8 theorem (Layer 11):** a bold last row over all four milestones. It reads "named in merged
+     PRs" only when all four do; otherwise it names the milestones it waits on.
+   - **Per-milestone lists:** collapsed, with the rationale, grouped as in the per-layer lists.
+   - **Caveat:** the same as in Progress by layer: named is not proved.
+3. **Progress by layer.** Each layer's admitted targets are the declarations
    whose body contains `sorry` in that layer's section of `SphereCetiRoadmap/Suggested.lean`, with
    comments stripped and namespaces tracked. An earlier rough count gave 239, so compare with counts
    made this way. This is name matching only. Each target gets one label, the first that applies:
@@ -178,7 +201,7 @@ The issue opens with what matters most and moves to the details:
      share is never used.
    - **Caveat:** a name in a description means the PR was about that target, not necessarily that
      it settled it.
-3. **Who can move what?** This view is account-independent: it answers "who can help?". `sphereceti
+4. **Who can move what?** This view is account-independent: it answers "who can help?". `sphereceti
    reviews` answers "what should I review?". Three lists come first:
    - **Ready for an eligible reviewer:** revised, author replied, or never reviewed. The trusted
      checks have passed on the *current* head, and it is not a draft, not conflicting, and not
@@ -197,7 +220,7 @@ The issue opens with what matters most and moves to the details:
        or if the children's titles name it. If the PR was revised since, the line says the base
        needs refreshing.
    - **Stacks needing a refresh or retarget:** for maintainers, base branches with no open parent.
-4. **Pipeline:** one summary line, then the open PRs per layer by state:
+5. **Pipeline:** one summary line, then the open PRs per layer by state:
    - **ready to merge:** only when the merge controller's own read-only preview
      (`merge-control --pr N --json`) says it would merge;
    - **10/10 on current head:** otherwise, with the controller's state and its reason verbatim
@@ -205,8 +228,6 @@ The issue opens with what matters most and moves to the details:
    - changes requested; blocked (a partial review that stopped on a block counts); author replied;
      revised; awaiting first review; partial review; waiting for CI; failing CI; waiting on a
      parent; conflicting; draft.
-5. **E8 track:** classified by the PR's own target, its title (E8 or Leech). Only an untitled
-   track falls back to files, so a Leech PR bundled over E8 work is not counted as E8.
 6. **Merged in the last 7 days**, then the raw admission counts in a collapsed table, and the
    notes. The raw counts are the `sorry` count in each layer's section. They fall only when a
    target is connected, so a layer can read 0 while its theorems still depend on unfinished

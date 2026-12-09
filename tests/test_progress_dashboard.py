@@ -261,7 +261,7 @@ class BoardTest(unittest.TestCase):
         self.assertTrue(line.endswith('…)'))
         self.assertLessEqual(len(line), len('- #6 — 10/10 on current head; controller: needs_review ()') + 240)
 
-    def test_render_layout_counts_and_the_e8_track(self):
+    def test_render_layout_and_counts(self):
         data, by = self.build()
         now = datetime(2026, 12, 8, 12, tzinfo=timezone.utc)
         merged = [{'number': 31, 'title': 'E8 roots (Layer 6, G2)', 'mergedAt': '2026-12-05T00:00:00Z',
@@ -270,18 +270,18 @@ class BoardTest(unittest.TestCase):
                    'files': [{'path': 'SphereCeti/E8/Bundled.lean'}, {'path': 'SphereCeti/Leech/Magic.lean'}]},
                   {'number': 33, 'title': 'Infra', 'mergedAt': '2026-12-06T00:00:00Z', 'files': [{'path': 'scripts/x.py'}]}]
         files = {n: ['SphereCeti/A.lean'] for n in by}
-        files[2] = ['SphereCeti/E8/Inherited.lean', 'SphereCeti/Leech/Shells.lean']  # a Leech PR over E8 work
         files[14] = ['README.md']
         text = dash.render(SUGGESTED, merged, files, data, now)
         sections = [line for line in text.splitlines() if line.startswith('## ')]
-        # Most important first: the headline, progress by layer, who can move what, the pipeline, then
-        # the E8 track, recent merges, the collapsed raw counts and the notes.
-        self.assertEqual(sections, ['## Progress by layer', '## Who can move what?', '## Pipeline', '## E8 track',
+        # Most important first: the headline, the E8 milestones, progress by layer, who can move what,
+        # the pipeline, then recent merges, the collapsed raw counts and the notes.
+        self.assertEqual(sections, ['## E8 optimality', '## Progress by layer', '## Who can move what?', '## Pipeline',
                                     '## Merged in the last 7 days'])
         lines = text.splitlines()
         self.assertRegex(lines[2], r'^\*\*\d+ admitted roadmap targets\*\* · ')
         self.assertEqual(lines[4], '2 content PRs merged, 1 this week')
-        self.assertLess(text.index('## E8 track'), text.index('## Merged in the last 7 days'))
+        self.assertEqual(lines[5:7], ['', '## E8 optimality'])  # right after the headline
+        self.assertNotIn('E8 track', text)  # the milestones replace it
         self.assertLess(text.index('## Merged in the last 7 days'), text.index('<details><summary>Raw'))
         self.assertLess(text.index('<details><summary>Raw'), text.index('<sub>Review states'))
         self.assertIn('**2 content PRs merged** (1 in the last 7 days) · **13 open:** 1 ready to merge, '
@@ -295,13 +295,117 @@ class BoardTest(unittest.TestCase):
         self.assertIn('| 6 · E8 and Leech lattices | 2 |', details)
         self.assertIn('Layer 11 does', details)
         self.assertNotIn('`sorry` count |', text.split('<details><summary>Raw', 1)[0])
-        # E8 by each PR's own target: #1's title says E8; #2 and #32 are Leech despite inherited E8 files.
-        self.assertIn('1 E8 PRs merged; 1 open', text)
-        self.assertIn('- **awaiting first review:** #1', text)
 
     MERGED = {10: 'Proves `IntegralPresentation.carrierEquiv` (Layer 2)', 11: 'isOptimal everywhere',
               12: 'Uses SphereCeti.Suggested.E8.isOptimal'}
     OPEN = {20: 'Works on E8.rootCard and carrierEquiv', 21: 'Mentions Leech.E8.rootCard and rootCards only'}
+    # Three small milestones over ROADMAP: one named in merged PRs (and one target connected), one with
+    # a target named only in an open PR, and one with targets no PR names (and one renamed away).
+    MILESTONES = ({'name': 'Lattice', 'why': 'The lattice side.',
+                   'targets': ('EuclideanLattice.IntegralPresentation.carrierEquiv', 'E8.isOptimal',
+                               'EuclideanLattice.already_proved')},
+                  {'name': 'Bound', 'why': 'The bound.', 'targets': ('E8.rootCard', 'EuclideanLattice.shortName_ok')},
+                  {'name': 'Analysis', 'why': 'The analysis.',
+                   'targets': ('Leech.isOptimal', 'Leech.instShells', 'Gone.renamedTarget')})
+
+    def milestones(self, milestones=None, actions=None):
+        classified = dash.classify(ROADMAP, self.MERGED, self.OPEN)
+        declared = {d['name'] for d in dash.declarations(ROADMAP)}
+        return dash.e8_optimality(classified, declared, actions, milestones or self.MILESTONES)
+
+    def test_every_e8_milestone_target_is_declared_in_the_roadmap(self):
+        """A renamed target fails here instead of silently leaving its milestone. A target connected to
+        its proof stays declared (no longer admitted), so connecting one does not; the dashboard lists it
+        apart."""
+        declared = {d['name'] for d in dash.declarations((ROOT / 'SphereCetiRoadmap/Suggested.lean').read_text())}
+        self.assertEqual([m['name'] for m in dash.E8_MILESTONES],
+                         ['E8 packing density', 'Unrestricted Cohn–Elkies bound',
+                          'Auxiliary function and its Fourier transform', 'Signs and normalization'])
+        names = [name for m in dash.E8_MILESTONES for name in m['targets']]
+        self.assertEqual(len(names), len(set(names)))  # each target counts toward one milestone only
+        self.assertIn('E8.isOptimal', dash.E8_MILESTONES[-1]['targets'])
+        for m in dash.E8_MILESTONES:
+            self.assertTrue(m['why'])
+            for name in m['targets']:
+                with self.subTest(milestone=m['name'], target=name):
+                    self.assertIn(name, declared)
+                    self.assertFalse(name.startswith('Leech.'))
+
+    def test_e8_milestone_rows_counts_and_lists(self):
+        lines = self.milestones(actions={20: ['address generality'], 8: ['resolve conflicts']})
+        text = '\n'.join(lines)
+        self.assertEqual(lines[0], '## E8 optimality')
+        self.assertIn("Layer 11's `spherePackingConstant_eight` is `rw [E8.isOptimal, E8.packing_density]`", text)
+        # The same caveat as Progress by layer: named is not proved.
+        self.assertIn("Name matching only: a target's name in a PR description means that PR was about the "
+                      'target, not necessarily that it proved it.', text)
+        self.assertEqual([line for line in lines if line.startswith('| ')], [
+            '| Milestone | Progress | Named in merged PRs | Named only in open PRs | No linked PR | Targets | Status |',
+            '| 1 · Lattice | `' + '█' * 20 + '` | 2 | 0 | 0 | 2 | named in merged PRs |',
+            '| 2 · Bound | `' + '▒' * 10 + '░' * 10 + '` | 0 | 1 | 1 | 2 | in open PRs: #20 — #20: address generality |',
+            '| 3 · Analysis | `' + '░' * 20 + '` | 0 | 0 | 2 | 2 | missing: `Leech.isOptimal` and `Leech.instShells` |',
+            '| **E8 theorem (Layer 11)** | `' + '█' * 7 + '▒' * 3 + '░' * 10 + '` | **2** | **1** | **3** | **6** | '
+            'waits on milestones 2 and 3 |'])
+        bars = re.findall(r'`([█▒░]*)`', text)
+        self.assertEqual(len(bars), 4)
+        self.assertEqual({len(b) for b in bars}, {dash.BAR})  # the same width as the layer bars
+        # One collapsed list per milestone, with its rationale, unlinked targets first.
+        bound = text.split('<details><summary>2 · Bound — 2 targets (1 with no linked PR)</summary>', 1)[1]
+        bound = bound.split('</details>', 1)[0]
+        self.assertIn('The bound.', bound)
+        self.assertLess(bound.index('**No linked PR found (1)**'), bound.index('**Named only in open PRs (1)**'))
+        self.assertIn('- `E8.rootCard` — #20', bound)
+        # A mapped target no longer admitted is listed apart: connected, or not found when renamed.
+        self.assertIn('**Connected: no `sorry` left in `Suggested.lean` (1)**\n- `EuclideanLattice.already_proved`',
+                      text.split('<summary>1 · Lattice', 1)[1].split('</details>', 1)[0])
+        self.assertIn('**Not found in `Suggested.lean` (1)**\n- `Gone.renamedTarget`',
+                      text.split('<summary>3 · Analysis', 1)[1].split('</details>', 1)[0])
+        self.assertNotRegex(text, r'\b(done|proved)\b(?! it)')
+        self.assertNotIn('\n\n\n', text)
+
+    def test_e8_milestone_status_phrases(self):
+        target = lambda name, label, prs=(): {'name': name, 'label': label, 'prs': list(prs)}
+        status = dash.milestone_status
+        self.assertEqual(status([target('a', 'merged', [1]), target('b', 'merged', [2])]), 'named in merged PRs')
+        # Some named only in open PRs: those PRs, with any author action from "Who can move what?".
+        mixed = [target('a', 'merged', [1]), target('b', 'open', [20, 30]), target('c', 'open', [21]),
+                 target('d', 'none')]
+        self.assertEqual(status(mixed), 'in open PRs: #20, #21, #30')
+        actions = {20: ['address generality'], 30: ['blocked on scope (partial review)', 'resolve conflicts'],
+                   99: ['fix CI']}
+        self.assertEqual(status(mixed, actions), 'in open PRs: #20, #21, #30 — #20: address generality · '
+                                                 '#30: blocked on scope (partial review); resolve conflicts')
+        # Otherwise a few of the targets with no linked PR.
+        self.assertEqual(status([target('a', 'merged', [1]), target('b', 'none')]), 'missing: `b`')
+        self.assertEqual(status([target(n, 'none') for n in 'abc']), 'missing: `a`, `b` and `c`')
+        self.assertEqual(status([target(n, 'none') for n in 'abcde']), 'missing: `a`, `b`, `c` and 2 more')
+        self.assertEqual(status([]), 'no admitted targets left')
+
+    def test_the_e8_theorem_row_waits_for_every_milestone(self):
+        final = lambda lines: next(line for line in lines if line.startswith('| **E8 theorem (Layer 11)** |'))
+        lattice, bound, _ = self.MILESTONES
+        self.assertTrue(final(self.milestones((lattice, bound))).endswith('| waits on milestone 2 |'))
+        # Complete only when every milestone is named in merged PRs or has no admitted target left.
+        connected = {'name': 'Connected', 'why': 'All connected.', 'targets': ('EuclideanLattice.already_proved',)}
+        lines = self.milestones((lattice, connected))
+        self.assertIn('| 2 · Connected | | — | — | — | — | no admitted targets left |', lines)
+        self.assertEqual(final(lines), '| **E8 theorem (Layer 11)** | `' + '█' * 20 + '` | **2** | **0** | **0** | '
+                                       '**2** | named in merged PRs |')
+        self.assertEqual(final(self.milestones((connected,))),
+                         '| **E8 theorem (Layer 11)** | | — | — | — | — | no admitted targets left |')
+
+    def test_e8_optimality_follows_the_headline_and_shows_author_actions(self):
+        data, by = self.build()
+        files = {n: ['SphereCeti/A.lean'] for n in by}
+        # #2 has changes requested and unblocks others, so "Who can move what?" lists its action.
+        text = dash.render(ROADMAP, [], files, data, datetime(2026, 12, 8, 12, tzinfo=timezone.utc),
+                           descriptions={2: 'Prepares SphereCeti.Suggested.E8.isOptimal'})
+        self.assertIn('- #2 — address generality', text)
+        self.assertEqual(text.splitlines()[6], '## E8 optimality')
+        self.assertLess(text.index('## E8 optimality'), text.index('## Progress by layer'))
+        self.assertIn('| 4 · Signs and normalization | `' + '▒' * 20 + '` | 0 | 1 | 0 | 1 | '
+                      'in open PRs: #2 — #2: address generality |', text)
+        self.assertIn('| 1 · E8 packing density | | — | — | — | — | no admitted targets left |', text)
 
     def test_progress_by_layer_table_and_lists(self):
         targets = dash.admitted_targets(ROADMAP)
@@ -394,12 +498,7 @@ class BoardTest(unittest.TestCase):
             with self.subTest(expected=expected):
                 self.assertEqual(dash.state({**base, **updates}), expected)
 
-    def test_e8_classification_by_the_prs_own_target(self):
-        self.assertTrue(dash.is_e8('Prove the E8 theta identity', []))
-        self.assertFalse(dash.is_e8('Assemble the Leech auxiliary function (Layer 9, L7)',
-                                    ['SphereCeti/E8/PlusEigen.lean', 'SphereCeti/Leech/Magic.lean']))
-        self.assertTrue(dash.is_e8('Prove a lemma', ['SphereCeti/E8/Roots.lean']))
-        self.assertFalse(dash.is_e8('Prove a lemma', ['SphereCeti/E8/Roots.lean', 'SphereCeti/Leech/A.lean']))
+    def test_stacked_on_reads_the_title_convention(self):
         self.assertEqual(stacked_on('Leech kernels (Layer 9, L4, stacked on #225, #213, #212)'), [225, 213, 212])
         self.assertEqual(stacked_on('E8 (Layer 9, K2, stacked on #229 and #212)'), [229, 212])
         self.assertEqual(stacked_on('No stack here'), [])
