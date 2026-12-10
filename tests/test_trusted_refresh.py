@@ -231,6 +231,11 @@ class ClassificationTests(unittest.TestCase):
         self.assertEqual(item['state'], 'needs_review')
         self.assertIn('measurement: only SphereCeti.lean changed on main since the review; '
                       'it still forces re-review for now', item['reasons'])
+        # The relaxed rule is off by default: it only predicts that reuse alone would rerun (the root is
+        # outside the PR's import closure and directories).
+        self.assertNotIn('carry_over', item)
+        prediction = item['relaxed_carry_over_prediction']
+        self.assertEqual((prediction['rule'], prediction['must_run_again']), ('reuse-only', ['reuse']))
         self.assertEqual(item['review_inputs']['changed_inputs'], {'library root': ['SphereCeti.lean']})
         self.assertTrue(item['review_inputs']['library_root_only'])
         self.assertTrue(item['review_inputs']['change_identical'])

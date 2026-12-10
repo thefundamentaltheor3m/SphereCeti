@@ -136,6 +136,25 @@ class LocalReviewTests(unittest.TestCase):
         self.assertEqual(budget["completion"], "partial")
         self.assertLessEqual(len(self.fixture.calls()), 3)
 
+    def test_a_reuse_re_review_runs_reuse_again_and_records_its_scope(self):
+        # After a complete run the case file holds a green reuse verdict for this head; the scoped
+        # re-review (the relaxed carry-over rule) must still run it again, in the engine's manual mode.
+        self.run_review(output="full")
+        self.assertEqual(len(self.fixture.calls()), 10)
+        scoped = self.run_review(output="reuse", extra=("--rubrics", "reuse"))
+        self.assertEqual(len(self.fixture.calls()), 11)
+        self.assertIn("reuse", self.fixture.calls()[-1]["prompt"])
+        self.assertEqual((scoped["completion"], scoped["scope"], scoped["execution_mode"]), ("partial", ["reuse"], "manual"))
+        self.assertEqual(scoped["verdicts"], {r: "approve" if r == "reuse" else "absent" for r in scoped["verdicts"]})
+        record = json.loads((self.root / "reuse/record.json").read_text())
+        self.assertEqual((record["schema_version"], record["rubrics"], record["completion"]), (2, ["reuse"], "partial"))
+        # Local sources are prospective, so this record is advisory; posted from approved main it is official.
+        self.assertTrue(record["advisory"])
+        # Any other subset stays an unscoped, advisory partial record.
+        other = self.run_review(output="naming", extra=("--rubrics", "naming"))
+        self.assertNotIn("scope", other)
+        self.assertEqual(json.loads((self.root / "naming/record.json").read_text())["schema_version"], 1)
+
     def test_shadow_keeps_case_files_and_shares_daily_spend(self):
         self.run_review(output="normal")
         before = self.fixture.ledger()

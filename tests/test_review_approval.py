@@ -75,8 +75,9 @@ def report():
 class FakeReview:
     """run_review's shape: guard around provider work, then the record is posted and confirmed."""
 
-    def __init__(self, hub, policy, *, verdict='approve', publish=True, tamper=False):
+    def __init__(self, hub, policy, *, verdict='approve', publish=True, tamper=False, scoped=False):
         self.hub, self.policy, self.verdict, self.publish, self.tamper = hub, policy, verdict, publish, tamper
+        self.scoped = scoped
         self.client = hub.client(ME)
 
     def __call__(self, args, project, prefs, guard):
@@ -85,6 +86,9 @@ class FakeReview:
             self.hub.events.append('model')
         result = {**base, 'completion': 'complete', 'execution_mode': 'commit', 'stop_reason': None,
                   'verdicts': {r: 'approve' for r in RUBRICS} | ({'naming': self.verdict}), 'reviews': {}}
+        if self.scoped:  # a reuse-only re-review (the relaxed carry-over rule)
+            result.update(completion='partial', execution_mode='manual', scope=['reuse'],
+                          verdicts={r: 'absent' for r in RUBRICS} | {'reuse': self.verdict})
         if args.post and self.publish:
             _, rendered = make_record(result)
             now = stamp(utcnow())
@@ -124,7 +128,7 @@ class ApprovalTest(unittest.TestCase):
 
     def review(self, policy=APPROVING, decide=None, **updates):
         self.decide = decide or would_approve()
-        flags = {k: updates.pop(k) for k in ('verdict', 'publish', 'tamper') if k in updates}
+        flags = {k: updates.pop(k) for k in ('verdict', 'publish', 'tamper', 'scoped') if k in updates}
         args = arguments(**updates)
         args.source_repo = args.dependencies_dir = None
         approval = Approval(PROJECT, announce=self.lines.append, decide=self.decide)
@@ -151,6 +155,20 @@ class ApprovalTest(unittest.TestCase):
         self.assertLess(events.index('model'), events.index('approve'))
         self.assertEqual(self.decide.calls, [1])
         self.assertEqual(result['claim']['state'], 'finished')
+
+    def test_a_reuse_re_review_approves_only_with_the_switch_on_and_a_passing_decision(self):
+        relaxed = replace(APPROVING, relaxed_carry_over=True)
+        result = self.review(policy=relaxed, scoped=True)
+        [post] = self.approvals()
+        self.assertEqual(result['approval']['state'], 'submitted')
+        self.assertIn('reuse re-review', post[3]['body'])
+        self.assertEqual(self.decide.calls, [1])  # the decision judges the carried verdicts
+        refused = self.review(policy=relaxed, scoped=True, verdict='request_changes')
+        self.assertEqual(refused['approval']['reason'], 'not all rubrics approve (reuse)')
+        # Switched off (the default), the scoped record is not read back as a review at all.
+        off = self.review(scoped=True)
+        self.assertIn('readback did not accept your scoped record', off['approval']['reason'])
+        self.assertEqual(len(self.approvals()), 1)
 
     def test_no_approve_posts_findings_without_approval(self):
         result = self.review(no_approve=True)

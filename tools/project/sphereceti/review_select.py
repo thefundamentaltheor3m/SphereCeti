@@ -12,12 +12,13 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 
-from .carry_over import carried_records, describe as carry_status
+from .carry_over import (carried_records, describe as carry_status, rescoped_records, reuse_current, reuse_reason,
+                         review_scope)
 from .local_review import ReviewError
 from .review_approval import note as approval_note
 from .review_claims import ClaimYielded, describe, live, note as claim_note, run_claimed
-from .review_records import (ANY_DIRECTIVE, CONTEST, MARKER, RecordError, carried_contests, contests,
-                             identity, intact, parse_record)
+from .review_records import (ANY_DIRECTIVE, CONTEST, MARKER, RecordError, carried_contests, collect_records,
+                             contests, identity, intact, parse_record)
 from .worker import plan, timestamp
 from .ready_to_merge import HELD, held_reason
 from .worker_checks import NEEDS_REFRESH
@@ -118,6 +119,36 @@ def review_state(client, repository, pr, actor, policy, storage, *, force=False,
     return ("claimed", describe(foreign[0], now)) if foreign else None
 
 
+def reuse_only(client, comments, repository, pr, policy):
+    """The relaxed carry-over rule's result when this PR's current head needs only a reuse re-review
+    (carry_over.review_scope, GET-only, for display), else None. Remembered per listing."""
+    if getattr(policy, "relaxed_carry_over", False) is not True:
+        return None  # The switch is off: a reuse re-review alone never suffices, so nothing is read.
+    memo = getattr(client, "memo", None)
+    key = ("reuse-scope", pr["number"], pr["head"])
+    if isinstance(memo, dict) and key in memo:
+        return memo[key]
+    if not any(r["completion"] == "complete" and not r["advisory"] for _, r in
+               collect_records(comments, {"repository": repository, "pr": pr["number"]}, policy).values()):
+        return None  # No accepted complete review on any head: nothing can carry over.
+    try:
+        main = client.call(f"repos/{repository}/commits/main").get("sha")
+    except (RecordError, AttributeError, KeyError, TypeError):
+        return None  # Unknown main: a full review, as before.
+    author = (pr.get("author") or "").casefold()
+    found = review_scope(client, comments, repository, pr["number"], pr["head"], main, policy,
+                         lambda c: ((c.get("user") or {}).get("login") or "").casefold() == author)
+    if isinstance(memo, dict):
+        memo[key] = found
+    return found
+
+
+def reuse_entry(found, number):
+    """Queue and selection fields for a PR that needs only the reuse re-review."""
+    command = f"sphereceti review {number} --rubrics reuse"
+    return {"rubrics_to_run": ["reuse"], "command": command, "reuse_only": reuse_reason(found)}
+
+
 def reviewed(client, comments, repository, pr, actor, policy, storage):
     if any(isinstance(c.get("body"), str) and any(ANY_DIRECTIVE.match(line) for line in c["body"].splitlines())
            for c in comments):
@@ -128,6 +159,8 @@ def reviewed(client, comments, repository, pr, actor, policy, storage):
         if carried_contests(comments, {"repository": repository, "pr": pr["number"]}, policy, author):
             return None  # An unanswered author contest asks for another review, on any head.
     accepted, yours = published(comments, repository, pr, actor)
+    if (accepted or yours) and reuse_only(client, comments, repository, pr, policy):
+        return None  # Main moved: the other verdicts carry over, but a reuse re-review of this head is due.
     if yours:
         return "reviewed_by_you", "you already published a complete review of this head"
     path = local_record(storage, repository, pr["number"], pr["head"], pr["base"])
@@ -137,12 +170,31 @@ def reviewed(client, comments, repository, pr, actor, policy, storage):
     if not accepted:
         # Only update-branch merges since an older reviewed head, with the same change and no review
         # input changed on main: that review is current (carry_over), so no fresh review is needed.
-        items, result = carried_records(client, comments, repository, pr["number"], pr["head"])
+        items, result = carried_records(client, comments, repository, pr["number"], pr["head"],
+                                        relax=getattr(policy, "relaxed_carry_over", False) is True)
         if items:
             carried = carry_status(result)
             if any((c.get("user") or {}).get("login", "").casefold() == actor.casefold() for c, _ in items):
                 return "reviewed_by_you", f"you already reviewed this change; {carried}"
             accepted = items
+        elif result and result.get("rule") == "reuse-only":
+            # The relaxed rule: the other verdicts carry over once a current reuse re-review is on this head.
+            author = (pr.get("author") or "").casefold()
+            scoped = [(c, r) for c, r in rescoped_records(comments, repository, pr["number"], pr["head"])
+                      if identity(c) in policy.authorized_reviewers]
+            try:
+                main = client.call(f"repos/{repository}/commits/main").get("sha")
+            except (RecordError, AttributeError):
+                main = None
+            current = reuse_current(client, repository, scoped, main, lambda c: (
+                (c.get("user") or {}).get("login") or "").casefold() == author) if main else []
+            if current:
+                carried = (f"current (reuse re-reviewed on this head; the other verdicts carried over from "
+                           f"{result['from'][:7]})")
+                if any((c.get("user") or {}).get("login", "").casefold() == actor.casefold()
+                       for c, _ in current + list(result["records"])):
+                    return "reviewed_by_you", f"you already reviewed this change; {carried}"
+                accepted = list(result["records"])
     accepted = {c["id"]: (c, r) for c, r in accepted if identity(c) in policy.authorized_reviewers}
     if not accepted:
         return None
@@ -213,11 +265,13 @@ def select(project, policy, prefs, *, api=None, client=None, now=None, force=Fal
         if state:
             return skip(pr, state[0], state[1])
         seconds = max(0, int((observed - timestamp(pr["updated_at"])).total_seconds()))
+        found = reuse_only(client, client.comments(project.repository, number), project.repository, pr, policy)
         return "candidate", {"pr": number, "title": pr["title"], "author": pr["author"],
                              "head": pr["head"], "base": pr["base"], "updated_at": pr["updated_at"],
                              "waiting_seconds": seconds, "ci": pr["ci"],
                              "review_ci": pr.get("review_ci", pr["ci"]),
-                             "note": pr.get("review_note"), "unblocks": gate.descendants(number)}
+                             "note": pr.get("review_note"), "unblocks": gate.descendants(number),
+                             **(reuse_entry(found, number) if found else {})}
 
     # The planner's order is the priority: stage, then oldest updatedAt, then PR number.
     order = [c["pr"] for c in planned["candidates"] if "pr" in c]
@@ -293,7 +347,8 @@ def rationale(selection, *, dry_run=False, posting=None) -> str:
         ready = ready[:-1] + f"; {s['note']})" if ready.endswith(")") else f"ready ({s['note']})"
     unblocks = s.get("unblocks") or 0
     stack = f"; unblocks {unblocks} stacked PR{'s' if unblocks != 1 else ''}" if unblocks else ""
-    return (f"{verb} #{s['pr']} (head {s['head'][:7]}): {ready}, not yours, no current review{stack}; "
+    scope = f"; {s['reuse_only']}" if s.get("reuse_only") else ""
+    return (f"{verb} #{s['pr']} (head {s['head'][:7]}): {ready}, not yours, no current review{scope}{stack}; "
             f"waiting {waiting(s['waiting_seconds'])}" + (f"; {posting}." if posting else "."))
 
 
@@ -327,9 +382,12 @@ def run_bare(args, project, policy, prefs, *, api=None, client=None, announce=No
     check_arguments(args)
     force = getattr(args, "force_claim", False)
     selection = select(project, policy, prefs, api=api, client=client, force=force, use_cache=cache_choice(args))
-    output = args.output
+    output, rubrics, mode = args.output, getattr(args, "rubrics", None), args.mode
     for attempt, candidate in enumerate(list(selection["candidates"])):
         selection["selected"] = candidate
+        # Without --rubrics, a PR whose other verdicts carry over runs only its reuse re-review.
+        args.rubrics = "reuse" if rubrics is None and candidate.get("rubrics_to_run") == ["reuse"] else rubrics
+        args.mode = mode
         selection["rationale"] = rationale(selection, dry_run=args.dry_run, posting=intent(args))
         if announce:
             announce(selection["rationale"])

@@ -10,6 +10,12 @@ approving = true
 # The single global merging stop switch (docs/infrastructure/activation.md). Setting it to false
 # stops new merge attempts at the next controller run.
 merging = true
+# Experimental, off: the relaxed review carry-over rule (docs/infrastructure/merge-controller.md).
+# On, a 10/10 whose only changed review inputs are library files outside the PR's import closure and
+# directories needs only a fresh `reuse` re-review. Off, the controller decides by today's rule and
+# only reports `relaxed_carry_over_prediction`. It stays off until the carry-over experiment (#293)
+# has enough comparisons.
+relaxed_carry_over = false
 # Paths eligible for the automatic route. Prefix semantics as in gate.py: any library module
 # (`.lean` file) under SphereCeti/. Topics are not enumerated because new topic directories appear
 # constantly; open PRs touch NumberTheory, Analysis, E8, Contour, Leech, Lattice, ZLattice,

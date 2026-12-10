@@ -98,9 +98,12 @@ class AutomationPolicy:
     # Optional, so an approved policy without them still parses: absent means off and empty.
     approving: bool = False
     approving_reviewers: tuple[str, ...] = ()
+    # The experimental relaxed carry-over rule (carry_over.currency): off unless switched on. Off, the
+    # merge decision is today's rule and the relaxed rule is only reported as a prediction.
+    relaxed_carry_over: bool = False
 
 
-OPTIONAL_POLICY = {"approving", "approving_reviewers"}
+OPTIONAL_POLICY = {"approving", "approving_reviewers", "relaxed_carry_over"}
 
 
 @dataclass(frozen=True)
@@ -148,7 +151,7 @@ def parse_policy(text: str) -> AutomationPolicy:
             ({"schema_version"} | names) - OPTIONAL_POLICY - set(data):
         raise ConfigError(f"policy: expected fields {', '.join(sorted({'schema_version'} | names))} "
                           f"({', '.join(sorted(OPTIONAL_POLICY))} optional)")
-    data = {"approving": False, "approving_reviewers": [], **data}
+    data = {"approving": False, "approving_reviewers": [], "relaxed_carry_over": False, **data}
     version(data, "policy")
     for name in names - {"mathematical_paths", "authorized_reviewers", "approving_reviewers"}:
         if type(data[name]) is not bool:

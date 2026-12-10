@@ -31,6 +31,9 @@ from .review_resources import digest, stage_engine, tooling_files
 
 RUBRICS = ("correctness", "reuse", "scope", "attribution", "api-design", "generality",
            "placement", "naming", "documentation", "proof-quality")
+# Scopes whose partial records are official verdicts for exactly those rubrics: the reuse re-review
+# of the maintainers' relaxed carry-over rule (carry_over.currency). Every other subset stays advisory.
+RESCOPES = (("reuse",),)
 PROVIDERS = {"claude": "claude", "sonnet": "claude", "codex": "codex", "kiro": "kiro-cli",
              "deepseek": "pi", "minimax": "pi", "grok": "pi"}
 DOCUMENTS = ("README.md", "CONVENTIONS.md", "MIGRATION.md", "PROVENANCE.md", "UPSTREAM.md",
@@ -91,7 +94,11 @@ def add_parser(commands):
                         f"SPHERECETI_RUN_TIMEOUT, else {RUN_TIMEOUT}); the review-in-progress claim lasts as long")
     p.add_argument("--attempt-timeout", type=int, default=ATTEMPT_TIMEOUT,
                    help=f"seconds before one provider attempt is stopped (1-{MAX_ATTEMPT_TIMEOUT})")
-    p.add_argument("--rubrics", default=",".join(RUBRICS))
+    p.add_argument("--rubrics", metavar="LIST",
+                   help="comma-separated rubrics, or `all` (the default). `reuse` alone is the official scoped "
+                        "re-review of the relaxed carry-over rule: it re-runs reuse on the current head and posts "
+                        "a record that counts for reuse only. With a PR number and no --rubrics, a PR whose other "
+                        "verdicts carry over runs just reuse")
     p.add_argument("--mode", choices=("commit", "manual", "reply"), default="commit")
     p.add_argument("--reply-rubric", choices=RUBRICS)
     p.add_argument("--reply-file", type=Path)
@@ -125,6 +132,39 @@ def resolve_posting(args) -> None:
             or args.shadow or args.mode == "reply" or args.replies_json:
         return
     args.post = args.post_default = True
+
+
+def default_rubrics(args, project, policy, announce=None, client=None) -> str:
+    """`sphereceti review N` without --rubrics: `reuse` when the relaxed carry-over rule is switched on
+    and says only the reuse re-review is missing on the PR's current head (GET-only;
+    carry_over.review_scope), else all ten. Inspection, local sources, shadow and reply runs always
+    keep all ten."""
+    every = ",".join(RUBRICS)
+    if (getattr(policy, "relaxed_carry_over", False) is not True or args.pr is None or args.read_records
+            or args.local_sources or args.shadow or args.mode == "reply" or args.replies_json or args.tooling):
+        return every  # With the switch off (the default) nothing is read: all ten run, as before.
+    from .carry_over import review_scope, reuse_reason
+    from .review_post import GitHub
+    from .review_records import RecordError, collect_records
+    client = client or GitHub()
+    try:
+        comments = client.comments(project.repository, args.pr)
+        if not any(r["completion"] == "complete" and not r["advisory"] for _, r in collect_records(
+                comments, {"repository": project.repository, "pr": args.pr}, policy).values()):
+            return every  # No accepted complete review on any head: nothing can carry over.
+        pr = client.call(f"repos/{project.repository}/pulls/{args.pr}")
+        main = client.call(f"repos/{project.repository}/commits/{quote(project.default_branch, safe='')}")["sha"]
+        author = (pr.get("user") or {}).get("id")
+        found = review_scope(client, comments, project.repository, args.pr, pr["head"]["sha"], main, policy,
+                             lambda c: (c.get("user") or {}).get("id") == author)
+    except (RecordError, ReviewError, OSError, KeyError, TypeError, ValueError):
+        return every  # Unknown: the full review, as before.
+    if found is None:
+        return every
+    if announce:
+        announce(f"#{args.pr}: {reuse_reason(found)}. Running only reuse "
+                 f"(sphereceti review {args.pr} --rubrics reuse); pass --rubrics all for a full review.")
+    return "reuse"
 
 
 def posting_note(args, report) -> str:
@@ -564,6 +604,7 @@ def execute(args, prefs, report, workspace: Path, engine: Path, store: Path, out
     context_path = store / "context.json"
     contexts = json.loads(context_path.read_text()) if context_path.exists() else {}
     pr_key = str(args.pr)
+    rounds_before = len(ledger.get("prs", {}).get(pr_key, {}).get("rounds", []))
     if not args.shadow and contexts.get(pr_key) != report["review_context_digest"]:
         state = ledger.get("prs", {}).get(pr_key)
         if state:
@@ -658,6 +699,14 @@ def execute(args, prefs, report, workspace: Path, engine: Path, store: Path, out
                 and state[r].get("verdict") in ("approve", "request_changes", "block")]
     complete = (not stop_reason and len(finished) == len(RUBRICS) and args.rubrics == ",".join(RUBRICS)
                 and args.mode != "reply" and not report["diff_prompt_truncated"] and not args.shadow)
+    # A scoped re-review counts only when every rubric of its scope ran in this very round on this head
+    # (the engine's manual mode re-runs them; an earlier verdict in the case file is never reused).
+    rounds = current.get("prs", {}).get(pr_key, {}).get("rounds", [])
+    ran = (rounds[-1].get("ran") or []) if len(rounds) > rounds_before and rounds[-1].get("head_sha") == report["head"] else []
+    scope = [r for r in RUBRICS if r in args.rubrics.split(",")]
+    scoped = (not code and not stop_reason and tuple(scope) in RESCOPES and args.mode in ("commit", "manual")
+              and not args.shadow and not report["diff_prompt_truncated"] and set(scope) <= set(ran)
+              and all(state.get(r, {}).get("reviewed_sha") == report["head"] for r in scope))
     result = {**report, "completion": "error" if code else "complete" if complete else "partial",
               # The durable archive's request facts are a fixed schema; the run's own receipt
               # (result.json) records the whole-run timeout beside them.
@@ -678,6 +727,10 @@ def execute(args, prefs, report, workspace: Path, engine: Path, store: Path, out
                                                                     "contest_responses")}
                           for r in RUBRICS},
               "advisory": True, "merge_eligible": False}
+    if scoped:
+        result.update(scope=scope, ran_rubrics=ran,
+                      verdicts={r: result["verdicts"][r] if r in scope else "absent" for r in RUBRICS},
+                      reviews={r: result["reviews"][r] if r in scope else {} for r in RUBRICS})
     if stop_reason:
         progress().line(f"stopped early: {stop_reason.replace('_', ' ')} "
                         f"({len(finished)} of {len(args.rubrics.split(','))} rubrics finished)")
@@ -721,10 +774,15 @@ def run_review(args, project, prefs, *, guard=None) -> dict:
         raise ReviewError("--post requires a live review and cannot be combined with dry-run, read-records, or local sources")
     if args.read_records and (args.local_sources or args.dry_run):
         raise ReviewError("--read-records requires live GitHub evidence and is already provider-free")
+    if getattr(args, "rubrics", None) in (None, "all"):
+        args.rubrics = ",".join(RUBRICS)
     requested = args.rubrics.split(",")
     if not requested or len(set(requested)) != len(requested) or any(r not in RUBRICS for r in requested):
         raise ReviewError("rubrics must be a nonempty, duplicate-free subset of the ten upstream rubrics")
     args.rubrics = ",".join(r for r in RUBRICS if r in requested)
+    if tuple(args.rubrics.split(",")) in RESCOPES and args.mode == "commit" and not args.shadow:
+        # A scoped re-review re-runs its rubrics even when the case file holds a verdict for this head.
+        args.mode = "manual"
     if args.mode == "reply" and not (args.reply_rubric and args.reply_file):
         raise ReviewError("reply mode requires --reply-rubric and --reply-file")
     if args.mode != "reply" and (args.reply_rubric or args.reply_file):

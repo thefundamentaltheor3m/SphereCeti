@@ -176,7 +176,8 @@ move touching only that file should become rare; it still forces re-review. Ever
 `review_inputs` (`changed_inputs` by category, `library_root_only`, `change_identical`,
 `unrelated_changes`, `reviewed_at_main`). A `SphereCeti.lean`-only case adds the reason
 `measurement: only SphereCeti.lean changed on main since the review`. This measures how often that
-file alone forces re-review before any exception is designed; none is built.
+file alone forces re-review. The relaxed rule below, when switched on, treats it like any other
+library file.
 
 **Carry-over to "Update branch" heads** (decision 2 on #100). GitHub's "Update branch" merges main
 into the PR, so the head changes while the PR's own change does not. A review record or a formal
@@ -202,6 +203,63 @@ fetched history of H2 no longer reaches (for a fork, after a force-push). The de
 `carried_from` and the merges in `official_review` and `review_inputs`; the controller's formal
 approval reports `carried_from` and `carried_via`. Selection, the review queue and
 `review --read-records` evaluate the same rule through GET-only API reads.
+
+**Relaxed carry-over (experimental; off by default).** The maintainers decided this rule after the
+carry-over experiment (#293), which found that a library change elsewhere on main re-reviews every
+other ready PR in full. It extends the third condition, for a record's verdicts only, and is behind
+the policy switch `relaxed_carry_over` in `policy/automation.toml` (absent means off). It stays
+off until #293 has enough comparisons: so far 2, with 10 carried verdicts and 1 miss attributed to
+reviewer variance. Those data support carrying the five closure-only rubrics, not the nine this rule
+carries.
+
+A record's verdicts carry over beyond today's rule when every changed review input is a library
+file (`SphereCeti/`, `SphereCeti.lean`), and every library file changed on main since the record's
+`base` or `tooling_revision`:
+
+- (a) lies outside the PR's transitive import closure: the Lean modules the PR's changed files
+  import, transitively, read from their `import` lines in current main merged with the head (Git's
+  `merge-tree`; Lean is not run). The reader is `tools/project/sphereceti/import_closure.py`, moved
+  from #293's `scripts/carry_over_predict.py`;
+- (b) lies outside the immediate parent directory of every file the PR changes.
+
+Then nine verdicts carry over and only `reuse` runs again: an official scoped reuse record
+(`sphereceti review N --rubrics reuse`, [records](review-records.md)) must approve on the current
+head and base, in addition to the carried record. It counts only when it is by someone other than
+the PR author, and when no review input changed on main since it ran. Its verdict overrides the
+carried record's reuse verdict. A later record on the head that does not approve, complete or
+scoped, still blocks. With the switch on, that also blocks carrying any older head's review. Everything else is unchanged:
+
+- the PR's own change must be identical (the same-change and update-branch conditions above);
+- any other changed input, including any `tools/` (rubric or tooling) change, needs the full review;
+- any doubt (an unparseable import, an import of a missing file, an unreadable blob, a head that
+  does not merge cleanly) needs the full review;
+- the fresh trusted build and audit of the exact merge result are required;
+- reviewer independence, contests and revocations apply as before;
+- a formal GitHub APPROVE carries over only under today's rule. After a reuse-only re-review, an
+  opted-in maintainer's `sphereceti review N --rubrics reuse` submits the approval of the current
+  head once the decision passes, or a maintainer approves it.
+
+With the switch on, a PR whose carried record still lacks the reuse re-review is `needs_review`.
+Its reasons name the changed files and the command,
+``reuse-only re-review: run `sphereceti review N --rubrics reuse` on head …``. When the head is
+behind main, the line adds that a re-review of this head would have to run again after the
+branch is updated. The decision's `review_inputs` carries the evaluation as `carry_over`. Each
+controller result whose review the relaxed rule settled or tested, `merged` included, carries a
+`carry_over` receipt with:
+
+- `rule`: `reuse-only` or `full`;
+- `carried`, `ran_again` and `must_run_again`: which verdicts carried, which ran again and which
+  still must;
+- `carried_from`, `reviewed_at_main` and `changed_inputs`;
+- `changed_library`, the closure (`seeds`, `local_modules`, `problems`) and `directories`;
+- `in_closure` and `same_directory`: the files that failed (a) or (b);
+- `reuse_records`: each scoped record, whether it is current, and why not;
+- `reasons`.
+
+With the switch off, every decision and reason is today's. The same evaluation is only reported,
+as `relaxed_carry_over_prediction`, in the decision's `review_inputs`, in each older-head carry
+attempt (`prediction`), and in the controller results with the receipt fields above. It never
+changes an action. Scoped records are then skipped like any partial record.
 
 **GitHub's `base.sha` follows head updates, not main.** When a PR's head merges main, GitHub
 re-snapshots `base.sha` to the merged main commit. Read-only on 2026-11-24, every PR whose head is

@@ -366,6 +366,15 @@ information only. Then it skips:
   The reason ends with `current (carried over from <H1> via update-branch)`, and no fresh review is
   asked for. Selection reads this through GET-only API calls (commits, trees and compare); any
   doubt means no carry-over.
+- **Reuse-only re-review** (only with the experimental policy switch `relaxed_carry_over` on): main
+  changed only library files outside the PR's import closure and directories since an accepted
+  review of this head or of an update-branch ancestor
+  ([rule](merge-controller.md#per-pr-actions-stale-build-versus-stale-review)). The PR is offered
+  again with the reason `reuse-only re-review: …; the other 9 verdicts carry over`, and bare
+  `review` and the batches run only `--rubrics reuse` for it. Once someone other than the author
+  has posted a current reuse re-review on the head, the PR counts as reviewed:
+  `current (reuse re-reviewed on this head; …)`. Main merged with the head is read as current main
+  with the PR's own change applied (through blob reads). The controller decides from Git objects.
 - **Reviewed by you:** a complete commit/manual record for this head and base that you posted
   (comment author login equals yours, advisory or not), or that you produced locally: a
   `record.json` under your storage's `runs/`, or a record in the local archive journal, which
@@ -487,7 +496,9 @@ Next: sphereceti merge-ready --apply
 - **Top PRs:** the actionable sections (Ready to merge, Revised, Author replied, New) list their
   top 8 in priority order, one short line each.
 - **Tags:** a tag appears only when it changes what to do: `unblocks N`, `CI held`,
-  `author replied`, `contested`, `history rewritten`, or the merge step.
+  `author replied`, `contested`, `history rewritten`, `reuse only` (a reuse-only re-review; the
+  full listing names the files and the exact command, `sphereceti review N --rubrics reuse`), or
+  the merge step.
 - **Collapsed counts:** waiting on authors, waiting on parents, awaiting CI and not ready are one
   count line each.
 - **Next:** the line suggests one command:
@@ -972,11 +983,31 @@ lock serializes reviews and remains held by the engine subprocess. Changes to ef
 context, tooling, dependencies, or the diff base invalidate cached verdicts while preserving
 spend and round history. Candidate head changes use upstream's normal staleness rules.
 
-`--rubrics naming,correctness` selects a subset in canonical upstream order. `--mode manual`
-forces the selected rubrics. `--mode reply --reply-rubric correctness --reply-file reply.txt`
-passes an untrusted contest through the upstream reply path; `--replies-json` accepts its
-existing author-reply format. Upstream may continue through previously unreviewed rubrics when
-a reply clears the last blocker. A subset or explicit reply run stays partial/advisory.
+`--rubrics naming,correctness` selects a subset in canonical upstream order; `--rubrics all`, the
+default, selects all ten. `--mode manual` forces the selected rubrics.
+`--mode reply --reply-rubric correctness --reply-file reply.txt` passes an untrusted contest
+through the upstream reply path; `--replies-json` accepts its existing author-reply format.
+Upstream may continue through previously unreviewed rubrics when a reply clears the last blocker.
+A subset or explicit reply run stays partial/advisory, with one exception.
+
+**`--rubrics reuse`: the scoped reuse re-review.** It re-runs `reuse` on the current head, in the
+engine's manual mode, so a green reuse verdict already in the case file is never reused. A run in
+commit mode becomes manual. When reuse ran again in that very run, `result.json` has
+`scope: ["reuse"]`, and the record is a schema-2 partial record for exactly that rubric
+([records](review-records.md)). Every other rubric is `absent` in it. Posted from approved main, it
+is an official record. It counts toward the 10/10 only under the experimental relaxed carry-over
+rule (policy switch `relaxed_carry_over`, off by default;
+[controller](merge-controller.md#per-pr-actions-stale-build-versus-stale-review)), together with an
+earlier complete record whose other verdicts carry over. With the switch off it is posted but
+skipped like any partial record, which keeps it useful for the carry-over experiment's
+comparisons (#293). An opted-in maintainer's approval follows a scoped re-review only when the
+decision accepts the combination.
+
+`sphereceti review N` without `--rubrics` defaults to `reuse` when the switch is on and the PR's
+current head needs only that re-review. It says so before the claim:
+`#N: reuse-only re-review: …. Running only reuse (sphereceti review N --rubrics reuse); pass
+--rubrics all for a full review.` With the switch off, or with `--read-records`, local sources,
+`--tooling`, shadow or reply runs, all ten run, as before.
 
 `--shadow LABEL` starts a fresh manual comparison arm, retains its archive locally, and keeps
 normal case files intact. Executed arms additionally require `--shadow-budget-usd`; see

@@ -5,8 +5,10 @@ A real Git repository supplies main, a PR head H1 and update-branch merges. The 
 Git objects (the decision) and on a GET-only GitHub API served from that repository (selection, the
 queue, record inspection and the controller's approval check), and both must agree.
 """
+import base64
 from datetime import timedelta
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -113,6 +115,10 @@ class RepoAPI:
                 mode, kind, sha = meta.split()
                 entries.append({'path': name, 'mode': mode, 'type': kind, 'sha': sha})
             return {'sha': tree, 'truncated': False, 'tree': entries}
+        if path.startswith('git/blobs/'):
+            sha = path.split('/')[-1]
+            content = subprocess.check_output(['git', '-C', str(self.repo.path), 'cat-file', 'blob', sha])
+            return {'sha': sha, 'encoding': 'base64', 'content': base64.b64encode(content).decode()}
         if path.startswith('compare/'):
             a, b = path.removeprefix('compare/').split('...')
             base = git(self.repo.path, 'merge-base', a, b)
@@ -146,8 +152,13 @@ class CarryOverRuleTests(unittest.TestCase):
     def both(self, h1, h2, main=None, revisions=None):
         """The rule from Git objects and from the GET-only API, which must agree exactly."""
         main = main or self.r.main()
-        found = carry(GitSource(self.r.path), h1, h2, main, revisions or [self.r.m0])
-        self.assertEqual(carry(ApiSource(RepoAPI(self.r), REPO), h1, h2, main, revisions or [self.r.m0]), found)
+        found = carry(GitSource(self.r.path), h1, h2, main, revisions or [self.r.m0], relax=True)
+        self.assertEqual(carry(ApiSource(RepoAPI(self.r), REPO), h1, h2, main, revisions or [self.r.m0], relax=True),
+                         found)
+        # The relaxed evaluation never changes today's decision.
+        today = carry(GitSource(self.r.path), h1, h2, main, revisions or [self.r.m0])
+        self.assertEqual({k: v for k, v in today.items() if k not in ('rule', 'library')},
+                         {k: v for k, v in found.items() if k not in ('rule', 'library')})
         return found
 
     def test_update_branch_with_an_identical_change_carries_over(self):
@@ -202,12 +213,17 @@ class CarryOverRuleTests(unittest.TestCase):
                 self.assertFalse(found['carried'])
                 self.assertEqual(found['changed_inputs'], {category: [name]})
                 self.assertIn(f'review inputs changed on main since the review: {category}: {name}', found['reason'])
+                # A library file in a directory the PR changes needs the full review, as before.
+                self.assertEqual(found['rule'], 'full')
 
     def test_a_library_root_only_change_does_not_and_is_measured(self):
         m2 = self.r.main_commit({'SphereCeti.lean': 'public import SphereCeti.Basic\npublic import SphereCeti.Other\n'})
         found = self.both(self.r.h1, self.r.update(self.r.h2, m2))
         self.assertFalse(found['carried']);self.assertTrue(found['library_root_only'])
         self.assertIn('measurement: only SphereCeti.lean changed', found['reason'])
+        # The relaxed rule: the root is outside the PR's closure and directories, so only reuse reruns.
+        self.assertEqual(found['rule'], 'reuse-only')
+        self.assertEqual(found['library']['changed_library'], ['SphereCeti.lean'])
 
     def test_unreadable_or_truncated_evidence_never_carries(self):
         class Truncated(RepoAPI):
@@ -304,6 +320,102 @@ class SelectionAndQueueTests(unittest.TestCase):
         [waiting] = report['sections']['waiting_on_author']
         self.assertEqual(waiting['reason'], 'you requested changes (naming); no new change; '
                                             f'current (carried over from {self.r.h1[:7]} via update-branch)')
+
+
+def scoped_comment(number, head, base, tooling, *, cid, actor, login, verdict='approve'):
+    """An official scoped reuse re-review record (the relaxed carry-over rule)."""
+    result = {k: 'a' * 64 for k in BINDINGS}
+    result.update(repository=REPO, pr=number, tooling=tooling, head=head, base=base, diff_base=base,
+                  completion='partial', execution_mode='manual', scope=['reuse'], tooling_approved=True,
+                  installed_tooling_matches_T=True, missing_context=[], config_differences=[],
+                  verdicts={r: 'approve' for r in RUBRICS} | {'reuse': verdict}, reviews={})
+    _, body = make_record(result)
+    return {'id': cid, 'body': body, 'user': {'type': 'User', 'id': actor, 'login': login},
+            'created_at': '2026-11-25T10:00:00Z', 'updated_at': '2026-11-25T10:00:00Z',
+            'issue_url': f'https://api.github.com/repos/{REPO}/issues/{number}'}
+
+
+class ReuseOnlyQueueTests(unittest.TestCase):
+    """`sphereceti reviews` and `sphereceti review N` with the relaxed rule: a reuse-only re-review.
+
+    Main gains SphereCeti/Leech/Other.lean, outside the PR's closure and its directory SphereCeti/E8,
+    and the PR's head is updated to it. yvonne (user:7) posted the 10/10 on the older head."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.r = Repo(Path(self.tmp.name))
+        self.storage = Path(self.tmp.name) / 'storage'
+        self.storage.mkdir()
+        self.prefs = OperatorPreferences(provider='claude', budget_usd=5, storage=str(self.storage))
+        self.m2 = self.r.main_commit({'SphereCeti/Leech/Other.lean': 'module\n'})
+        self.h3 = self.r.update(self.r.h2, self.m2)
+        self.comments = [record_comment(3, self.r.h1, self.r.m0, self.r.m0, login='yvonne')]
+
+    def policy(self, on=True):
+        return parse_policy(automation_policy(authorized_reviewers=[f'user:{REVIEWER}', 'user:8'])
+                            + f'relaxed_carry_over = {str(on).lower()}\n')
+
+    def listing(self, actor, on=True):
+        api = RepoAPI(self.r, {3: self.comments})
+        prs = [gh_pr(3, author={'login': 'bob'}, headRefOid=self.h3, baseRefOid=self.m2,
+                     updatedAt=stamp(timedelta(hours=1)))]
+        return queue(PROJECT, self.policy(on), self.prefs, api=SurveyAPI(prs, actor=actor), client=api)
+
+    def test_the_queue_asks_for_a_reuse_only_re_review(self):
+        command = 'sphereceti review 3 --rubrics reuse'
+        [mine] = self.listing('yvonne')['sections']['revised']
+        self.assertEqual((mine['rubrics_to_run'], mine['command']), (['reuse'], command))
+        self.assertTrue(mine['reason'].startswith("reuse-only re-review: library changed on main only outside "
+                                                  "the PR's import closure and its directories "
+                                                  "(SphereCeti/Leech/Other.lean)"), mine['reason'])
+        self.assertTrue(mine['reason'].endswith(command))
+        [other] = self.listing('zoe')['sections']['new']
+        self.assertEqual(other['rubrics_to_run'], ['reuse'])
+        self.assertIn('the other 9 verdicts carry over', other['reason'])
+        from sphereceti.review_queue import render_concise
+        self.assertIn('reuse only', render_concise(self.listing('zoe')))
+
+    def test_a_current_reuse_re_review_completes_it(self):
+        self.comments.append(scoped_comment(3, self.h3, self.m2, self.m2, cid=20, actor=8, login='xavier'))
+        for actor, code in (('yvonne', 'reviewed_by_you'), ('xavier', 'reviewed_by_you'), ('zoe', 'reviewed')):
+            with self.subTest(actor=actor):
+                report = self.listing(actor)
+                self.assertEqual([e['pr'] for name in ('revised', 'new') for e in report['sections'][name]], [])
+                self.assertEqual([d['code'] for d in report['done']], [code])
+                self.assertIn('reuse re-reviewed on this head', report['done'][0]['reason'])
+
+    def test_with_the_switch_off_the_queue_is_todays(self):
+        [mine] = self.listing('yvonne', on=False)['sections']['revised']
+        self.assertNotIn('rubrics_to_run', mine)
+        self.assertTrue(mine['reason'].startswith(f'revised {self.r.h1[:7]} → {self.h3[:7]}'), mine['reason'])
+        [other] = self.listing('zoe', on=False)['sections']['new']
+        self.assertEqual(other['reason'], 'ready; no review by you')
+
+    def test_review_n_defaults_to_reuse_only_or_says_why_not(self):
+        from types import SimpleNamespace
+        from sphereceti.local_review import RUBRICS as ALL, default_rubrics
+        r, h3, comments = self.r, self.h3, self.comments
+
+        class API(RepoAPI):
+            def call(self, endpoint, **kwargs):
+                if endpoint == f'repos/{REPO}/pulls/3':
+                    return {'number': 3, 'head': {'sha': h3}, 'user': {'id': AUTHOR}}
+                return super().call(endpoint, **kwargs)
+        args = SimpleNamespace(pr=3, read_records=False, local_sources=False, shadow=None, mode='commit',
+                               replies_json=None, tooling=None)
+        said = []
+        self.assertEqual(default_rubrics(args, PROJECT, self.policy(), said.append, client=API(r, {3: comments})), 'reuse')
+        self.assertIn('Running only reuse (sphereceti review 3 --rubrics reuse); pass --rubrics all for a full review',
+                      said[0])
+        every = ','.join(ALL)
+        self.assertEqual(default_rubrics(args, PROJECT, self.policy(on=False), said.append,
+                                         client=API(r, {3: comments})), every)
+        self.assertEqual(default_rubrics(args, PROJECT, self.policy(), said.append, client=API(r, {3: []})), every)
+        inspect = SimpleNamespace(**{**vars(args), 'read_records': True})
+        self.assertEqual(default_rubrics(inspect, PROJECT, self.policy(), said.append, client=API(r, {3: comments})),
+                         every)
+        self.assertEqual(len(said), 1)
 
 
 class DecisionCarryTests(unittest.TestCase):

@@ -55,6 +55,18 @@ evidence as a list. Provider code and file:line references render as literal inl
 code, never HTML entities. Prose is escaped so it cannot open HTML, links, mentions, or blocks.
 No provider text can form `<!--`, so it cannot inject another machine marker.
 
+**Schema 2: scoped re-review records.** `sphereceti review N --rubrics reuse` produces the one
+official partial record: `schema_version: 2` adds `rubrics: ["reuse"]`, its scope, with
+`completion: partial`. Every rubric outside the scope is `absent` with watermark 0, and the
+headline says only that rubric was re-run on this head. It is non-advisory only when every rubric
+of its scope ran again in that very run on that head (the engine's manual mode), under the same
+conditions as a complete record. Any other subset, and any unfinished run, stays an advisory
+schema-1 partial record, as before. Complete records stay schema 1, so a schema-1 reader reads them
+unchanged. A schema-1 reader refuses a schema-2 record as an unsupported schema, which only blocks.
+Scoped records count only under the experimental relaxed carry-over rule (policy switch
+`relaxed_carry_over`, [controller](merge-controller.md)); with the switch off they are skipped like
+any partial record.
+
 Rendering is deterministic but presentation only. `body_sha256` covers the published text,
 and readers hash that stored text rather than re-rendering it. Records published by an earlier
 renderer therefore remain valid under the same schema; tests keep the #36 and #53 records.
@@ -110,7 +122,11 @@ immutable outbox separately; archive failure does not undo a review comment.
 
 A newer complete non-advisory record supersedes the same publisher's earlier decision at the
 same head. A different publisher cannot erase that publisher's blocker. Advisory/partial
-records cannot supersede authorized decisions. An edited or malformed authorized record is
+records cannot supersede authorized decisions. With the relaxed carry-over switch on, a scoped
+record newer than its publisher's latest complete record on the head overrides that record's
+verdicts and watermarks on its scope only. It must approve, or it blocks, and a newer complete
+record supersedes it. A scoped record alone is not a review: at least one complete record is
+required. An edited or malformed authorized record is
 a barrier to reusing older approval; append a fresh complete record to replace it. Publication
 never PATCHes records. GitHub administrators can delete comments; this reader
 relies on the live API inventory. The separate archive retains local execution facts, not

@@ -19,7 +19,8 @@ import time
 
 from .auto_approval import auto_approval
 from . import controller_halt
-from .carry_over import ApiSource, carry
+from .carry_over import ApiSource, carry, describe
+from .local_review import RUBRICS
 from .merge_activation import Activation, pages
 from .merge_checks import MERGE_MISSING, MERGE_STALE, TOOLING_ATTESTATION
 from .merge_observation import Reader, pull
@@ -247,10 +248,12 @@ def classify(decision, approval):
 
     Option 2 (merge-controller.md): a review stays valid across main moves when the reviewed change
     is provably the same and no review input changed on main since the review (the decision's
-    review_inputs requirement, which also measures which input changed). The trusted build and
-    audit cover the head merged into current main. GitHub's base.sha snapshot is never compared
-    with main. Only the same head is considered: carrying a review over to a new head, such as an
-    update-branch merge commit, is not built.
+    review_inputs requirement, which also measures which input changed). Only with the
+    experimental policy switch `relaxed_carry_over` on (carry_over.currency), it also stays valid
+    when only library files outside the PR's import closure and directories changed and a current
+    reuse re-review approves; without that re-review the action is needs_review naming the
+    reuse-only command. Off, every action is today's. The trusted build and audit cover the head
+    merged into current main. GitHub's base.sha snapshot is never compared with main.
     """
     req={r['id']:r for r in decision['requirements']}
     passed=lambda name:req[name]['status']=='pass'
@@ -258,14 +261,25 @@ def classify(decision, approval):
     if decision['hypothetical'] or not passed('paths') or not passed('policy'):
         return 'blocked',decision['reasons'] or ['not an automatic-merge candidate']
     review=[]
+    relaxed_on=(req.get('policy') or {}).get('evidence',{}).get('relaxed_carry_over') is True
     if not passed('official_review') or not passed('independent_reviewer'):
         review.append('no accepted official review for the current head')
+        # Why an older head's review did not carry over, where the relaxed rule tested a library change.
+        for attempt in req['official_review']['evidence'].get('carry_attempts') or [] if relaxed_on else []:
+            if attempt.get('library'):
+                review.append(describe(attempt)+''.join('; '+r for r in attempt['library']['reasons']))
     inputs=req.get('review_inputs') or {'status':None,'evidence':{}}
     if inputs['status']=='fail':
         review+=inputs['evidence'].get('reasons') or []
+        evaluation=inputs['evidence'].get('carry_over') or {}  # present only with the switch on
+        if evaluation.get('rule')=='reuse-only':
+            behind=(decision.get('merge') or {}).get('head_contains_main') is False
+            review.append(f"reuse-only re-review: run `sphereceti review {decision['pr']} --rubrics reuse` on head "
+                          f"{decision['head'][:12]}"+('; the head is behind main, so update the branch first or the '
+                                                      're-review must run again on the updated head' if behind else ''))
         if inputs['evidence'].get('library_root_only'):
-            review.append('measurement: only SphereCeti.lean changed on main since the review; '
-                          'it still forces re-review for now')
+            review.append('measurement: only SphereCeti.lean changed on main since the review'+
+                          ('' if relaxed_on else '; it still forces re-review for now'))
     elif inputs['status']!='pass' and not review:
         review.append('the review inputs could not be compared with current main')
     if review:
@@ -297,6 +311,41 @@ def classify(decision, approval):
     return 'merge',[]
 
 
+def carry_receipt(evaluation, carried_from=None, attempts=()):
+    """The receipt's carry-over account: which verdicts carried, which ran again, which must, and why.
+    Without an accepted review, an older head's attempt explains it: its relaxed-rule prediction
+    (switch off), or the library test that made it a full review."""
+    if not evaluation:
+        predicted=next((a for a in attempts if a.get('prediction')),None)
+        if predicted is not None:
+            return carry_receipt(predicted['prediction'],predicted.get('from'))
+        attempt=next((a for a in attempts if a.get('library')),None)
+        if attempt is None: return None
+        evaluation={'rule':'reuse-only' if attempt.get('rule')=='reuse-only' else 'full','satisfied':False,
+                    'carried':[],'rerun':list(RUBRICS),'changed_inputs':attempt.get('changed_inputs') or {},
+                    'library':attempt['library'],'reasons':[describe(attempt)]+attempt['library']['reasons']}
+        carried_from=attempt.get('from')
+    library=evaluation.get('library') or {}
+    return {'rule':evaluation.get('rule'),'satisfied':evaluation.get('satisfied'),'carried_from':carried_from,
+            'carried':evaluation.get('carried') or [],'ran_again':evaluation.get('ran_again') or [],
+            'must_run_again':[] if evaluation.get('satisfied') else evaluation.get('rerun') or [],
+            'reviewed_at_main':evaluation.get('reviewed_at_main') or [],
+            'changed_inputs':evaluation.get('changed_inputs') or {},
+            'changed_library':library.get('changed_library') or [],
+            'closure':{'seeds':library.get('seeds') or [],'local_modules':library.get('closure') or [],
+                       'problems':library.get('problems') or []} if library else None,
+            'directories':library.get('directories') or [],
+            'in_closure':library.get('in_closure') or [],'same_directory':library.get('same_directory') or [],
+            'reuse_records':evaluation.get('reuse_records') or [],'reasons':evaluation.get('reasons') or []}
+
+
+def relaxed(observation):
+    """Receipt fields naming the relaxed carry-over account (the switch on) or its prediction (off),
+    whenever today's rule alone did not settle the review."""
+    return {k:observation[k] for k in ('carry_over','relaxed_carry_over_prediction')
+            if (observation.get(k) or {}).get('rule') in ('reuse-only','full')}
+
+
 class Backend:
     def __init__(self,args,project,writer):
         self.args,self.project,self.writer=args,project,writer
@@ -322,6 +371,10 @@ class Backend:
                                  self.activation.policy.approving_reviewers,carried)
         action,reasons=classify(decision,approval)
         inputs=next((r['evidence'] for r in decision['requirements'] if r['id']=='review_inputs'),{})
+        relaxed_on=next((r['evidence'].get('relaxed_carry_over') for r in decision['requirements']
+                         if r['id']=='policy'),False) is True
+        attempts=next((r['evidence'].get('carry_attempts') or [] for r in decision['requirements']
+                       if r['id']=='official_review'),[])
         merge=decision.get('merge') or {}
         return {'eligibility':'eligible' if action=='merge' else 'blocked','action':action,'head':decision['head'],
                 'base':decision['base'],'diff_base':decision.get('diff_base'),'tooling':decision['tooling'],
@@ -329,6 +382,9 @@ class Backend:
                 # Measurement: which review input changed on main since the review, per PR.
                 'review_inputs':{k:inputs.get(k) for k in ('reviewed_at_main','changed_inputs','library_root_only',
                                                          'change_identical','unrelated_changes')},
+                **{('carry_over' if relaxed_on else 'relaxed_carry_over_prediction'):
+                   carry_receipt(inputs.get('carry_over' if relaxed_on else 'relaxed_carry_over_prediction'),
+                                 inputs.get('carried_from'),attempts)},
                 'tested_tree':merge.get('tree'),'head_tree':merge.get('head_tree')}
 
     def refresh(self):
@@ -435,9 +491,11 @@ def reconcile(backend, numbers, *, applying=False, probe=None):
         if action!='merge':
             entry={'pr':number,'state':action,'action':action,'reasons':first['reasons']}
             if first.get('review_inputs'): entry['review_inputs']=first['review_inputs']  # Measurement.
+            entry.update(relaxed(first))
             result['results'].append(entry);continue
         if not applying:
-            result['results'].append({'pr':number,'state':'would_merge','action':action,'head':first['head']});continue
+            result['results'].append({'pr':number,'state':'would_merge','action':action,'head':first['head'],
+                                      **relaxed(first)});continue
         fresh_setup=backend.setup(True)
         second=backend.observation(number)
         if (fresh_setup != setup or fresh_setup.get('ready') is not True or
@@ -480,6 +538,7 @@ def reconcile(backend, numbers, *, applying=False, probe=None):
         refused = rejected is not None and not merged and after.get('state')=='open' and after.get('merged') is False
         entry={'pr':number,'head':first['head'],'state':'merged' if confirmed else 'merged_observed' if merged else 'unconfirmed',
                'merge_commit':after.get('merge_commit_sha') if merged else None}
+        entry.update(relaxed(first))  # Which verdicts carried, ran again (or would), and why.
         if refused:
             stale = rejected.status=='405' and STALE_REFUSAL.search(rejected.message) is not None
             try: main_after=backend.main()
@@ -520,6 +579,16 @@ def render(report):
         if item.get('note'): text+=f" ({item['note']})"
         lines.append(text)
         lines+=['    - '+r for r in item.get('reasons') or []]
+        carried=item.get('carry_over') or item.get('relaxed_carry_over_prediction') or {}
+        if carried.get('rule')=='reuse-only':
+            lines.append(('    carry-over' if item.get('carry_over') else
+                          '    prediction (relaxed carry-over rule, switched off)')
+                         +f": {len(carried['carried'])} verdicts carried"
+                         +(f" from {carried['carried_from'][:7]}" if carried.get('carried_from') else '')
+                         +(f"; ran again: {', '.join(carried['ran_again'])}" if carried['ran_again'] else
+                           f"; must run again: {', '.join(carried['must_run_again'])}")
+                         +f"; library changed only outside the import closure and directories: "
+                         +', '.join(carried['changed_library'][:5]))
     return '\n'.join(lines)
 
 
@@ -534,7 +603,8 @@ def run(args,project):
                 # Read-only per-PR action for diagnosis; nothing is dispatched or merged.
                 if args.pr<=0: raise RecordError('PR number must be positive')
                 found=backend.observation(args.pr)
-                report['candidate']={'pr':args.pr,'state':found['action'],**{k:found[k] for k in ('action','head','base','reasons')}}
+                report['candidate']={'pr':args.pr,'state':found['action'],**{k:found[k] for k in ('action','head','base','reasons')},
+                                     **relaxed(found)}
                 if found['action']=='refresh_build': report['candidate']['note']=f'would dispatch refresh for #{args.pr}'
             return report
         if args.pr is not None and args.pr<=0: raise RecordError('PR number must be positive')
