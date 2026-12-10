@@ -666,11 +666,18 @@ class ControllerDecisionTests(unittest.TestCase):
                        approving_reviewers=(f'user:{REVIEWER}',))
         self.reviewer,self.author=REVIEWER,AUTHOR
         self.reviews=[]
-        respond=self.h.respond
         def github(endpoint,**kwargs):
             if endpoint==f'repos/{REPO}/pulls/1/reviews?per_page=100':return [deepcopy(self.reviews)]
-            return respond(endpoint,**kwargs)
+            return self.h.respond(endpoint,**kwargs)
         self.github=github
+
+    def shipped(self,change,name):
+        """Another PR under the shipped allowlist (the whole library), from main as #128 found it."""
+        from test_auto_approval import SHIPPED, Harness, contour
+        root=Path(self.tmp.name)/name;root.mkdir()
+        self.h=Harness(root,change,before=contour,policy_paths=SHIPPED,merging=True,
+                       approving_reviewers=(f'user:{self.reviewer}',))
+        self.reviews=reviews_for(self.h.head,(self.reviewer,'APPROVED',None,'User','COLLABORATOR'))
 
     def reconcile(self,applying=True):
         h=self.h
@@ -678,7 +685,7 @@ class ControllerDecisionTests(unittest.TestCase):
             h.pr.update(merged=True,state='closed',merge_commit_sha=M)
             return {'merged':True,'sha':M}
         writer=FakeWriter(on_put=merged)
-        args=SimpleNamespace(cache_dir=Path(self.tmp.name)/'cache',source_repo=h.repo,dependencies_dir=None)
+        args=SimpleNamespace(cache_dir=h.root/'cache',source_repo=h.repo,dependencies_dir=None)
         backend=Backend(args,h.project,writer)
         ready={'ready':True,'merging_requested':True,'executor_verified':True,'tooling':h.tooling,
                'protection':{'tested_tree_enforced':True}}
@@ -715,6 +722,41 @@ class ControllerDecisionTests(unittest.TestCase):
         # No accepted review for the head: route back for review, never merge on the approval alone.
         self.assertEqual(result['results'][0]['state'],'needs_review');self.assertEqual(writer.requests,[])
         self.assertIn('no accepted official review for the current head',result['results'][0]['reasons'])
+
+    def test_a_128_style_module_move_merges_once_pinned_to_the_head(self):
+        # #128 was 10/10 but refused: "renamed from SphereCeti/Contour/SegmentChangeOfVariables.lean;
+        # renames are not eligible". The controller shares the decision, so the move now merges.
+        from test_auto_approval import move_128
+        for edit in (False,True):
+            with self.subTest(content_changed=edit):
+                self.shipped(lambda repo,edit=edit:move_128(repo,edit=edit),f'move-{edit}')
+                preview,writer=self.reconcile(applying=False)
+                self.assertEqual(preview['results'],[{'pr':1,'state':'would_merge','action':'merge','head':self.h.head}])
+                self.assertEqual(writer.requests,[])
+                result,writer=self.reconcile()
+                self.assertEqual(writer.requests,[(f'repos/{REPO}/pulls/1/merge',{'sha':self.h.head,'merge_method':'squash'})])
+                self.assertEqual(result['results'][0],{'pr':1,'head':self.h.head,'state':'merged','merge_commit':M})
+
+    def test_a_move_touching_a_protected_path_or_the_root_stays_with_a_human(self):
+        # A formal approval and a complete review cannot carry a move whose either end is protected.
+        from test_auto_approval import OLD, move_128, mover
+        def with_root(repo):
+            move_128(repo);root=repo/'SphereCeti.lean';root.write_text(root.read_text()+'\n')
+        cases={'from-protected':(mover('SphereCeti/Basic.lean','SphereCeti/Contour/Basic.lean'),
+                                 'paths: SphereCeti/Contour/Basic.lean: renamed from SphereCeti/Basic.lean; '
+                                 'the old path: protected library module requires human approval'),
+               'into-protected':(mover(OLD,'SphereCeti/Pinned.lean'),
+                                 f'paths: SphereCeti/Pinned.lean: renamed from {OLD}; '
+                                 'the new path: protected library module requires human approval'),
+               'root-edit':(with_root,'paths: SphereCeti.lean: library root requires human approval')}
+        for name,(change,reason) in cases.items():
+            with self.subTest(name):
+                self.shipped(change,name)
+                result,writer=self.reconcile()
+                item=result['results'][0]
+                self.assertEqual(item['state'],'blocked');self.assertIn(reason,item['reasons'])
+                self.assertFalse(result['merge_attempted']);self.assertEqual(writer.requests,[])
+                self.assertEqual(self.h.pr['state'],'open')
 
     def test_merging_false_is_read_only(self):
         h=self.h

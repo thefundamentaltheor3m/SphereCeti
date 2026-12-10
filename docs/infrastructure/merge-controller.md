@@ -39,9 +39,11 @@ exit 0; unavailable/invalid data and unconfirmed write outcomes exit 2.
 is activated (2026-11-25): `merging = true`, the allowlist is the whole library `SphereCeti/`,
 every authorized reviewer is in `approving_reviewers`, and the controller IDs are set. The CLI
 cannot configure those settings. Only fully qualifying, formally approved module-only proof PRs can
-merge automatically. The protected `SphereCeti/Basic.lean`, `Pinned.lean`, `Suggested.lean` and
-the root `SphereCeti.lean` are excluded. Everything else still needs a human merge. The schedule stays
-off until the live race probe ([workflow](#the-workflow), [activation](activation.md)).
+merge automatically: they add, modify or move library modules, and a move qualifies only when both
+its old and new paths do. The protected `SphereCeti/Basic.lean`, `Pinned.lean`, `Suggested.lean` and
+the root `SphereCeti.lean` are excluded, at either end of a move. Deletions and everything else still
+need a human merge. The schedule stays off until the live race probe ([workflow](#the-workflow),
+[activation](activation.md)).
 
 ## Activation profile
 
@@ -112,8 +114,10 @@ For each candidate the controller runs the [auto-approval decision](merge-observ
 under the approved policy; a hypothetical allowlist never counts. It then reads the PR's reviews.
 A PR is eligible only when every item holds:
 
-- **Paths:** every changed path is an eligible proof path under `mathematical_paths`. Proof PRs
-  never edit the library root `SphereCeti.lean`.
+- **Paths:** every changed path is an eligible proof path under `mathematical_paths`; a module
+  move (a rename) counts its old and its new path, and both must be eligible. A deletion never is.
+  Proof PRs never edit the library root `SphereCeti.lean`, so moving a module the root imports takes
+  the human route ([paths rule](merge-observation.md#auto-approval-decision)).
 - **Trusted checks:** `trusted-build` succeeded and `trusted-scope` is `mathematical`, from the
   approved producer (`policy/merge-checks.toml`). Both come from one exact run attempt bound to the
   head. The run's attested tooling is current approved `main`.

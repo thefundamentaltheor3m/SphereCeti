@@ -36,6 +36,9 @@ AUDIT_BINDING = ('trusted candidate: the approved pull_request_target workflow r
                  '(via scripts/sandbox-build.sh) on the exact head; run head_sha is the PR head, and the '
                  'trusted-build status attests the run\'s github.workflow_sha, which assess_checks requires '
                  'to equal the current approved main (#48)')
+MOVE_RULE = ('a module move (GitHub status renamed, with or without content changes) qualifies when its old and '
+             f'new paths both do; a deletion never does. {ROOT_MODULE} keeps its frozen imports, so moving a '
+             'module it imports needs a root edit (human route) or fails the trusted build')
 HUMAN_ROUTES = (
     ('roadmap specification', lambda p: p.startswith('SphereCetiRoadmap/') or p in SPEC_DOCUMENTS),
     ('library root', lambda p: p == ROOT_MODULE),
@@ -167,29 +170,67 @@ def pull_files(client, repository, pr):
     return files
 
 
+def regular(entries, path):
+    return path in entries and entries[path].mode == '100644'
+
+
+def move_reason(old, new, allowed, base_tree, head_tree):
+    """Why GitHub's rename of `old` to `new` is not an eligible module move, or None when it is.
+
+    Both ends must be eligible proof paths, and the exact trees must show the move: a regular file
+    at `old` in the diff base that is gone at the head, and a regular file at `new` in the head
+    that the diff base lacks. The review covers any content change that comes with the move.
+    """
+    if not isinstance(old, str) or not old:
+        return 'renamed without a previous_filename; the move cannot be checked against Git, so it fails closed'
+    routes = [f'the {end} path: {human_route(path)}' for end, path in (('old', old), ('new', new)) if not allowed(path)]
+    if routes:
+        return f'renamed from {old}; ' + '; '.join(routes)
+    if not (regular(base_tree, old) and old not in head_tree and regular(head_tree, new) and new not in base_tree):
+        return (f'renamed from {old}, but Git does not show a regular non-executable file moved from {old} '
+                f'to {new}; the move fails closed')
+    return None
+
+
 def assess_paths(repo, files, scope, proof):
-    """Requirement 1 from the API file list, cross-checked against the exact Git trees."""
+    """Requirement 1 from the API file list, cross-checked against the exact Git trees.
+
+    An added or modified regular library module under the allowlist qualifies, and so does a module
+    move (GitHub status `renamed`) whose old and new paths both would (`move_reason`). Deletions,
+    other statuses, and any listing that Git does not confirm path for path stay with a human.
+    """
     head_tree, base_tree = tree(repo, scope['head']), tree(repo, scope['diff_base'])
     allowed = lambda p: path_class(p) == 'library' and proof['match'](p)
-    listed = {f['filename'] for f in files} | {f['previous_filename'] for f in files if f.get('previous_filename')}
+    previous = [f['previous_filename'] for f in files if f.get('previous_filename') is not None]
+    listed = {f['filename'] for f in files} | set(previous)
     exact = {c['path'] for c in scope['changes']}
-    eligible, ineligible, problems = [], [], []
+    eligible, moves, ineligible, problems = [], [], [], []
     if not proof['patterns']:
         problems.append('no proof-topic paths are approved (policy mathematical_paths is empty); '
                         'a hypothetical allowlist must be assumed explicitly')
     if listed != exact:
         problems.append('the GitHub file list differs from the exact Git diff: ' +
                         ', '.join(sorted(listed ^ exact)))
+    # A rename stands for two exact paths and every other entry for one. With equal sets, equal counts
+    # mean each exact path is named once: no rename source is named twice or is also an entry's path.
+    if len(files) + len(previous) != len(exact):
+        problems.append(f'the GitHub file list does not name each exact Git path once ({len(files)} entries '
+                        f'name {len(files) + len(previous)} paths; the exact Git diff has {len(exact)})')
     # Only the PR's own change counts here; such a change is also an ineligible dependencies path. A
     # behind head whose configuration differs only because main changed it is judged by review_inputs
     # (a dependencies change on main) and by the trusted build of the head merged into current main.
     if scope.get('config_attested') is not True and any(c['path'] in CONFIG for c in scope['changes']):
         problems.append('candidate dependency configuration differs from approved main')
     for f in sorted(files, key=lambda f: f['filename']):
-        path, status = f['filename'], f['status']
-        if status not in ('added', 'modified'):
-            reason = (f"renamed from {f.get('previous_filename')}; renames are not eligible" if status == 'renamed'
-                      else f'{status} files are not eligible')
+        path, status, old = f['filename'], f['status'], f.get('previous_filename')
+        entry = {'path': path, 'status': status}
+        if status == 'renamed':
+            entry['previous_filename'] = old
+            reason = move_reason(old, path, allowed, base_tree, head_tree)
+        elif status not in ('added', 'modified'):
+            reason = f'{status} files are not eligible'
+        elif old is not None:
+            reason = f'a {status} entry names a previous_filename ({old}); only a rename may, so it fails closed'
         elif not allowed(path):
             reason = human_route(path)
         elif path not in head_tree or head_tree[path].mode != '100644' or (
@@ -197,8 +238,13 @@ def assess_paths(repo, files, scope, proof):
             reason = 'not a regular non-executable file at both revisions, or its status disagrees with Git'
         else:
             reason = None
-        (ineligible.append({'path': path, 'status': status, 'reason': reason}) if reason else eligible.append(path))
-    return {'passed': not ineligible and not problems and bool(files), 'eligible': eligible,
+        if reason:
+            ineligible.append({**entry, 'reason': reason})
+        else:
+            eligible.append(path)
+            if status == 'renamed':
+                moves.append({'from': old, 'to': path})
+    return {'passed': not ineligible and not problems and bool(files), 'eligible': eligible, 'moves': moves,
             'ineligible': ineligible, 'problems': problems}
 
 
@@ -262,10 +308,11 @@ def decide_approval(ev, paths, proof, *, comments):
     requirements = []
 
     requirements.append(requirement(
-        'paths', paths['passed'], 'every changed path is an eligible proof path',
+        'paths', paths['passed'], 'every changed path is an eligible proof path, at both ends of a module move',
         allowlist=proof['patterns'], allowlist_source=proof['source'], eligible=paths['eligible'],
-        ineligible=paths['ineligible'], problems=paths['problems'],
-        root_rule=f'proof PRs never edit {ROOT_MODULE}; the SphereCeti.* Lake glob builds every topic module'))
+        moves=paths['moves'], ineligible=paths['ineligible'], problems=paths['problems'],
+        root_rule=f'proof PRs never edit {ROOT_MODULE}; the SphereCeti.* Lake glob builds every topic module',
+        move_rule=MOVE_RULE))
 
     latest = latest_statuses(ev['statuses'])
     scope_status = latest.get('trusted-scope') or {}

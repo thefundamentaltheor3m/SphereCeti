@@ -100,6 +100,53 @@ class TrustedGateTest(unittest.TestCase):
         self.assertEqual(report['scope'], 'human_review')
         self.assertEqual({c['path'] for c in report['changes']}, {'README.md', 'SphereCeti/New.lean'})
 
+    def test_a_rename_is_mathematical_only_when_both_of_its_paths_are(self):
+        # PR #128's move received `trusted-scope: Scope: mathematical`. The gate compares whole trees, so
+        # a rename is its old path (gone at the head) and its new path (absent at the base), both judged.
+        old = 'SphereCeti/Contour/SegmentChangeOfVariables.lean'
+        new = 'SphereCeti/Contour/Segment/ChangeOfVariables.lean'
+        segment = ''.join(f'theorem segment{i} : {i} = {i} := rfl\n' for i in range(20))
+        self.write(old, segment)
+        self.write('SphereCeti/Basic.lean', '-- protected\n')
+        self.write('SphereCeti.lean', 'public import SphereCeti.Basic\n')
+        self.base = self.commit()
+
+        def move(source, target, content=None):
+            def change():
+                (self.repo / target).parent.mkdir(parents=True, exist_ok=True)
+                git(self.repo, 'mv', source, target)
+                if content is not None:
+                    self.write(target, content)
+            return change
+
+        def with_root(change):
+            def both():
+                change()
+                self.write('SphereCeti.lean', 'public import SphereCeti.Basic\n\n')
+            return both
+
+        cases = [
+            ('#128 move', move(old, new), 'mathematical', {old, new}),
+            ('#128 move with content changes', move(old, new, segment + 'theorem more : 0 = 0 := rfl\n'),
+             'mathematical', {old, new}),
+            ('from a protected module', move('SphereCeti/Basic.lean', 'SphereCeti/Contour/Basic.lean'),
+             'human_review', {'SphereCeti/Basic.lean', 'SphereCeti/Contour/Basic.lean'}),
+            ('into a protected module', move(old, 'SphereCeti/Pinned.lean'), 'human_review',
+             {old, 'SphereCeti/Pinned.lean'}),
+            ('out of the allowlist', move(old, 'SphereCetiExtra/ChangeOfVariables.lean'), 'human_review',
+             {old, 'SphereCetiExtra/ChangeOfVariables.lean'}),
+            ('from a protected document', move('README.md', 'SphereCeti/Contour/Readme.lean'), 'human_review',
+             {'README.md', 'SphereCeti/Contour/Readme.lean'}),
+            ('with a root edit', with_root(move(old, new)), 'human_review', {old, new, 'SphereCeti.lean'}),
+        ]
+        for name, change, scope, paths in cases:
+            with self.subTest(name):
+                git(self.repo, 'reset', '-q', '--hard', self.base)
+                change()
+                report = self.verdict()
+                self.assertEqual(report['scope'], scope)
+                self.assertEqual({c['path'] for c in report['changes']}, paths)
+
     def test_full_diff_over_api_page_limit(self):
         for index in range(301):
             self.write(f'SphereCeti/Many{index}.lean', '-- new\n')
