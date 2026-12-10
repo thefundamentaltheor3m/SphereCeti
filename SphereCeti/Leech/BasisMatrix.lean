@@ -25,9 +25,8 @@ has covolume `1`.
 ## Main definitions and results
 
 * `SphereCeti.Leech.basisCoordinateMatrix`: the integer matrix `M`.
-* `SphereCeti.Leech.basisCoordinateMatrix_def`, `SphereCeti.Leech.basisCoordinateMatrix_apply`:
-  the explicit rows and entries of `M`.
-* `SphereCeti.Leech.basisCoordinateMatrix_isLowerTriangular`: `M` is lower triangular.
+* `SphereCeti.Leech.basisCoordinateMatrix_apply`: the explicit entries of `M`.
+* `SphereCeti.Leech.isLowerTriangular_basisCoordinateMatrix`: `M` is lower triangular.
 * `SphereCeti.Leech.basisCoordinateMatrix_det`: `det M = 8 ^ 12`.
 
 ## References
@@ -72,36 +71,6 @@ def basisCoordinateMatrix : Matrix (Fin 24) (Fin 24) ℤ := ![
   ![-3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
 ]
 
-/-- The explicit rows of `basisCoordinateMatrix`. -/
-theorem basisCoordinateMatrix_def :
-    basisCoordinateMatrix = Matrix.of ![
-      ![8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-      ![4, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-      ![4, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-      ![4, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-      ![4, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-      ![4, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-      ![4, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-      ![2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-      ![4, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-      ![4, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-      ![4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-      ![2, 2, 2, 2, 0, 0, 0, 0, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-      ![4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-      ![2, 2, 0, 0, 2, 2, 0, 0, 2, 2, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-      ![2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-      ![2, 0, 0, 2, 2, 0, 0, 2, 2, 0, 0, 2, 2, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0],
-      ![4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0],
-      ![2, 0, 2, 0, 2, 0, 0, 2, 2, 2, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0],
-      ![2, 0, 0, 2, 2, 2, 0, 0, 2, 0, 2, 0, 0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0, 0],
-      ![2, 2, 0, 0, 2, 0, 2, 0, 2, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0],
-      ![0, 2, 2, 2, 2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0],
-      ![0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 2, 2, 0, 0, 2, 2, 0, 0, 2, 2, 0, 0],
-      ![0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0],
-      ![-3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
-    ] :=
-  (rfl)
-
 /-- Entrywise evaluation of `basisCoordinateMatrix` as a lookup in its explicit rows.  As a simp
 lemma, it lets `simp` evaluate any entry with numeral indices. -/
 @[simp]
@@ -135,7 +104,7 @@ theorem basisCoordinateMatrix_apply (i j : Fin 24) :
   (rfl)
 
 /-- `basisCoordinateMatrix` is lower triangular. -/
-theorem basisCoordinateMatrix_isLowerTriangular : basisCoordinateMatrix.IsLowerTriangular := by
+theorem isLowerTriangular_basisCoordinateMatrix : basisCoordinateMatrix.IsLowerTriangular := by
   -- `Matrix.of.symm` presents the entries as a function into `ℤ`, so that instance search
   -- finds `DecidableEq ℤ` (it does not unfold `Matrix` itself); `decide` then checks all pairs.
   have h : ∀ i j : Fin 24, i < j → Matrix.of.symm basisCoordinateMatrix i j = 0 := by
@@ -147,7 +116,7 @@ theorem basisCoordinateMatrix_isLowerTriangular : basisCoordinateMatrix.IsLowerT
 `8, 4, 4, 4, 4, 4, 4, 2, 4, 4, 4, 2, 4, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 1` of this lower-triangular
 matrix. -/
 theorem basisCoordinateMatrix_det : basisCoordinateMatrix.det = 8 ^ 12 := by
-  rw [Matrix.det_of_isLowerTriangular _ basisCoordinateMatrix_isLowerTriangular]
+  rw [Matrix.det_of_isLowerTriangular _ isLowerTriangular_basisCoordinateMatrix]
   decide
 
 /-! ### Automation checks -/
