@@ -47,27 +47,30 @@ class AnalysisTests(unittest.TestCase):
         bundle = findings[11]
         self.assertEqual(bundle['kind'], 'bundle')
         [parent] = bundle['parents']
-        self.assertEqual((parent['number'], parent['commits'], parent['evidence']), (10, [sha('q2'), sha('q1')], 'head'))
+        self.assertEqual((parent['number'], parent['commits'], parent['evidence']),
+                         (10, [sha('q2'), sha('q1')], 'head'))
         actions = sc.plan(pulls, findings, REPO)
         self.assertEqual([(a['op'], a['pr']) for a in actions], [('create', 11)])
         body = actions[0]['body']
-        self.assertTrue(body.startswith(sc.MARKER))
-        for text in ('appears to carry commits from another open PR', '#10 (`proof/parent`', 'all 2 of its commits',
-                     f"`{sha('q2')[:7]}`", "target #10's branch (`proof/parent`)", 'name #10 in the description',
-                     'wait for #10 to land and then merge `main`', 'cannot always tell which PR depends on which',
-                     'never closes anything'):
+        self.assertRegex(body.split('\n')[0], r'^<!-- sphereceti-stack-check:v1 evidence=[0-9a-f]{16} -->$')
+        for text in ("this PR's diff appears to include #10's work.",
+                     'Review and land #10 first, then merge `main` into this PR; its diff will then show only its own',
+                     "Or target #10's branch (`proof/parent`) and name #10 in the description.",
+                     '#10 (`proof/parent`', 'all 2 of its commits', f"`{sha('q2')[:7]}`",
+                     'cannot always tell which PR depends on which', 'never closes anything'):
             with self.subTest(text=text):
                 self.assertIn(text, body)
 
-    def test_the_comment_is_neutral_and_mentions_nobody(self):
+    def test_the_comment_is_neutral_and_gives_the_landing_order(self):
         g = graph(('p1', 'q1', 'r1'), ('q1',), ('r1',))
         pulls = [pr(10, 'q1', author='alice'), pr(12, 'r1', author='carol', repo='carol/SphereCeti'), pr(11, 'p1')]
         body = sc.render(sc.analyze(pulls, {}, {}, g, REPO)[11], REPO)
         for banned in ('not allowed', 'violat', 'must ', 'will be closed', '@'):
             with self.subTest(banned=banned):
                 self.assertNotIn(banned, body)
-        self.assertIn('Suggested next step: if this PR needs several of these (#10, #12)', body)
-        self.assertIn('Branches in forks (#12) cannot be bases here.', body)
+        self.assertIn("appears to include #10's work and #12's work. Review and land these first, in this order: "
+                      "#10 and #12; then merge `main`", body)
+        self.assertNotIn('Or target', body)  # one of several parents: no single branch to target
         self.assertIn('#12 (`carol:branch-12`)', body)
         self.assertIn('#10 (`branch-10`, same author)', body)  # a hint, never a reason
 
@@ -75,11 +78,24 @@ class AnalysisTests(unittest.TestCase):
         g = graph(('p1', 'q1'), ('q1',))
         pulls = [pr(10, 'q1', author='bob', repo='bob/SphereCeti'), pr(11, 'p1', author='bob', repo='bob/SphereCeti')]
         body = sc.render(sc.analyze(pulls, {}, {}, g, REPO)[11], REPO)
-        self.assertIn("#10's branch is in a fork, so it cannot be a base here", body)
+        self.assertIn('Review and land #10 first', body)
+        self.assertNotIn('Or target', body)  # a branch in a fork cannot be a base here
         self.assertIn('same author and fork', body)
 
+    def test_a_big_bundle_lists_what_it_carries_in_a_collapsible_block(self):
+        names = ['a', 'b', 'c', 'd', 'e', 'f']
+        g = graph(('x1', 'f1'), *[(f'{n}1', f'{m}1') for n, m in zip(names[:0:-1], names[-2::-1])], ('a1',))
+        pulls = [pr(50 + i, f'{n}1', head_ref=n) for i, n in enumerate(names)] + [pr(60, 'x1')]
+        finding = sc.analyze(pulls, {}, {}, g, REPO)[60]
+        self.assertEqual(finding['order'], [50, 51, 52, 53, 54, 55])
+        body = sc.render(finding, REPO)
+        self.assertIn("appears to include the work of 6 other open PRs. It carries these directly:", body)
+        self.assertIn('<details><summary>Through #55, it also carries commits from 5 more: #50, #51, #52, #53 and '
+                      '#54</summary>', body)
+        self.assertIn('Suggested next step: wait for #55 to land, then merge `main`', body)
+
     def test_a_single_parent_child_is_quiet_even_when_its_parent_has_ancestors(self):
-        # #20 <- #21 <- #22, each targeting its parent's branch; #21 has since merged main-side work.
+        # #20 <- #21 <- #22, each targeting its parent's branch; #21 has moved on since #22 branched.
         g = graph(('c1', 'q1'), ('q2', 'q1'), ('q1', 'r1'), ('r1',))
         pulls = [pr(20, 'r1', head_ref='proof/root'),
                  pr(21, 'q2', base='proof/root', head_ref='proof/middle', labels=['stacked']),
@@ -91,18 +107,17 @@ class AnalysisTests(unittest.TestCase):
         actions = sc.plan(pulls, findings, REPO)
         self.assertEqual(actions, [{'op': 'label', 'pr': 22}])  # no comments; the label only where missing
 
-    def test_a_stack_base_combining_several_open_parents_is_discouraged(self):
+    def test_a_stack_base_combining_several_open_parents_gets_only_the_label(self):
         g = graph(('p1', 'm'), ('m', 'a1', 'b1'), ('a1',), ('b1',))
-        pulls = [pr(30, 'a1'), pr(31, 'b1'), pr(32, 'p1', base='stack/x-base', labels=['stacked'])]
+        pulls = [pr(30, 'a1'), pr(31, 'b1'), pr(32, 'p1', base='stack/x-base')]
         findings = sc.analyze(pulls, {}, {'stack/x-base': sha('m')}, g, REPO)
         multi = findings[32]
         self.assertEqual(multi['kind'], 'multi')
         self.assertEqual([e['number'] for e in multi['parents'] if e['direct']], [30, 31])
         self.assertEqual(multi['own'], [sha('p1')])  # the base's own merge belongs to the base, not the child
-        body = sc.render(multi, REPO)
-        self.assertIn('targets `stack/x-base`, which appears to combine commits from several open PRs', body)
-        self.assertIn('discouraged for new work', body)
-        self.assertIn('no action is needed here', body)
+        self.assertEqual(sc.plan(pulls, findings, REPO), [{'op': 'label', 'pr': 32}])
+        pulls[2]['labels'] = ['stacked']
+        self.assertEqual(sc.plan(pulls, findings, REPO), [])
 
     def test_a_stack_base_whose_parents_form_a_chain_is_single(self):
         g = graph(('p1', 'b1'), ('b1', 'a1'), ('a1',))
@@ -118,7 +133,9 @@ class AnalysisTests(unittest.TestCase):
         findings = sc.analyze(pulls, {}, {'proof/parent': sha('q1')}, g, REPO)
         extra = findings[42]
         self.assertEqual((extra['kind'], [e['number'] for e in extra['parents']]), ('extra', [41]))
-        self.assertIn("target #41's branch (`proof/other`) instead of `proof/parent`", sc.render(extra, REPO))
+        body = sc.render(extra, REPO)
+        self.assertIn("this PR's diff beyond `proof/parent` appears to include #41's work", body)
+        self.assertIn('otherwise drop those commits from this PR', body)
 
     def test_shared_main_history_is_ignored(self):
         # Both branches merged main (M is on main, so it is not in the beyond-main graph).
@@ -131,8 +148,10 @@ class AnalysisTests(unittest.TestCase):
         # #5 was squash-merged; #10 and #11 both still carry its original commit z1.
         g = graph(('p1', 'z1'), ('q1', 'z1'), ('z1',))
         pulls = [pr(10, 'q1'), pr(11, 'p1')]
-        self.assertEqual(sc.analyze(pulls, {5: sha('z1')}, {}, g, REPO), {})
-        self.assertEqual(set(sc.analyze(pulls, {}, {}, g, REPO)), {11})  # without #5, z1 is #10's (older)
+        findings = sc.analyze(pulls, {5: sha('z1')}, {}, g, REPO)
+        self.assertEqual(findings, {})
+        found = sc.analyze(pulls, {}, {}, g, REPO)
+        self.assertEqual(set(found), {11})  # without #5, z1 is #10's (the older PR)
 
     def test_a_parent_that_moved_on_is_matched_to_the_older_pr(self):
         g = graph(('q3', 'q2'), ('p1', 'q2'), ('q2', 'q1'), ('q1',))
@@ -151,14 +170,15 @@ class AnalysisTests(unittest.TestCase):
         landed = lambda head, commits: commits == [sha('q1')]
         self.assertEqual(sc.analyze(pulls, {}, {}, g, REPO, landed=landed), {})
 
-    def test_indirect_parents_are_listed_through_the_direct_one(self):
+    def test_parents_are_ordered_for_landing(self):
         g = graph(('x1', 'b1'), ('b1', 'a1'), ('a1',))
         pulls = [pr(50, 'a1', head_ref='a'), pr(51, 'b1', head_ref='b'), pr(52, 'x1')]
         finding = sc.analyze(pulls, {}, {}, g, REPO)[52]
         self.assertEqual([(e['number'], e['direct']) for e in finding['parents']], [(50, False), (51, True)])
-        body = sc.render(finding, REPO)
-        self.assertIn('Through #51, it also appears to carry commits from 1 more open PR: #50', body)
-        self.assertIn("target #51's branch (`b`)", body)
+        self.assertEqual(finding['order'], [50, 51])
+        self.assertIn('Review and land these first, in this order: #50 and #51; then merge `main`',
+                      sc.render(finding, REPO))
+        self.assertEqual(sc.landing_order([7, 3, 5], {3: {5: []}}), [5, 3, 7])  # #3 carries #5, so #5 first
 
 
 class CommentLifecycleTests(unittest.TestCase):
@@ -167,26 +187,54 @@ class CommentLifecycleTests(unittest.TestCase):
         self.pulls = [pr(10, 'q1'), pr(11, 'p1')]
         self.findings = sc.analyze(self.pulls, {}, {}, g, REPO)
         self.body = sc.render(self.findings[11], REPO)
+        self.evidence = sc.digest(self.findings[11])
 
-    def plan(self, comments, findings=None):
+    def plan(self, comments, findings=None, noted=False):
         self.pulls[1]['comments'] = comments
+        self.pulls[1]['noted'] = noted
         return sc.plan(self.pulls, self.findings if findings is None else findings, REPO)
 
-    def test_an_unchanged_comment_is_left_alone(self):
-        self.assertEqual(self.plan([comment(7, self.body.replace('\n', '\r\n'))]), [])
+    def test_unchanged_evidence_writes_nothing_even_if_the_wording_changed(self):
+        self.assertEqual(self.plan([comment(7, self.body)]), [])
+        reworded = f'{sc.MARKER} evidence={self.evidence} -->\nan older wording of the same finding'
+        self.assertEqual(self.plan([comment(7, reworded)]), [])
 
-    def test_a_changed_finding_updates_the_comment_in_place(self):
-        self.assertEqual(self.plan([comment(7, sc.MARKER + '\nold text')]),
-                         [{'op': 'update', 'pr': 11, 'id': 7, 'body': self.body}])
+    def test_a_sweep_after_applying_its_own_writes_writes_nothing(self):
+        state = {11: []}
+        for _ in range(2):
+            actions = self.plan(state[11])
+            for action in actions:
+                if action['op'] == 'create':
+                    state[11].append(comment(100 + len(state[11]), action['body']))
+                elif action['op'] == 'update':
+                    state[11] = [dict(c, body=action['body']) if c['id'] == action['id'] else c for c in state[11]]
+        self.assertEqual(len(state[11]), 1)
+        self.assertEqual(self.plan(state[11]), [])
+        self.assertEqual(self.plan(state[11], findings={}), [{'op': 'update', 'pr': 11, 'id': 100,
+                                                              'body': sc.RESOLVED}])
+        self.assertEqual(self.plan([comment(100, sc.RESOLVED)], findings={}), [])
 
-    def test_the_comment_resolves_when_the_overlap_goes_away_and_stays_resolved(self):
+    def test_changed_evidence_updates_the_comment_in_place(self):
+        for old in (f'{sc.MARKER} evidence=0123456789abcdef -->\nold', f'{sc.MARKER} -->\nno digest at all'):
+            with self.subTest(old=old):
+                self.assertEqual(self.plan([comment(7, old)]), [{'op': 'update', 'pr': 11, 'id': 7, 'body': self.body}])
+
+    def test_the_comment_resolves_when_the_overlap_goes_away_and_comes_back(self):
         self.assertEqual(self.plan([comment(7, self.body)], findings={}),
                          [{'op': 'update', 'pr': 11, 'id': 7, 'body': sc.RESOLVED}])
-        self.assertEqual(self.plan([comment(7, sc.RESOLVED)], findings={}), [])
         self.assertEqual(self.plan([comment(7, sc.RESOLVED)]), [{'op': 'update', 'pr': 11, 'id': 7, 'body': self.body}])
 
+    def test_no_new_comment_where_a_maintainer_already_raised_stacking(self):
+        self.assertEqual(self.plan([], noted=True), [])
+        stale = f'{sc.MARKER} evidence=0123456789abcdef -->\nold'
+        self.assertEqual(self.plan([comment(7, stale)], noted=True),  # an existing comment is still kept current
+                         [{'op': 'update', 'pr': 11, 'id': 7, 'body': self.body}])
+        self.pulls[1]['comments'] = []
+        self.assertIn('#11 (main): #10 [quiet: a maintainer already raised stacking]',
+                      sc.report(self.pulls, self.findings, [], 'f' * 40))
+
     def test_duplicates_are_deleted_and_markers_by_others_ignored(self):
-        human = comment(5, sc.MARKER + '\ncopied', user={'login': 'mallory', 'type': 'User'})
+        human = comment(5, self.body, user={'login': 'mallory', 'type': 'User'})
         self.assertEqual(self.plan([human]), [{'op': 'create', 'pr': 11, 'body': self.body}])
         self.assertEqual(self.plan([comment(9, self.body), comment(8, self.body), human]),
                          [{'op': 'delete', 'pr': 11, 'id': 9}])
@@ -221,15 +269,18 @@ class ReadTests(unittest.TestCase):
                 'comments': {'totalCount': len(comments) if total is None else total, 'nodes': comments}}
 
     def test_open_prs_are_read_in_pages_with_only_marker_comments_kept(self):
-        bot = {'fullDatabaseId': '7566201704', 'author': {'__typename': 'Bot', 'login': 'github-actions'},
-               'body': sc.MARKER + '\nx'}
-        other = {'fullDatabaseId': '1', 'author': {'__typename': 'User', 'login': 'bob'}, 'body': 'hello'}
+        bot = {'fullDatabaseId': '7566201704', 'authorAssociation': 'NONE',
+               'author': {'__typename': 'Bot', 'login': 'github-actions'}, 'body': sc.MARKER + ' -->\nx'}
+        other = {'fullDatabaseId': '1', 'authorAssociation': 'NONE', 'author': {'__typename': 'User', 'login': 'bob'},
+                 'body': 'hello'}
         pages = [{'data': {'repository': {'pullRequests': {'pageInfo': {'hasNextPage': True, 'endCursor': 'c1'},
                                                            'nodes': [self.node(1, [bot, other])]}}}},
                  {'data': {'repository': {'pullRequests': {'pageInfo': {'hasNextPage': False, 'endCursor': None},
                                                            'nodes': [self.node(2, [], total=150)]}}}}]
-        rest = [[{'id': n, 'user': {'login': 'github-actions[bot]', 'type': 'Bot'},
-                  'body': sc.MARKER if n == 3 else 'no'} for n in range(100)], []]
+        rest = [[{'id': n, 'user': {'login': 'github-actions[bot]', 'type': 'Bot'}, 'author_association': 'NONE',
+                  'body': sc.MARKER if n == 3 else 'no'} for n in range(99)]
+                + [{'id': 99, 'user': {'login': 'maint', 'type': 'User'}, 'author_association': 'MEMBER',
+                    'body': 'This stacks on #1; please retarget.'}], []]
         calls = []
 
         def call(method, url, payload=None):
@@ -238,14 +289,25 @@ class ReadTests(unittest.TestCase):
         api = sc.GitHub(REPO, 'token')
         api.call = call
         pulls = api.open_pulls()
-        self.assertEqual(pulls[0]['comments'], [{'id': 7566201704, 'user': BOT, 'body': sc.MARKER + '\nx'}])
-        self.assertEqual(pulls[0]['labels'], ['stacked'])
+        self.assertEqual(pulls[0]['comments'], [{'id': 7566201704, 'user': BOT, 'body': sc.MARKER + ' -->\nx'}])
+        self.assertEqual((pulls[0]['labels'], pulls[0]['noted']), (['stacked'], False))
         self.assertEqual([c['id'] for c in pulls[1]['comments']], [3])  # a long thread is read over REST
+        self.assertTrue(pulls[1]['noted'])
         self.assertEqual([c[2] for c in calls if c[1].endswith('/graphql')], [None, 'c1'])
         self.assertEqual(api.reads, 4)
         api.max_reads = 4
         with self.assertRaises(sc.Budget):
             api.read('GET', 'x')
+
+    def test_only_a_maintainers_own_stacking_note_counts(self):
+        def note(login='maint', association='COLLABORATOR', kind='User', body='This PR is stacked on #188.'):
+            return {'user': {'login': login, 'type': kind}, 'association': association, 'body': body}
+        self.assertTrue(sc.noted(note(), 'alice'))
+        for other in (note(login='alice'), note(association='CONTRIBUTOR'), note(kind='Bot'),
+                      note(body='Thanks, the proof looks right.'),
+                      note(body='<!--sphereceti-review:v1 x--> scope: stacked PRs are out of scope here')):
+            with self.subTest(other=other):
+                self.assertFalse(sc.noted(other, 'alice'))
 
 
 class Origin:
@@ -343,17 +405,36 @@ class GitTests(unittest.TestCase):
         main, analysed, findings = self.inspect(self.pulls())
         self.assertEqual({n: f['kind'] for n, f in findings.items()}, {2: 'bundle', 3: 'single'})
         self.assertEqual([e['number'] for e in findings[2]['parents']], [1])
-        self.assertEqual(findings[2]['files'], {'total': 2, 'own': 1, 'carried': 1, 'same': 0, 'other': 0})
-        self.assertIn('Against `main`, this PR changes 2 files. Its own commits touch 1 of them; 1 more is touched '
-                      'only by the commits it appears to carry from other open PRs.', sc.render(findings[2], REPO))
+        self.assertEqual(findings[2]['files'], {'total': 2, 'own': 1, 'carried': 1, 'same': 0, 'other': {},
+                                                'own_files': ['Bundle.lean']})
+        body = sc.render(findings[2], REPO)
+        self.assertIn("this PR's diff appears to include #1's work (`Parent.lean`). Review and land #1 first", body)
+        self.assertIn('Against `main`, this PR changes 2 files:\n- 1 touched by its own commits;\n- 1 touched only '
+                      'by the commits it appears to carry from #1.', body)
         self.assertEqual([a['op'] for a in sc.plan(analysed, findings, REPO)], ['create'])
+
+    def test_every_file_of_the_diff_is_accounted_for(self):
+        o = self.origin
+        o.commit('proof/old', {'Old.lean': 'theorem o1 : True := trivial\n'}, 'old 1', start='main')
+        o.merge('proof/bundle', 'proof/old')
+        o.squash('proof/old')  # #5 lands, and main then changes its file again
+        o.commit('main', {'Old.lean': 'theorem o2 : True := trivial\n'}, 'later edit')
+        o.pull(5, 'proof/old')
+        _, _, findings = self.inspect(self.pulls())
+        files = findings[2]['files']
+        self.assertEqual(files['other'], {'closed #5': ['Old.lean']})
+        self.assertEqual(files['own'] + files['carried'] + files['same'] + sum(map(len, files['other'].values())),
+                         files['total'])
+        self.assertIn('- 1 from commits of closed #5 rather than an open PR, in a version that differs from `main`\'s: '
+                      '`Old.lean`.', sc.render(findings[2], REPO))
 
     def test_a_squash_merged_parent_clears_the_warning(self):
         pulls = self.pulls()
         _, analysed, findings = self.inspect(pulls)
         body = sc.render(findings[2], REPO)
         self.origin.squash('proof/parent')
-        pulls = [{**p, 'comments': [comment(70, body)] if p['number'] == 2 else []} for p in self.pulls(parent_open=False)]
+        pulls = [{**p, 'comments': [comment(70, body)] if p['number'] == 2 else []}
+                 for p in self.pulls(parent_open=False)]
         _, analysed, findings = self.inspect(pulls)
         self.assertNotIn(2, findings)  # the parent's original commits are still in #2's history
         self.assertEqual(sc.plan(analysed, findings, REPO), [{'op': 'update', 'pr': 2, 'id': 70, 'body': sc.RESOLVED}])
@@ -409,7 +490,8 @@ class WorkflowTests(unittest.TestCase):
             with self.subTest(uses=action):
                 self.assertRegex(action, r'@[0-9a-f]{40}$')
         sweep = (ROOT / '.github/workflows/trusted-sweep.yml').read_text()
-        self.assertEqual(set(re.findall(r'actions/checkout@\S+', code)), set(re.findall(r'actions/checkout@\S+', sweep)))
+        self.assertEqual(set(re.findall(r'actions/checkout@\S+', code)),
+                         set(re.findall(r'actions/checkout@\S+', sweep)))
 
 
 if __name__ == '__main__':

@@ -137,9 +137,9 @@ wait for them to land.
   branches drain as their parents merge, and maintainers retarget their children.
 
 Stacking has caused most of our churn: stale bases, conflict surgery on retargets, and unreviewable
-bundles. The [stack check](docs/infrastructure/stack-check.md) comments on a PR whose Git history
-appears to carry another open PR's commits: it names the PRs and commits involved, suggests a next
-step, and updates or resolves its comment as things change. It never closes a PR. This policy is
+bundles. The [stack check](docs/infrastructure/stack-check.md) comments on a PR whose diff appears
+to include another open PR's work: it names that PR and the files involved, says in which order to
+land them, and updates or resolves its comment as things change. It never closes a PR. This policy is
 inspired by Tau Ceti's
 [no-stacking policy](https://github.com/TauCetiProject/TauCetiTools/blob/70275ec56d5b1cead0acd03c785bb145353e2fc6/tauceti_tools/assets/scripts/stack-policy.md),
 which prohibits stacked PRs outright; ours is staged.

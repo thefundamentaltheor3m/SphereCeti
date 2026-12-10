@@ -28,11 +28,16 @@ here checks out or runs pull-request code, and nothing reads PR titles or descri
   - `extra`: a stacked PR carries, beyond its base branch, commits of other open PRs;
   - `multi`: a stacked PR's base is a branch no open PR heads (such as `stack/*-base`) that combines
     two or more open PRs, neither carried by the other;
-  - `single`: any other stacked PR. It gets no comment, only the `stacked` label if it lacks it (the
-    labeler's own rule: its base is not main).
-- Output: one comment per `bundle`, `extra` or `multi` finding, by github-actions[bot] and marked
-  with MARKER, created or edited in place, and replaced by a short resolved note when the finding
-  goes away. Duplicates of that comment are deleted.
+  - `single`: any other stacked PR.
+- Output: a comment only where it changes what a reviewer would do, that is for `bundle` and
+  `extra`. With up to SMALL carried PRs it leads with their work (the files of the diff they touch)
+  and the order to land them; a bigger bundle gets the list in a collapsible block. Every comment
+  accounts for each file of the diff. `multi` and `single` PRs only get the `stacked` label if they
+  lack it (the labeler's own rule: the base is not main); such stacks drain on their own.
+- One comment per PR, by github-actions[bot], whose first line carries MARKER and a digest of its
+  evidence. It is rewritten only when that digest changes, so an unchanged sweep writes nothing,
+  and it becomes a short resolved note when the finding goes away. Duplicates are deleted. No new
+  comment is started on a PR where a maintainer other than its author has already raised stacking.
 
 Shared ancestry shows where to look but cannot always tell which PR depends on which, so the
 comments say "appears to". Same author and same head repository are reported as hints only.
@@ -44,6 +49,7 @@ from __future__ import annotations
 
 import argparse
 from collections import defaultdict
+import hashlib
 import json
 import os
 import re
@@ -53,7 +59,8 @@ import tempfile
 import urllib.error
 import urllib.request
 
-MARKER = "<!-- sphereceti-stack-check:v1 -->"
+MARKER = "<!-- sphereceti-stack-check:v1"  # the first line ends with ` evidence=<digest> -->`
+EVIDENCE = re.compile(r"<!-- sphereceti-stack-check:v1 evidence=([0-9a-f]{16}|resolved) -->")
 BOT = "github-actions[bot]"
 LABEL = "stacked"
 MAIN = "main"
@@ -62,9 +69,13 @@ MAX_READS = 20   # GraphQL pages and REST comment pages per run
 MAX_WRITES = 30  # comments created, edited or deleted and labels added per run; the rest wait
 MAX_MAIN = 20    # main commits examined per landed-content question, besides main's tip
 SHOWN = 5        # commits named per parent
+FILES = 3        # files named per parent
+SMALL = 5        # up to this many carried PRs, the comment leads with the order to land them
+MAINTAINERS = ("OWNER", "MEMBER", "COLLABORATOR")
+NOTE = re.compile(r"\bstack", re.I)  # a maintainer's comment that already raises stacking
 PULL_REF = re.compile(r"refs/pull/(\d+)/head")
-RESOLVED = (f"{MARKER}\n**Stack check: resolved.** This PR no longer appears to carry commits from another "
-            "open PR beyond the branch it targets.")
+RESOLVED = (f"{MARKER} evidence=resolved -->\n**Stack check: resolved.** This PR's diff no longer appears to "
+            "include another open PR's work.")
 
 QUERY = """
 query($owner: String!, $name: String!, $after: String) {
@@ -76,7 +87,9 @@ query($owner: String!, $name: String!, $after: String) {
         headRepository { nameWithOwner }
         author { __typename login }
         labels(first: 100) { nodes { name } }
-        comments(first: 100) { totalCount nodes { fullDatabaseId author { __typename login } body } }
+        comments(first: 100) {
+          totalCount nodes { fullDatabaseId authorAssociation author { __typename login } body }
+        }
       }
     }
   }
@@ -126,10 +139,8 @@ class GitHub:
                 raise RuntimeError(f"GraphQL error: {json.dumps(data.get('errors'))[:500]}")
             page = data["data"]["repository"]["pullRequests"]
             for node in page["nodes"]:
-                pr = normalize(node)
-                if node["comments"]["totalCount"] > len(node["comments"]["nodes"]):
-                    pr["comments"] = self.all_comments(pr["number"])
-                pulls.append(pr)
+                long = node["comments"]["totalCount"] > len(node["comments"]["nodes"])
+                pulls.append(normalize(node, self.all_comments(node["number"]) if long else None))
             if not page["pageInfo"]["hasNextPage"]:
                 return pulls
             after = page["pageInfo"]["endCursor"]
@@ -140,14 +151,15 @@ class GitHub:
             batch = self.read("GET", f"{API}/repos/{self.repository}/issues/{number}/comments?per_page=100&page={page}")
             comments += [{"id": c["id"], "user": {"login": (c.get("user") or {}).get("login"),
                                                   "type": (c.get("user") or {}).get("type")},
-                          "body": c.get("body") or ""} for c in batch if MARKER in (c.get("body") or "")]
+                          "association": c.get("author_association"), "body": c.get("body") or ""} for c in batch]
             if len(batch) < 100:
                 return comments
             page += 1
 
 
-def normalize(node) -> dict:
-    """A GraphQL pull request as the plain dict the rest of the script uses; only marker comments kept."""
+def normalize(node, comments=None) -> dict:
+    """A GraphQL pull request as the plain dict the rest of the script uses. Of its comments it keeps
+    only this check's markers, and whether a maintainer other than the author already raised stacking."""
     def user(author):
         if not author:
             return {"login": None, "type": None}
@@ -155,13 +167,25 @@ def normalize(node) -> dict:
         if author["__typename"] == "Bot" and not login.endswith("[bot]"):
             login += "[bot]"
         return {"login": login, "type": author["__typename"]}
+    if comments is None:
+        comments = [{"id": int(c["fullDatabaseId"]), "user": user(c.get("author")),
+                     "association": c.get("authorAssociation"), "body": c["body"] or ""}
+                    for c in node["comments"]["nodes"]]
+    author = user(node.get("author"))["login"]
     return {"number": node["number"], "draft": node["isDraft"], "base": node["baseRefName"],
             "head_ref": node["headRefName"], "head": node["headRefOid"],
-            "head_repo": (node.get("headRepository") or {}).get("nameWithOwner"),
-            "author": user(node.get("author"))["login"],
+            "head_repo": (node.get("headRepository") or {}).get("nameWithOwner"), "author": author,
             "labels": [label["name"] for label in node["labels"]["nodes"]],
-            "comments": [{"id": int(c["fullDatabaseId"]), "user": user(c.get("author")), "body": c["body"] or ""}
-                         for c in node["comments"]["nodes"] if MARKER in (c["body"] or "")]}
+            "comments": [{key: c[key] for key in ("id", "user", "body")} for c in comments if MARKER in c["body"]],
+            "noted": any(noted(c, author) for c in comments)}
+
+
+def noted(comment, author) -> bool:
+    """A maintainer's own comment (not the PR author's, not a bot's, not a tool record) about stacking."""
+    user = comment.get("user") or {}
+    body = comment.get("body") or ""
+    return (comment.get("association") in MAINTAINERS and user.get("type") == "User" and user.get("login") != author
+            and "<!--sphereceti-" not in body and "<!-- sphereceti-" not in body and bool(NOTE.search(body)))
 
 
 class Store:
@@ -206,6 +230,18 @@ class Store:
         out = self.git("diff-tree", "--stdin", "-r", "-c", "--name-only", "--no-renames",
                        stdin="".join(f"{c}\n" for c in commits))
         return {line for line in out.splitlines() if line and line not in commits}
+
+    def touched_by(self, commits) -> dict:
+        """{commit: files it changes}, as `touched` counts them."""
+        out = self.git("diff-tree", "--stdin", "-r", "-c", "--name-only", "--no-renames",
+                       stdin="".join(f"{c}\n" for c in commits)) if commits else ""
+        result, current = {c: set() for c in commits}, None
+        for line in out.splitlines():
+            if line in result:
+                current = line
+            elif line and current:
+                result[current].add(line)
+        return result
 
     def changed(self, base, head) -> set:
         """Files changed between the merge base of `base` and `head` and `head`, as a PR diff shows them."""
@@ -347,9 +383,29 @@ def analyze(pulls, closed, bases, graph, repository, landed=None) -> dict:
                             "evidence": evidence, "direct": q in first,
                             "same_author": bool(pr["author"]) and pr["author"] == other["author"],
                             "same_repo": bool(pr["head_repo"]) and pr["head_repo"] == other["head_repo"]})
+        listed = {c for shared in shares.values() for c in shared}
+        sources = {}  # the counted commits that are neither this PR's own nor a listed parent's, and why
+        for commit in (mine - in_base) - listed:
+            other = owners[owner_of(commit)]
+            if other is not owners[index]:
+                sources[commit] = (f"the `{other['branch']}` branch" if other["number"] is None
+                                   else f"closed #{other['number']}" if not other["open"]
+                                   else f"#{other['number']}, whose change is on `main`")
         findings[pr["number"]] = {"number": pr["number"], "kind": kind, "base": pr["base"], "parent": parent,
-                                  "parents": entries, "own": own[pr["number"]]}
+                                  "parents": entries, "own": own[pr["number"]], "sources": sources,
+                                  "order": landing_order(sorted(shares), everything)}
     return findings
+
+
+def landing_order(numbers, carries) -> list:
+    """`numbers` with each PR after the PRs it carries (`carries[n]`), else oldest first."""
+    order, left = [], list(numbers)
+    while left:
+        ready = [n for n in left if not any(m in carries.get(n, {}) and n not in carries.get(m, {})
+                                            for m in left if m != n)] or left
+        order.append(min(ready))
+        left.remove(order[-1])
+    return order
 
 
 def branch(entry, repository) -> str:
@@ -374,84 +430,98 @@ def describe(entry, repository) -> str:
     return f"#{entry['number']} ({label}): {what} ({shas}{more}); {why}"
 
 
-def verb(count, one, many) -> str:
-    return one if count == 1 else many
-
-
 def plural(count, noun) -> str:
     return f"{count} {noun}{'' if count == 1 else 's'}"
 
 
 def numbers(entries) -> str:
-    return ", ".join(f"#{e['number']}" for e in entries)
+    names = [f"#{e['number']}" for e in entries]
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
 
 
-def render(finding, repository) -> str:
-    """The comment for a `bundle`, `extra` or `multi` finding: what the history shows and a next step.
-    Neutral by design; it names no people, so it notifies nobody."""
-    direct = [e for e in finding["parents"] if e["direct"]]
-    through = [e for e in finding["parents"] if not e["direct"]]
-    guide = f"https://github.com/{repository}/blob/main/CONTRIBUTING.md#stacked-prs"
-    others = "other open PRs" if len(finding["parents"]) > 1 else "another open PR"
-    if finding["kind"] == "bundle":
-        intro = f"this PR targets `main` and appears to carry commits from {others}:"
-    elif finding["kind"] == "extra":
-        intro = (f"this PR targets `{finding['base']}` and, beyond that branch, appears to carry commits from "
-                 f"{others}:")
-    else:
-        intro = f"this PR targets `{finding['base']}`, which appears to combine commits from several open PRs:"
-    lines = [MARKER, f"**Stack check:** {intro}", ""]
-    lines += [f"- {describe(e, repository)}" for e in direct]
-    if through:
-        via = f"#{direct[0]['number']}" if len(direct) == 1 else "those"
-        lines += ["", f"<details><summary>Through {via}, it also appears to carry commits from {len(through)} more "
-                  f"open PR{'s' if len(through) > 1 else ''}: {numbers(through)}</summary>", ""]
-        lines += [f"- #{e['number']} (`{branch(e, repository)}`): {len(e['commits'])} commit"
-                  f"{'s' if len(e['commits']) > 1 else ''}" for e in through]
-        lines += ["", "</details>"]
+def listing(items, limit, also=()) -> str:
+    shown = ", ".join(f"`{item}`" + (" (also changed here)" if item in also else "") for item in items[:limit])
+    return shown + (f" and {len(items) - limit} more" if len(items) > limit else "")
+
+
+def digest(finding) -> str:
+    """A short digest of everything the comment reports, so an unchanged finding is never rewritten."""
+    evidence = {"kind": finding["kind"], "base": finding["base"], "order": finding["order"],
+                "parents": [{k: e.get(k) for k in ("number", "head_ref", "head_repo", "commits", "total", "evidence",
+                                                   "direct", "files")} for e in finding["parents"]],
+                "files": finding.get("files")}
+    return hashlib.sha256(json.dumps(evidence, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def breakdown(finding) -> list:
+    """Lines accounting for every file in the PR's diff; the counts sum to the total."""
     files = finding.get("files")
-    if files:
-        against = "`main`" if finding["kind"] == "bundle" else f"`{finding['base']}`"
-        carried = files["carried"]
-        text = (f"Against {against}, this PR changes {plural(files['total'], 'file')}. Its own commits touch "
-                f"{files['own']} of them; {carried} more {verb(carried, 'is', 'are')} touched only by the commits "
-                f"it appears to carry from other open PRs")
-        if files["same"]:
-            text += (f"; {files['same']} {verb(files['same'], 'is', 'are')} already identical on {against} and "
-                     f"{verb(files['same'], 'drops', 'drop')} out of the diff once {against} is merged in")
-        if files["other"]:
-            text += f"; {files['other']} {verb(files['other'], 'comes', 'come')} from elsewhere in its history"
-        lines += ["", text + "."]
-    lines.append("")
-    if finding["kind"] == "multi":
-        lines.append(f"Building on several open PRs at once is discouraged for new work. A stack like this one "
-                     f"drains as {numbers(direct)} land, and a maintainer retargets this PR when one parent (or none) "
-                     f"is left; no action is needed here.")
-    elif len(direct) == 1:
-        q, ref = direct[0]["number"], direct[0]["head_ref"]
-        onto = "" if finding["kind"] == "bundle" else f" instead of `{finding['base']}`"
-        if direct[0]["head_repo"] in (None, repository):
-            lines.append(f"Suggested next step: if this PR depends on #{q}, target #{q}'s branch (`{ref}`){onto} and "
-                         f"name #{q} in the description, so the diff shows only this PR's own change. Otherwise, wait "
-                         f"for #{q} to land and then merge `main`.")
+    if not files:
+        return []
+    against = "`main`" if finding["kind"] == "bundle" else f"`{finding['base']}`"
+    lines = ["", f"Against {against}, this PR changes {plural(files['total'], 'file')}:"]
+    if files["own"]:
+        lines.append(f"- {files['own']} touched by its own commits;")
+    if files["carried"]:
+        names = numbers([{"number": q} for q in finding["order"]]) if len(finding["order"]) <= SMALL else ""
+        lines.append(f"- {files['carried']} touched only by the commits it appears to carry from "
+                     f"{names or 'other open PRs'};")
+    if files["same"]:
+        lines.append(f"- {files['same']} already identical on {against}, which drop out of the diff once {against} "
+                     f"is merged in;")
+    for reason, names in files["other"].items():  # every file not counted above, named
+        lines.append(f"- {len(names)} from commits of {reason} rather than an open PR, in a version that differs "
+                     f"from {against}'s: {listing(names, len(names))};")
+    lines[-1] = lines[-1][:-1] + "."
+    return lines
+
+
+def render(finding, repository, evidence=None) -> str:
+    """The comment for a `bundle` or `extra` finding: what the reviewer gets in the diff and in what
+    order to land it. Neutral by design; it names no people, so it notifies nobody."""
+    evidence = evidence or digest(finding)
+    entries = {e["number"]: e for e in finding["parents"]}
+    order = [entries[q] for q in finding["order"]]
+    direct = [e for e in order if e["direct"]]
+    guide = f"https://github.com/{repository}/blob/main/CONTRIBUTING.md#stacked-prs"
+    beyond = "" if finding["kind"] == "bundle" else f" beyond `{finding['base']}`"
+    lines = [f"{MARKER} evidence={evidence} -->"]
+    if len(order) <= SMALL:
+        mine = (finding.get("files") or {}).get("own_files", ())
+        works = [f"#{e['number']}'s work" + (f" ({listing(e['files'], FILES, mine)})" if e.get("files") else "")
+                 for e in order]
+        work = works[0] if len(works) == 1 else ", ".join(works[:-1]) + " and " + works[-1]
+        sequence = (f"#{order[0]['number']}" if len(order) == 1
+                    else "these first, in this order: " + numbers(order) + ";")
+        if finding["kind"] == "bundle":
+            step = (f"Review and land {sequence}{' first,' if len(order) == 1 else ''} then merge `main` into this "
+                    f"PR; its diff will then show only its own change.")
+            if len(direct) == 1 and direct[0]["head_repo"] in (None, repository):
+                q = direct[0]["number"]
+                step += f" Or target #{q}'s branch (`{direct[0]['head_ref']}`) and name #{q} in the description."
         else:
-            lines.append(f"Suggested next step: #{q}'s branch is in a fork, so it cannot be a base here. If this PR "
-                         f"depends on #{q}, wait for it to land and then merge `main`; the diff then shows only this "
-                         f"PR's own change.")
+            step = (f"If this PR needs that work, review and land {sequence}{' first,' if len(order) == 1 else ''} "
+                    f"and merge `main` into `{finding['base']}`; otherwise drop those commits from this PR.")
+        lines += [f"**Stack check:** this PR's diff{beyond} appears to include {work}. {step}", "",
+                  "Shared commits:"]
+        lines += [f"- {describe(e, repository)}" for e in order]
     else:
-        here = [e for e in direct if e["head_repo"] in (None, repository)]
-        forks = [e for e in direct if e not in here]
-        step = (f"Suggested next step: if this PR needs several of these ({numbers(direct)}), wait for them to land "
-                f"and then merge `main`; the diff then shows only this PR's own change.")
-        if here:
-            step += (f" If it depends on just one of {numbers(here)}, target that PR's branch and name it in the "
-                     f"description.")
-        if forks:
-            step += f" Branches in forks ({numbers(forks)}) cannot be bases here."
-        lines.append(step)
+        through = [e for e in order if not e["direct"]]
+        lines += [f"**Stack check:** this PR's diff{beyond} appears to include the work of "
+                  f"{plural(len(order), 'other open PR')}. It carries these directly:", ""]
+        lines += [f"- {describe(e, repository)}" for e in direct]
+        via = f"#{direct[0]['number']}" if len(direct) == 1 else "those"
+        lines += ["", f"<details><summary>Through {via}, it also carries commits from {len(through)} more: "
+                  f"{numbers(through)}</summary>", ""]
+        lines += [f"- #{e['number']} (`{branch(e, repository)}`): {plural(len(e['commits']), 'commit')}"
+                  for e in through]
+        lines += ["", "</details>", "",
+                  f"Suggested next step: wait for {numbers(direct)} to land, then merge `main` into this PR; its "
+                  f"diff will then show only its own change."]
+    lines += breakdown(finding)
     guess = (" Commits found in two PRs whose heads do not contain each other are attributed to the older PR."
              if any(e["evidence"] == "partial" for e in finding["parents"]) else "")
-    lines += ["", "Shared Git history shows where to look, but it cannot always tell which PR depends on which." + guess
+    lines += ["", "Found from shared Git history, which cannot always tell which PR depends on which." + guess
               + " If this looks wrong, say so here. This comment is updated automatically and never closes "
               f"anything; see [Stacked PRs]({guide})."]
     return "\n".join(lines)
@@ -462,25 +532,39 @@ def trusted(comment) -> bool:
     return user.get("login") == BOT and user.get("type") == "Bot"
 
 
-def same(a: str, b: str) -> bool:
-    return a.replace("\r\n", "\n").strip() == b.replace("\r\n", "\n").strip()
+def recorded(body: str):
+    """The evidence digest a marker comment was written for (`resolved` for the resolved note)."""
+    match = EVIDENCE.search(body or "")
+    return match[1] if match else None
+
+
+def commented(finding) -> bool:
+    """Whether a finding gets a comment: only where it changes what a reviewer would do."""
+    return bool(finding) and finding["kind"] in ("bundle", "extra")
 
 
 def plan(pulls, findings, repository) -> list:
-    """The writes that bring each fresh open PR's marker comment and `stacked` label up to date."""
+    """The writes that bring each fresh open PR's marker comment and `stacked` label up to date.
+
+    A comment is rewritten only when the digest of its evidence changes, so a sweep that finds the
+    same evidence writes nothing. Where a maintainer has already raised stacking on the PR, no new
+    comment is started (an existing one is still kept up to date)."""
     actions = []
     for pr in sorted(pulls, key=lambda p: p["number"]):
         if not pr.get("fresh", True):
             continue
         number, finding = pr["number"], findings.get(pr["number"])
-        body = render(finding, repository) if finding and finding["kind"] != "single" else None
         mine = sorted((c for c in pr["comments"] if trusted(c) and MARKER in c["body"]), key=lambda c: c["id"])
-        if body is not None and not mine:
-            actions.append({"op": "create", "pr": number, "body": body})
-        elif mine:
-            wanted = RESOLVED if body is None else body
-            if not same(mine[0]["body"], wanted):
-                actions.append({"op": "update", "pr": number, "id": mine[0]["id"], "body": wanted})
+        if commented(finding):
+            evidence = digest(finding)
+            wanted = None if pr.get("noted") and not mine else (evidence, render(finding, repository, evidence))
+        else:
+            wanted = ("resolved", RESOLVED) if mine else None
+        if wanted and not mine:
+            actions.append({"op": "create", "pr": number, "body": wanted[1]})
+        elif wanted:
+            if recorded(mine[0]["body"]) != wanted[0]:
+                actions.append({"op": "update", "pr": number, "id": mine[0]["id"], "body": wanted[1]})
             actions += [{"op": "delete", "pr": number, "id": c["id"]} for c in mine[1:]]
         if pr["base"] != MAIN and LABEL not in pr["labels"]:
             actions.append({"op": "label", "pr": number})
@@ -514,14 +598,15 @@ def describe_action(action) -> str:
             "label": f"add the `{LABEL}` label to #{action['pr']}"}[action["op"]]
 
 
-KINDS = {"bundle": "PRs against main that appear to carry other open PRs' commits",
-         "extra": "Stacked PRs that appear to carry other open PRs' commits beyond their base",
-         "multi": "Stacked PRs on a base that combines several open PRs",
-         "single": "Single-parent stacks (no comment)"}
+KINDS = {"bundle": "PRs against main whose diff appears to include other open PRs' work (comment)",
+         "extra": "Stacked PRs whose diff appears to include other open PRs' work beyond their base (comment)",
+         "multi": "Stacked PRs on a base that combines several open PRs (label only)",
+         "single": "Single-parent stacks (label only)"}
 
 
 def report(pulls, findings, actions, main, unfetched=()) -> str:
     lines = [f"Stack check at main {main[:7]}: {len(pulls)} open PRs analysed."]
+    quiet = {pr["number"] for pr in pulls if pr.get("noted") and not any(trusted(c) for c in pr["comments"])}
     for kind, title in KINDS.items():
         found = [f for n, f in sorted(findings.items()) if f["kind"] == kind]
         lines.append(f"{title}: {len(found)}")
@@ -529,8 +614,10 @@ def report(pulls, findings, actions, main, unfetched=()) -> str:
             if kind == "single" and f["parent"]:
                 lines.append(f"  #{f['number']}: targets #{f['parent']}'s branch {f['base']}")
                 continue
-            parents = ", ".join(f"#{e['number']}" + ("" if e["direct"] else " (through another)") for e in f["parents"])
-            lines.append(f"  #{f['number']} ({f['base']}): {parents}")
+            entries = {e["number"]: e for e in f["parents"]}
+            parents = ", ".join(f"#{q}" + ("" if entries[q]["direct"] else " (through another)") for q in f["order"])
+            note = " [quiet: a maintainer already raised stacking]" if commented(f) and f["number"] in quiet else ""
+            lines.append(f"  #{f['number']} ({f['base']}): {parents}{note}")
     stale = [pr["number"] for pr in pulls if not pr.get("fresh", True)]
     if stale:
         lines.append("Pull refs not yet at the API head (left alone this run): " + ", ".join(f"#{n}" for n in stale))
@@ -539,6 +626,33 @@ def report(pulls, findings, actions, main, unfetched=()) -> str:
     lines.append(f"Writes: {len(actions)}")
     lines += [f"  {describe_action(a)}" for a in actions]
     return "\n".join(lines)
+
+
+def account(finding, store, base, head):
+    """Attach to a finding the files of its diff against `base`, each counted once: touched by the
+    PR's own commits, else by a listed parent's commits, else identical on `base` (the diff is behind
+    it), else named with the closed PR or branch whose commits brought it in. Each parent also lists
+    the diff's files its commits touch that no parent landing before it touches."""
+    total = store.changed(base, head)
+    own = total & store.touched(finding["own"])
+    carried, seen = set(), set()
+    for q in finding["order"]:
+        entry = next(e for e in finding["parents"] if e["number"] == q)
+        touched = total & store.touched(entry["commits"])
+        entry["files"] = sorted(touched - seen)
+        seen |= touched
+        carried |= touched
+    carried -= own
+    rest = total - own - carried
+    on_base, on_head = store.blobs(base, rest), store.blobs(head, rest)
+    same = {f for f in rest if on_base.get(f) == on_head.get(f)}  # including deleted on both
+    by_commit = store.touched_by(sorted(finding["sources"]))
+    other = defaultdict(list)
+    for name in sorted(rest - same):
+        reasons = sorted({finding["sources"][c] for c, files in by_commit.items() if name in files})
+        other[" and ".join(reasons) if reasons else "merges in its history"].append(name)
+    finding["files"] = {"total": len(total), "own": len(own), "carried": len(carried), "same": len(same),
+                        "other": dict(sorted(other.items())), "own_files": sorted(own)}
 
 
 def inspect(pulls, store, repository):
@@ -550,18 +664,9 @@ def inspect(pulls, store, repository):
                        landed=lambda head, commits: store.landed(main_tip, head, commits))
     heads = {pr["number"]: pr["head"] for pr in analysed}
     for finding in findings.values():
-        if finding["kind"] in ("bundle", "extra"):
-            base = main_tip if finding["kind"] == "bundle" else bases[finding["base"]]
-            head = heads[finding["number"]]
-            total = store.changed(base, head)
-            own = total & store.touched(finding["own"])
-            carried = total & store.touched([c for e in finding["parents"] for c in e["commits"]]) - own
-            rest = total - own - carried
-            on_base = store.blobs(base, rest)
-            same = {f for f, blob in store.blobs(head, rest).items() if on_base.get(f) == blob}
-            same |= {f for f in rest if f not in on_base} - set(store.blobs(head, rest))  # deleted on both
-            finding["files"] = {"total": len(total), "own": len(own), "carried": len(carried),
-                                "same": len(same), "other": len(rest - same)}
+        if commented(finding):
+            base = main_tip if finding["kind"] == "bundle" else bases.get(finding["base"], main_tip)
+            account(finding, store, base, heads[finding["number"]])
     return main_tip, analysed, findings
 
 
