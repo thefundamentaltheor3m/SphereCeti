@@ -203,16 +203,20 @@ example (P : IntegralPresentation Λ) (i : Fin d) :
     (P.carrierEquiv (P.basis i) : Fin d → ℚ) i = 1 := by
   simp
 
-variable [DiscreteTopology Λ] [IsZLattice ℝ Λ]
-
 /-- Every integral full lattice in `ℝ^d` has an integral presentation: a `ℤ`-basis indexed by
-`Fin d`, together with the integer matrix of the inner products of its vectors. -/
-theorem nonempty_of_isIntegral (h : ZLattice.IsIntegral Λ) : Nonempty (IntegralPresentation Λ) := by
+`Fin d`, together with the integer matrix of the inner products of its vectors.  An integral
+lattice is discrete (`ZLattice.IsIntegral.discreteTopology`), so fullness is stated for that
+topology and no separate discreteness hypothesis is needed. -/
+theorem nonempty_of_isIntegral (h : ZLattice.IsIntegral Λ)
+    [haveI := h.discreteTopology; IsZLattice ℝ Λ] : Nonempty (IntegralPresentation Λ) := by
+  have := h.discreteTopology
   have := ZLattice.module_free ℝ Λ
   have := ZLattice.module_finite ℝ Λ
   let b : Basis (Fin d) ℤ Λ :=
     Module.finBasisOfFinrankEq ℤ Λ ((ZLattice.rank ℝ Λ).trans finrank_euclideanSpace_fin)
   exact ⟨ofBasis b (fun i j ↦ h.integralForm (b i) (b j)) fun i j ↦ h.integralForm_cast _ _⟩
+
+variable [DiscreteTopology Λ] [IsZLattice ℝ Λ]
 
 /-- The presentation basis, carried into the rational model, has Gram matrix `P.gram`. -/
 private theorem gramMatrix_ratModel (P : IntegralPresentation Λ) :
