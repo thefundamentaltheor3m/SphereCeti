@@ -180,7 +180,7 @@ def collect(args, project, client, *, assess_review=mathematical_scope, evidence
                     return prepare(prepared, selected, {**refs, 'head': head, 'base': base}, cache,
                                    root / 'workspace', root / 'engine')
             carried, ev['carry_attempts'] = carry_review(repo, comments, context, policy, current, approve,
-                                                         pr['user']['id'], replay)
+                                                         pr['user']['id'], replay, current_review=review)
             if carried is not None:
                 review = carried
     ev.update(context=context, review=review)
@@ -196,12 +196,17 @@ def collect(args, project, client, *, assess_review=mathematical_scope, evidence
     return ev
 
 
-def carry_review(repo, comments, context, policy, current, approve, author, replay):
+NOT_APPROVING = 'review requests changes or lacks an approval'
+
+
+def carry_review(repo, comments, context, policy, current, approve, author, replay, *, current_review):
     """A review on an older head that carries over to this head through update-branch merges only.
 
     Candidates are authorized, complete, non-advisory records on other heads, newest first. Each
     must pass carry_over's rule; its record is then assessed unchanged against the older head's
     context replayed at current main, so its own bindings, contests and verdicts still apply.
+    Every authorized reviewer's latest official record on this head must still approve: one that
+    does not (`current_review`, this head's own assessment) blocks every carry-over.
     Returns (review or None, attempts with precise reasons).
     """
     heads = {}
@@ -209,6 +214,9 @@ def carry_review(repo, comments, context, policy, current, approve, author, repl
         if (record['head'] != context['head'] and not record['advisory'] and record['completion'] == 'complete'
                 and record['execution_mode'] in ('commit', 'manual')):
             heads.setdefault(record['head'], []).append(record)
+    refusing = sorted(r.split(': ', 1)[0] for r in current_review.get('reasons') or []
+                      if r.endswith(': ' + NOT_APPROVING))
+    refused = 'a later record on the current head does not approve: ' + ', '.join(refusing)
     attempts, source = [], GitSource(repo)
     for older, records in heads.items():
         if has_commit(repo, older):
@@ -223,6 +231,9 @@ def carry_review(repo, comments, context, policy, current, approve, author, repl
                                 'e.g. after a force-push); its review cannot carry over'}
         attempts.append(result)
         if not result['carried']:
+            continue
+        if refusing:
+            result.update(carried=False, reason=refused)
             continue
         denied = []
         for base in dict.fromkeys(r['base'] for r in records):

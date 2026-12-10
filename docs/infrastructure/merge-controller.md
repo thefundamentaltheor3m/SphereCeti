@@ -196,7 +196,9 @@ APPROVE on head H1 carries over to the current head H2 only if all of these hold
 
 In the decision, a carried record must also still be accepted: its context for H1 is replayed at
 current main and checked by the unchanged record reader, so its bindings, verdicts and contests
-apply as before. Any doubt means no carry-over, and the reason is reported: an extra commit, a
+apply as before. Every authorized reviewer's latest official record on H2 must still approve: one
+that does not blocks every carry-over (`a later record on the current head does not approve`). Any
+doubt means no carry-over, and the reason is reported: an extra commit, a
 non-main parent, a changed input, an unreadable or truncated tree listing, or an H1 that the
 fetched history of H2 no longer reaches (for a fork, after a force-push). The decision reports
 `carried_from` and the merges in `official_review` and `review_inputs`; the controller's formal
