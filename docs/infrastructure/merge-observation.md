@@ -27,9 +27,13 @@ sphereceti merge-observe 1 --source-repo /path/to/SphereCeti \
 ```
 
 The command obtains PR/main identities from GitHub. Local source paths only supply immutable
-Git objects; they cannot select the approved revision or replace policy. Missing source objects
-are errors when a local store was explicitly provided. Otherwise a source-only cache fetches
-exact revisions. No candidate code is executed, and no Lean build or provider runs in this command.
+Git objects; they cannot select the approved revision or replace policy. A missing main or base
+commit is an error when a local store was explicitly provided. Otherwise a source-only cache fetches
+exact revisions. The PR head is different: a fork PR's head is in the base repository only under
+`refs/pull/N/head`, which a branch fetch (such as the merge controller's checkout of main) never
+copies. When the store lacks the head, the cache serves the PR: it fetches main and the base by
+exact commit and the head through `refs/pull/N/head`, which must name exactly the head GitHub
+reported. No candidate code is executed, and no Lean build or provider runs in this command.
 The cache is the only local write surface; the source checkout and reports are not changed.
 Mathematical-scope review evidence uses #11's existing bounded source materialization. Protected
 PRs skip dependency materialization and review-engine preparation entirely.
