@@ -6,7 +6,7 @@ Authors: SphereCeti contributors
 
 module
 
-public import SphereCeti.Contour.SegmentChangeOfVariables
+public import SphereCeti.Contour.Segment.ChangeOfVariables
 public import SphereCeti.Contour.Wedge
 
 import Mathlib.Analysis.Calculus.AddTorsor.AffineMap
