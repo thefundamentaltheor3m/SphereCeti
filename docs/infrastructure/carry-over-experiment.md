@@ -181,6 +181,16 @@ state directory is per operator. Each entry has:
   (4 local modules). Prediction: rerun reuse, scope, api-design, generality and placement; carry
   correctness, attribution, naming, documentation and proof-quality. Today's rule: rerun
   everything.
-- **#188** (to log after #243 lands): its last official record is on `bc4dd41`, and the PR has since
-  gained fix commits. A read-only run now predicts rerun everything: the PR's own diff changed
-  (`58603a3` is not an update-branch merge).
+
+  **Compared** with the re-review at `c105720` (record
+  [7597130692](https://github.com/thefundamentaltheor3m/SphereCeti/pull/243#issuecomment-7597130692)):
+  four of the five carried verdicts were confirmed, and all five reruns came back unchanged. The
+  fifth carried verdict, documentation, was **missed**: it turned from approve to request changes on
+  the `lattice_discrete` docstring (`SphereCeti/E8/Lattice.lean:343`). That line was already
+  present and approved at `be6b6ad`. Its content and the library change are unrelated, so this miss
+  is reviewer variance on unchanged input rather than an effect of the library change. A carried
+  verdict would also have carried the earlier review's oversight. Carrying would have saved
+  5 rubric runs, about $0.39 and 93 s.
+- **#188** (logged before its re-review at `3e0cb23`): its last official record is on `bc4dd41`, and
+  the PR has since gained fix commits. Predicted rerun everything, because the PR's own diff changed
+  (`58603a3` is not an update-branch merge). This matches today's rule.
