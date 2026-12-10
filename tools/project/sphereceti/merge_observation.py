@@ -8,6 +8,7 @@ import hashlib
 import json
 from pathlib import Path
 import shutil
+import subprocess
 import tempfile
 from types import SimpleNamespace
 from urllib.parse import quote
@@ -17,7 +18,8 @@ from .gate import blob, evaluate, tree
 from .local_review import has_commit, prepare, pull_source
 from .merge_checks import assess_checks, latest_statuses, parse_checks, run_reference
 from .review_post import GitHub
-from .carry_over import GitSource, carry
+from .carry_over import (GitSource, carry, changed_since, currency, merged_test, merged_tree, relaxed_policy, rows,
+                         switched_on)
 from .review_records import RecordError, assess_records, collect_records
 
 
@@ -81,6 +83,8 @@ def decide(context, scope, review, checks, pr, policy, *, current_main):
     for key in ('repository', 'head', 'base', 'diff_base', 'dependency_digest', 'tooling'):
         if scope.get(key) != context.get(key): reasons.append(f'scope has a mismatched {key}')
     if review.get('review_safe') is not True: reasons += review.get('reasons') or ['authorized review is not safe']
+    elif (review.get('currency') or {}).get('satisfied') is False:
+        reasons += review['currency']['reasons']  # A relaxed carry-over still needs its reuse re-review.
     for key in ('repository', 'pr', 'head'):
         if review.get(key) != context.get(key): reasons.append(f'review has a mismatched {key}')
     if checks.get('passed') is not True: reasons += checks.get('reasons') or ['trusted build/scope checks did not pass']
@@ -170,6 +174,15 @@ def collect(args, project, client, *, assess_review=mathematical_scope, evidence
         comments = ev['comments'] = client.comments(project.repository, args.pr)
         approve = lambda rev:client.approved_revision(project.repository, rev, current)
         review = assess_records(comments, context, policy, approve, pr['user']['id'])
+        # The relaxed rule's view of this head (scoped re-reviews counted). With the switch off it
+        # only feeds `relaxed_carry_over_prediction`, never the decision.
+        predicted = review
+        if not switched_on(policy):
+            try:
+                predicted = assess_records(comments, context, relaxed_policy(policy), approve, pr['user']['id'])
+            except (RecordError, ValueError, KeyError, TypeError):
+                predicted = {}  # No prediction; the decision never depends on it.
+        ev['predicted_review'] = predicted
         if review.get('review_safe') is not True:
             def replay(head, base):
                 # The older head's context at current main, exactly as a review of it would bind now.
@@ -180,7 +193,8 @@ def collect(args, project, client, *, assess_review=mathematical_scope, evidence
                     return prepare(prepared, selected, {**refs, 'head': head, 'base': base}, cache,
                                    root / 'workspace', root / 'engine')
             carried, ev['carry_attempts'] = carry_review(repo, comments, context, policy, current, approve,
-                                                         pr['user']['id'], replay)
+                                                         pr['user']['id'], replay, current_review=review,
+                                                         predicted=predicted)
             if carried is not None:
                 review = carried
     ev.update(context=context, review=review)
@@ -196,43 +210,98 @@ def collect(args, project, client, *, assess_review=mathematical_scope, evidence
     return ev
 
 
-def carry_review(repo, comments, context, policy, current, approve, author, replay):
+NOT_APPROVING = 'review requests changes or lacks an approval'
+
+
+def carry_review(repo, comments, context, policy, current, approve, author, replay, current_review=None,
+                 predicted=None):
     """A review on an older head that carries over to this head through update-branch merges only.
 
     Candidates are authorized, complete, non-advisory records on other heads, newest first. Each
     must pass carry_over's rule; its record is then assessed unchanged against the older head's
     context replayed at current main, so its own bindings, contests and verdicts still apply.
-    Returns (review or None, attempts with precise reasons).
+    With the policy switch `relaxed_carry_over` on, a review also carries under the relaxed rule
+    (carry_over rule `reuse-only`), with `currency` saying which verdicts stand and whether a
+    current reuse re-review on this head approves, and a record on this head that does not
+    approve (`current_review`) blocks every carry-over. With the switch off the result is today's;
+    an attempt the relaxed rule would carry gets a `prediction` only (`predicted` is the relaxed
+    rule's assessment of this head). Returns (review or None, attempts with precise reasons).
     """
     heads = {}
     for _, (_, record) in sorted(collect_records(comments, context, policy).items(), reverse=True):
         if (record['head'] != context['head'] and not record['advisory'] and record['completion'] == 'complete'
                 and record['execution_mode'] in ('commit', 'manual')):
             heads.setdefault(record['head'], []).append(record)
-    attempts, source = [], GitSource(repo)
-    for older, records in heads.items():
-        if has_commit(repo, older):
-            result = carry(source, older, context['head'], current, [r['tooling_revision'] for r in records])
-        else:
-            # Only the current head's history is fetched (for a fork, through refs/pull/N/head). A head
-            # outside it, such as one force-pushed away, is no update-branch ancestor, so nothing carries.
-            result = {'carried': False, 'from': older, 'to': context['head'], 'via': [], 'changed_inputs': {},
-                      'library_root_only': False, 'unrelated_changes': [],
-                      'reason': f"the reviewed head {older[:12]} is not reachable from the current head "
-                                f"{context['head'][:12]} (refs/pull/{context['pr']}/head no longer contains it, "
-                                'e.g. after a force-push); its review cannot carry over'}
-        attempts.append(result)
-        if not result['carried']:
-            continue
-        denied = []
-        for base in dict.fromkeys(r['base'] for r in records):
-            review = assess_records(comments, replay(older, base), policy, approve, author)
-            if review.get('review_safe') is True:
-                review.update(head=context['head'], carried_from=older, carry=result)
-                return review, attempts
-            denied += review.get('reasons') or []
-        result.update(carried=False, reason=f'the review of {older[:12]} is not accepted: ' + '; '.join(denied[:3]))
+    attempts, source, on = [], GitSource(repo), switched_on(policy)
+    seen = predicted or current_review or {}
+    refusing = sorted(r.split(': ', 1)[0] for r in seen.get('reasons') or [] if r.endswith(': ' + NOT_APPROVING))
+    refused = 'a later record on the current head does not approve: ' + ', '.join(refusing)
+    with merged_tree(repo, current, context['head']) as merged:
+        library = merged_test(merged)
+        for older, records in heads.items():
+            if has_commit(repo, older):
+                result = carry(source, older, context['head'], current, [r['tooling_revision'] for r in records],
+                               bases=[r['base'] for r in records], library=library, relax=True)
+            else:
+                # Only the current head's history is fetched (for a fork, through refs/pull/N/head). A head
+                # outside it, such as one force-pushed away, is no update-branch ancestor, so nothing carries.
+                result = {'carried': False, 'from': older, 'to': context['head'], 'via': [], 'changed_inputs': {},
+                          'library_root_only': False, 'unrelated_changes': [], 'same_change': False, 'rule': None,
+                          'library': None,
+                          'reason': f"the reviewed head {older[:12]} is not reachable from the current head "
+                                    f"{context['head'][:12]} (refs/pull/{context['pr']}/head no longer contains it, "
+                                    'e.g. after a force-push); its review cannot carry over'}
+            attempts.append(result)
+            if not result['carried'] and result['rule'] != 'reuse-only':
+                continue
+            if not on and not result['carried']:
+                # Today's rule does not carry this review; report what the relaxed rule would do. A
+                # failure here leaves only the prediction out, never the decision.
+                try:
+                    for base in dict.fromkeys(r['base'] for r in records):
+                        older_review = assess_records(comments, replay(older, base), relaxed_policy(policy), approve,
+                                                      author)
+                        if older_review.get('review_safe') is True:
+                            result['prediction'] = relaxed(comments, context, policy, older_review, seen, source,
+                                                           current, author, result, library)
+                            if refusing:
+                                result['prediction'].update(satisfied=False, ran_again=[],
+                                                            reasons=[refused] + result['prediction']['reasons'])
+                            break
+                except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as error:
+                    result['prediction_error'] = str(error)
+                continue
+            if on and refusing:
+                result.update(carried=False, rule=None, reason=refused)
+                continue
+            denied = []
+            for base in dict.fromkeys(r['base'] for r in records):
+                review = assess_records(comments, replay(older, base), policy, approve, author)
+                if review.get('review_safe') is True:
+                    review.update(head=context['head'], carried_from=older, carry=result)
+                    if not result['carried']:
+                        review.update(rescoped=seen.get('rescoped') or {},
+                                      currency=relaxed(comments, context, policy, review, seen, source, current,
+                                                       author, result, library))
+                    return review, attempts
+                denied += review.get('reasons') or []
+            result.update(carried=False, rule=None,
+                          reason=f'the review of {older[:12]} is not accepted: ' + '; '.join(denied[:3]))
     return None, attempts
+
+
+def relaxed(comments, context, policy, review, now, source, current, author, result, library):
+    """carry_over.currency for a review carried under the relaxed rule: the carried complete records,
+    and the scoped re-reviews on the current head that the record reader accepted there."""
+    records = collect_records(comments, context, policy)
+    full = [records[c][1] for c in sorted(review['selected_comments'].values()) if c in records]
+    denied = {r.split(': ', 1)[0] for r in now.get('reasons') or [] if ': ' in r}
+    rescoped = [(actor, cid, records[cid][1]) for actor, cid in sorted((now.get('rescoped') or {}).items())
+                if cid in records and actor not in denied]
+    own = [r[0] for r in rows(source, source.merge_base(current, context['head']), context['head'])]
+    return currency(full, rescoped, author=f'user:{author}', identical=(result['same_change'], result['reason']),
+                    changed=lambda revisions: changed_since(source, revisions, current),
+                    library=lambda paths: library(own, paths))
 
 
 def observe(args, project, *, client=None):

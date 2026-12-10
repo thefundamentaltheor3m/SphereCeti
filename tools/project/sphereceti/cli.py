@@ -401,6 +401,11 @@ def main(argv: list[str] | None = None) -> int:
                 preferences = first_run(provider=args.provider)
             except (SetupError, ConfigError, OSError) as error:
                 parser.exit(2, f"sphereceti: {error}\n")
+        if args.rubrics is None:
+            # Before the claim and the plan line, so both say what runs: only reuse when the relaxed
+            # carry-over rule says every other verdict stands on this head.
+            from .local_review import default_rubrics
+            args.rubrics = default_rubrics(args, project, policy, announce=say)
         try:
             report = run_claimed(args, project, preferences,
                                  wrap=lambda inner: announcing(preferences, say, planned, inner=inner),

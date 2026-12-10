@@ -404,4 +404,114 @@ class PublishedRecordTests(unittest.TestCase):
                     parse_record(c['body'] + ' ')
 
 
+def scoped(verdict='approve', **change):
+    """A scoped reuse re-review result (the relaxed carry-over rule): partial, official."""
+    r = {**result(), 'completion': 'partial', 'execution_mode': 'manual', 'scope': ['reuse'], **change}
+    r['verdicts'] = {k: 'approve' for k in RUBRICS} | {'reuse': verdict}
+    return r
+
+
+class ScopedRecordTests(unittest.TestCase):
+    """Schema 2: an official partial record for exactly its scope, combined with a complete record."""
+
+    def setUp(self):
+        self.context = result()
+        self.policy = replace(parse_policy(resource_text('automation.toml')), posting=True,
+                              authorized_reviewers=('user:7', 'user:8'), relaxed_carry_over=True)
+
+    def assess(self, comments, policy=None):
+        return assess_records(comments, self.context, policy or self.policy, lambda rev: rev == '1' * 40, 99)
+
+    def test_with_the_switch_off_scoped_records_are_skipped_like_any_partial_record(self):
+        self.assertFalse(parse_policy(resource_text('automation.toml')).relaxed_carry_over)  # off by default
+        off = replace(self.policy, relaxed_carry_over=False)
+        full, _ = comment(number=10, actor=7)
+        for verdict in ('approve', 'request_changes'):
+            with self.subTest(verdict=verdict):
+                reuse, _ = comment(scoped(verdict), number=11, actor=8)
+                outcome = self.assess([full, reuse], off)
+                self.assertTrue(outcome['review_safe'], outcome['reasons'])
+                self.assertEqual(outcome['rescoped'], {})
+        r = result();r['verdicts']['reuse'] = 'request_changes'
+        finding, _ = comment(r, number=10, actor=7)
+        reuse, _ = comment(scoped(), number=11, actor=7)
+        self.assertFalse(self.assess([finding, reuse], off)['review_safe'])  # no override when off
+
+    def test_a_scoped_record_is_schema_2_official_and_decides_only_its_scope(self):
+        record, body = make_record(scoped())
+        self.assertEqual((record['schema_version'], record['rubrics'], record['completion'], record['advisory']),
+                         (2, ['reuse'], 'partial', False))
+        self.assertEqual(record['verdicts'], {r: 'approve' if r == 'reuse' else 'absent' for r in RUBRICS})
+        self.assertEqual(set(record['contests_through'].values()), {0})
+        self.assertEqual(parse_record(body), record)
+        self.assertIn('Scoped re-review: reuse approves.', body)
+        self.assertNotIn('Advisory record', body)
+        # Complete records stay schema 1, unchanged for schema-1 readers.
+        self.assertEqual(make_record(result())[0]['schema_version'], 1)
+        self.assertNotIn('rubrics', make_record(result())[0])
+
+    def test_other_subsets_and_unfinished_runs_stay_advisory(self):
+        plain, _ = make_record({**result(), 'completion': 'partial'})  # e.g. --rubrics naming, or a stopped run
+        self.assertEqual((plain['schema_version'], plain['advisory']), (1, True))
+        for change in ({'scope': ['naming']}, {'scope': ['reuse', 'naming']}, {'completion': 'complete'}):
+            with self.subTest(change=change), self.assertRaises(RecordError):
+                make_record(scoped(**change))
+        prospective, _ = make_record(scoped(tooling_approved=False))
+        self.assertTrue(prospective['advisory'])
+
+    def test_invalid_scoped_metadata_is_refused(self):
+        record, _ = make_record(scoped())
+        from sphereceti.review_records import validate_metadata
+        for change in ({'verdicts': {**record['verdicts'], 'naming': 'approve'}},
+                       {'contests_through': {**record['contests_through'], 'naming': 5}},
+                       {'rubrics': list(RUBRICS)}, {'rubrics': []}, {'rubrics': ['naming', 'reuse']},
+                       {'completion': 'complete'}, {'schema_version': 1}):
+            with self.subTest(change=list(change)), self.assertRaises(RecordError):
+                validate_metadata({**record, **change})
+        without = {k: v for k, v in record.items() if k != 'rubrics'}
+        with self.assertRaises(RecordError):
+            validate_metadata(without)  # schema 2 needs its scope
+
+    def test_a_complete_record_and_a_reuse_re_review_combine(self):
+        full, _ = comment(number=10, actor=7)
+        reuse, _ = comment(scoped(), number=11, actor=8)
+        outcome = self.assess([full, reuse])
+        self.assertTrue(outcome['review_safe'], outcome['reasons'])
+        self.assertEqual((outcome['selected_comments'], outcome['rescoped']), ({'user:7': 10}, {'user:8': 11}))
+
+    def test_a_later_non_approving_record_on_the_head_still_blocks(self):
+        full, _ = comment(number=10, actor=7)
+        for actor in (7, 8):  # the same reviewer, or another
+            with self.subTest(actor=actor):
+                reuse, _ = comment(scoped('request_changes'), number=11, actor=actor)
+                outcome = self.assess([full, reuse])
+                self.assertFalse(outcome['review_safe'])
+                self.assertIn(f'user:{actor}: review requests changes or lacks an approval', outcome['reasons'])
+        # A newer complete record supersedes the scoped one: its findings block, its reuse verdict counts.
+        reuse, _ = comment(scoped(), number=11, actor=7)
+        r = result();r['verdicts']['naming'] = 'request_changes'
+        newer, _ = comment(r, number=12, actor=7)
+        outcome = self.assess([full, reuse, newer])
+        self.assertFalse(outcome['review_safe']);self.assertEqual(outcome['rescoped'], {})
+
+    def test_the_fresh_reuse_verdict_overrides_the_same_reviewers_earlier_one(self):
+        r = result();r['verdicts']['reuse'] = 'request_changes'
+        full, _ = comment(r, number=10, actor=7)
+        self.assertFalse(self.assess([full])['review_safe'])
+        reuse, _ = comment(scoped(), number=11, actor=7)
+        self.assertTrue(self.assess([full, reuse])['review_safe'])
+        # Another reviewer's approval never overrides a reviewer's own finding.
+        other, _ = comment(scoped(), number=11, actor=8)
+        self.assertFalse(self.assess([full, other])['review_safe'])
+
+    def test_a_scoped_record_alone_or_stale_is_not_a_review(self):
+        reuse, _ = comment(scoped(), number=11, actor=8)
+        outcome = self.assess([reuse])
+        self.assertEqual(outcome['reasons'], ['no complete authorized review'])
+        self.assertEqual(outcome['rescoped'], {'user:8': 11})
+        full, _ = comment(number=10, actor=7)
+        stale, _ = comment(scoped(base='4' * 40), number=11, actor=8)
+        self.assertIn('user:8: scoped re-review (reuse): stale base', self.assess([full, stale])['reasons'])
+
+
 if __name__=='__main__':unittest.main()

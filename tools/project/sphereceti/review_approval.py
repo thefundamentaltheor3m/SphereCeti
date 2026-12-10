@@ -85,16 +85,28 @@ class Approval:
         posted = result.get("publication") or {}
         if posted.get("state") != "confirmed" or posted.get("identity") != self.user:
             return no("the review record was not posted under your identity")
-        if result.get("completion") != "complete" or result.get("stop_reason") or \
-                any(result.get("verdicts", {}).get(r) != "approve" for r in RUBRICS):
-            failing = [r for r in RUBRICS if result.get("verdicts", {}).get(r) != "approve"]
+        # A scoped re-review (the relaxed carry-over rule) approves only its scope; the decision in
+        # step 2 then requires the carried verdicts and its currency.
+        scope = tuple(result.get("scope") or ())
+        expected = "partial" if scope else "complete"
+        if result.get("completion") != expected or result.get("stop_reason") or \
+                any(result.get("verdicts", {}).get(r) != "approve" for r in scope or RUBRICS):
+            failing = [r for r in scope or RUBRICS if result.get("verdicts", {}).get(r) != "approve"]
             return no("not all rubrics approve" + (f" ({', '.join(failing)})" if failing else ""))
         # 1. Confirmed readback through the official reader, for the exact head and base.
         comments = client.comments(repo, number)
         outcome = assess_records(comments, report, self.policy,
                                  lambda rev: client.approved_revision(repo, rev, report["tooling"]),
                                  int(self.author.split(":")[1]))
-        if (not outcome["review_safe"] or outcome["head"] != report["head"]
+        if scope:
+            # On an update-branch head the complete record is on the older head, so only your own
+            # record is read back here; the decision below accepts the carried combination.
+            yours = [r for r in outcome["reasons"] if r.startswith(self.user + ": ")]
+            if (yours or outcome["head"] != report["head"]
+                    or outcome.get("rescoped", {}).get(self.user) != posted["comment_id"]):
+                return no("readback did not accept your scoped record for this head and base: " +
+                          ("; ".join(yours) or "another record is selected"))
+        elif (not outcome["review_safe"] or outcome["head"] != report["head"]
                 or outcome["selected_comments"].get(self.user) != posted["comment_id"]):
             return no("readback did not accept your record for this head and base: " +
                       ("; ".join(outcome["reasons"]) or "another record is selected"))
@@ -122,7 +134,10 @@ class Approval:
         # 4. One formal APPROVE on the exact head. An ambiguous POST is reported, never retried.
         record = f"https://github.com/{repo}/pull/{number}#issuecomment-{posted['comment_id']}"
         body = (f"Approved after an all-green SphereCeti review of {report['head'][:7]} ({record}) "
-                "and a passing auto-approval decision. Merging is a separate CI step.")
+                "and a passing auto-approval decision. Merging is a separate CI step." if not scope else
+                f"Approved after a {', '.join(scope)} re-review of {report['head'][:7]} ({record}), with the other "
+                "verdicts carried over under the relaxed carry-over rule, and a passing auto-approval decision. "
+                "Merging is a separate CI step.")
         try:
             review = client.call(f"repos/{repo}/pulls/{number}/reviews",
                                  payload={"commit_id": report["head"], "event": "APPROVE", "body": body})

@@ -12,7 +12,7 @@ import hashlib
 import json
 import re
 
-from .local_review import RUBRICS, UPSTREAM
+from .local_review import RESCOPES, RUBRICS, UPSTREAM
 
 MARKER = "<!--sphereceti-review:v1 "
 CONTEST = "<!--sphereceti-contest:v1 "
@@ -23,6 +23,10 @@ BINDINGS = ("repository", "pr", "head", "base", "diff_base", "dependency_digest"
             "policy_digest", "review_context_digest", "description_digest")
 FIELDS = {*BINDINGS, "schema_version", "tooling_revision", "completion", "execution_mode",
           "advisory", "verdicts", "contests_through", "body_sha256", "record_id"}
+# Schema 2 is schema 1 plus `rubrics`, the scope of a scoped re-review (`completion: partial`).
+# Complete records stay schema 1, so readers of schema 1 read them unchanged; a schema-1 reader
+# refuses a schema-2 record ("unsupported record schema"), which only ever blocks.
+SCOPED_FIELDS = FIELDS | {"rubrics"}
 SIZE_LIMIT = 60000  # UTF-8 bytes of a whole record comment; GitHub allows 65536 characters.
 RUBRIC_SOURCE = f"https://github.com/TauCetiProject/TauCetiReview/blob/{UPSTREAM}/rubrics/"
 ICON = {"approve": "✅", "request_changes": "🟡", "block": "⛔", "error": "⚠️", "absent": "▫️"}
@@ -210,7 +214,7 @@ def first_sentence(text, cap=200):
 
 def advisory_reasons(result):
     reasons = []
-    if result["completion"] != "complete":
+    if result["completion"] != "complete" and not official_scope(result):
         reasons.append(f"completion is {result['completion']}")
     if result["execution_mode"] not in ("commit", "manual"):
         reasons.append(f"{result['execution_mode']} mode")
@@ -223,6 +227,30 @@ def advisory_reasons(result):
     if result["config_differences"]:
         reasons.append("candidate configuration differs: " + ", ".join(map(str, result["config_differences"])))
     return reasons or ["missing approved evidence"]
+
+
+def scope_of(record):
+    """The rubrics a record decides: its `rubrics` (a scoped re-review), else all ten."""
+    return tuple(record.get("rubrics") or RUBRICS)
+
+
+def official_scope(result) -> bool:
+    """Whether a partial run is a scoped re-review that counts: one of RESCOPES, every rubric of it run."""
+    return (result.get("completion") == "partial" and tuple(result.get("scope") or ()) in RESCOPES)
+
+
+def scoped_overall(verdicts, scope):
+    named = ", ".join(scope)
+    pending = [r for r in scope if verdicts.get(r) != "approve"]
+    if not pending:
+        headline = f"✅ **Scoped re-review: {named} approves.**"
+    else:
+        states = {verdicts.get(r) for r in pending}
+        icon = "⛔" if "block" in states else "🟡" if "request_changes" in states else "⚠️"
+        headline = (f"{icon} **Scoped re-review: changes requested:** " +
+                    ", ".join(f"{r} ({SHORT.get(verdicts.get(r), 'unknown')})" for r in pending) + ".")
+    return (headline + f" Only {named} was re-run on this head; the other {len(RUBRICS) - len(scope)} verdicts "
+            "come from an earlier complete record that carries over (the relaxed carry-over rule).")
 
 
 def overall(verdicts):
@@ -286,7 +314,8 @@ def render_body(result, advisory, cap=None, details=True):
     if advisory:
         lines += ["> [!WARNING]", "> **Advisory record; it cannot count as an authorized review:** "
                   + inline("; ".join(advisory_reasons(result))) + ".", ""]
-    lines += [overall(verdicts), "",
+    scope = tuple(result.get("scope") or ())
+    lines += [scoped_overall(verdicts, scope) if scope else overall(verdicts), "",
               "Publication identity is verified from GitHub's API; only a currently authorized "
               "publisher's record counts. This record alone never authorizes a merge.", "",
               "| | rubric | verdict | summary |", "|---|---|---|---|"]
@@ -334,7 +363,8 @@ def render_body(result, advisory, cap=None, details=True):
 
 def is_advisory(result) -> bool:
     """The record's own `advisory` field, as make_record sets it."""
-    return not (result["completion"] == "complete" and result["execution_mode"] in ("commit", "manual")
+    return not ((result["completion"] == "complete" or official_scope(result))
+                and result["execution_mode"] in ("commit", "manual")
                 and result["tooling_approved"] and result["installed_tooling_matches_T"]
                 and not result["missing_context"] and not result["config_differences"])
 
@@ -342,15 +372,24 @@ def is_advisory(result) -> bool:
 def make_record(result):
     """A local record is an attestation proposal. Only API-authenticated publication can qualify."""
     advisory = is_advisory(result)
+    scope = list(result.get("scope") or ())
+    if scope and not official_scope(result):
+        raise RecordError("a record scope must be an official scoped re-review")
+    if scope:
+        # A scoped record decides only its scope: the rubrics outside it are absent, with no watermark.
+        result = {**result, "verdicts": {r: result["verdicts"].get(r) if r in scope else "absent" for r in RUBRICS},
+                  "reviews": {r: (result.get("reviews") or {}).get(r) or {} for r in scope}}
     # Shorten provider fields deterministically, then drop details, until the comment fits.
     for cap, details in [*((cap, True) for cap in FIELD_CAPS), (None, False)]:
         body = render_body(result, advisory, cap, details)
         record = {k: result[k] for k in BINDINGS}
-        record.update(schema_version=1, tooling_revision=result["tooling"],
+        record.update(schema_version=2 if scope else 1, tooling_revision=result["tooling"],
                       completion=result["completion"], execution_mode=result["execution_mode"],
                       advisory=advisory, verdicts=result["verdicts"],
                       contests_through={r: result.get("reviews", {}).get(r, {}).get("last_reply_seen", 0) or 0
                                         for r in RUBRICS}, body_sha256=sha(body))
+        if scope:
+            record["rubrics"] = scope
         record["record_id"] = sha(canonical(record))
         encoded = base64.b64encode(canonical(record).encode()).decode()
         rendered = MARKER + encoded + "-->\n\n" + body
@@ -377,7 +416,8 @@ def parse_record(body):
 
 def validate_metadata(record):
     """Check metadata integrity only; neither authenticate a publisher nor verify omitted prose."""
-    if not isinstance(record, dict) or set(record) != FIELDS or type(record["schema_version"]) is not int or record["schema_version"] != 1:
+    if (not isinstance(record, dict) or type(record.get("schema_version")) is not int
+            or (record["schema_version"], set(record)) not in ((1, FIELDS), (2, SCOPED_FIELDS))):
         raise RecordError("unsupported record schema")
     if type(record["pr"]) is not int or record["pr"] <= 0 or not isinstance(record["repository"], str):
         raise RecordError("invalid repository/PR binding")
@@ -397,6 +437,13 @@ def validate_metadata(record):
     marks = record["contests_through"]
     if not isinstance(marks, dict) or set(marks) != set(RUBRICS) or any(type(v) is not int or v < 0 for v in marks.values()):
         raise RecordError("invalid contest watermarks")
+    if record["schema_version"] == 2:
+        scope = record["rubrics"]
+        if (not isinstance(scope, list) or not scope or any(not isinstance(r, str) for r in scope)
+                or scope != [r for r in RUBRICS if r in scope] or len(scope) == len(RUBRICS)
+                or record["completion"] != "partial"
+                or any(record["verdicts"][r] != "absent" or marks[r] for r in RUBRICS if r not in scope)):
+            raise RecordError("invalid record scope")
     if record["record_id"] != sha(canonical({k:v for k,v in record.items() if k != "record_id"})):
         raise RecordError("record or rendered body digest mismatch")
     return record
@@ -563,50 +610,87 @@ def collect_records(comments, context, policy):
 
 
 def assess_records(comments, context, policy, approved_revision, author_id):
-    """Review evidence only. Scope, trusted CI producer checks, and merging remain separate gates."""
+    """Review evidence only. Scope, trusted CI producer checks, and merging remain separate gates.
+
+    Every authorized reviewer's latest official record on the current head must be accepted and
+    approve. An official record is complete (all ten rubrics), or, only with the experimental
+    policy switch `relaxed_carry_over` on, a scoped re-review (RESCOPES) that decides only its
+    scope. Per reviewer, a scoped record newer than their latest complete record then overrides
+    that record's verdicts and contest watermarks on its scope (`rescoped`); a newer complete
+    record supersedes both. A non-approving record, complete or scoped, blocks. At least one
+    complete record is required; whether a scoped record's verdict is current at main is
+    carry_over.currency's question. With the switch off, a scoped record is skipped like any
+    partial record, and the result is today's.
+    """
+    rescoping = getattr(policy, "relaxed_carry_over", False) is True
     records = collect_records(comments, context, policy)
     replies = contests(comments, records, context, policy, author_id)
     # Author contests bind to any earlier record; only the contested publisher can answer them.
     carried = [c for c in directive_contests(comments, published_records(comments, context), context,
                                              policy, author_id) if not answered(c, records)]
-    latest = {}
+    latest, rescoped = {}, {}
     for c in sorted(comments, key=lambda c: c.get("id", 0)):
         actor = identity(c)
         if actor not in policy.authorized_reviewers or MARKER not in str(c.get("body", "")):
             continue
         if not intact(c, context["repository"], context["pr"]):
             latest[actor] = (c, None, ["edited or wrong-location record"])
+            rescoped.pop(actor, None)
             continue
         try:
             r = parse_record(c.get("body"))
         except (ValueError, TypeError):
             latest[actor] = (c, None, ["malformed authorized record"])
+            rescoped.pop(actor, None)
             continue
         if r["repository"] != context["repository"] or r["pr"] != context["pr"] or r["head"] != context["head"]:
             continue
-        if r["advisory"] or r["completion"] != "complete" or r["execution_mode"] not in ("commit", "manual"):
+        if r["advisory"] or r["execution_mode"] not in ("commit", "manual"):
             continue  # An advisory run cannot supersede an authorized decision.
-        reasons = []
-        if not intact(c, context["repository"], context["pr"]):
-            reasons.append("edited or wrong-location record")
-        reasons += [f"stale {k}" for k in BINDINGS if r[k] != context[k]]
-        if not approved_revision(r["tooling_revision"]):
-            reasons.append("unapproved tooling revision")
-        if any(v != "approve" for v in r["verdicts"].values()):
-            reasons.append("review requests changes or lacks an approval")
-        if any(mark >= c["id"] for mark in r["contests_through"].values()):
-            reasons.append("contest watermark is not older than the record")
-        if any(reply["publisher"] == actor and r["contests_through"][reply["rubric"]] < reply["id"] for reply in replies):
-            reasons.append("unresolved contest")
-        reasons += [f"unanswered contest on {c['rubric']} ({c['url']})" for c in carried if c["publisher"] == actor]
-        latest[actor] = (c, r, reasons)
+        if r["completion"] == "complete":
+            latest[actor] = (c, r, [])
+            rescoped.pop(actor, None)
+        elif rescoping and r["completion"] == "partial" and scope_of(r) in RESCOPES:
+            rescoped[actor] = (c, r)
+    for actor in latest.keys() | rescoped.keys():
+        held = [item[:2] for item in (latest.get(actor), rescoped.get(actor)) if item and item[1] is not None]
+        denied = list(latest[actor][2]) if actor in latest else []
+        # The verdict and watermark each rubric holds: the newest of this reviewer's records deciding it.
+        verdicts, marks = {}, {}
+        for c, r in held:
+            for rubric in scope_of(r):
+                verdicts[rubric], marks[rubric] = r["verdicts"][rubric], r["contests_through"][rubric]
+            label = "" if r["completion"] == "complete" else f"scoped re-review ({', '.join(scope_of(r))}): "
+            denied += [label + reason for reason in record_reasons(c, r, context, approved_revision)]
+        if any(v != "approve" for v in verdicts.values()):
+            denied.append("review requests changes or lacks an approval")
+        if any(reply["publisher"] == actor and reply["rubric"] in marks and marks[reply["rubric"]] < reply["id"]
+               for reply in replies):
+            denied.append("unresolved contest")
+        denied += [f"unanswered contest on {c['rubric']} ({c['url']})" for c in carried if c["publisher"] == actor]
+        if actor in latest:
+            latest[actor] = (latest[actor][0], latest[actor][1], list(dict.fromkeys(denied)))
+        else:
+            rescoped[actor] = (*rescoped[actor], list(dict.fromkeys(denied)))
     reasons = []
     if not context["tooling_approved"] or not context["installed_tooling_matches_T"] or context["missing_context"] or context["config_differences"]:
         reasons.append("current approved evidence is incomplete")
     if not latest:
         reasons.append("no complete authorized review")
-    for actor, (_, _, denied) in latest.items():
+    for actor in sorted(latest.keys() | rescoped.keys()):
+        denied = latest[actor][2] if actor in latest else rescoped[actor][2]
         reasons += [actor + ": " + reason for reason in denied]
     return {"review_safe": not reasons, "merge_eligible": False, "reasons": reasons,
             "selected_comments": {actor: item[0]["id"] for actor, item in latest.items()},
+            "rescoped": {actor: item[0]["id"] for actor, item in rescoped.items()},
             "contests": replies + carried, "repository": context["repository"], "pr": context["pr"], "head": context["head"]}
+
+
+def record_reasons(c, r, context, approved_revision):
+    """Why one official record on the current head is not accepted, apart from its verdicts and contests."""
+    reasons = [f"stale {k}" for k in BINDINGS if r[k] != context[k]]
+    if not approved_revision(r["tooling_revision"]):
+        reasons.append("unapproved tooling revision")
+    if any(mark >= c["id"] for mark in r["contests_through"].values()):
+        reasons.append("contest watermark is not older than the record")
+    return reasons

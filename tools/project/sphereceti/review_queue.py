@@ -15,11 +15,11 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 
-from .carry_over import ApiSource, carry, describe as carry_status
+from .carry_over import RERUN, ApiSource, carry, describe as carry_status, rescoped_records, reuse_current
 from .local_review import ReviewError
-from .review_records import CONTEST, MARKER, RecordError, intact, parse_record
+from .review_records import CONTEST, MARKER, RecordError, identity as identity_of, intact, parse_record
 from .review_claims import ClaimRefused, ClaimYielded, run_claimed
-from .review_select import not_ready_summary, readiness, review_state, waiting
+from .review_select import not_ready_summary, readiness, reuse_entry, reuse_only, review_state, waiting
 from .worker import WorkerError, plan, timestamp
 from .worker_cli import survey
 
@@ -150,7 +150,7 @@ def queue(project, policy, prefs, *, api=None, client=None, now=None, use_cache=
             raise RecordError("unknown review records")
         mine = my_records(comments, repository, number, actor)
         latest = mine[-1] if mine else None
-        carried = None
+        carried = reuse = None
         if latest and latest[1]["head"] != pr["head"]:
             # Only update-branch merges since your review, with the same change and no review input
             # changed on main: your review is current (carry_over), not a revision to re-review.
@@ -158,10 +158,23 @@ def queue(project, policy, prefs, *, api=None, client=None, now=None, use_cache=
                 if main_sha[0] is None:
                     main_sha[0] = client.call(f"repos/{repository}/commits/{project.default_branch}").get("sha")
                 result = carry(ApiSource(client, repository), latest[1]["head"], pr["head"], main_sha[0],
-                               [latest[1]["tooling_revision"]])
+                               [latest[1]["tooling_revision"]], bases=[latest[1]["base"]],
+                               relax=getattr(policy, "relaxed_carry_over", False) is True)
             except (RecordError, AttributeError):
                 result = {"carried": False}  # Unknown main: treat the PR as revised (fail closed).
             carried = carry_status(result) if result["carried"] else None
+            if not carried and result.get("rule") == "reuse-only":
+                # The relaxed rule: every verdict but reuse carries over. Findings you made on another
+                # rubric still wait on the author; otherwise a reuse re-review is due, unless one is current.
+                others = [r for r, v in latest[1]["verdicts"].items() if v in CHANGES and r not in RERUN]
+                scoped = [(c, r) for c, r in rescoped_records(comments, repository, number, pr["head"])
+                          if (c.get("user") or {}).get("login") and identity_of(c) in policy.authorized_reviewers]
+                author = pr["author"].casefold()
+                if others or reuse_current(client, repository, scoped, main_sha[0], lambda c: (
+                        (c.get("user") or {}).get("login") or "").casefold() == author):
+                    carried = carry_status(result)
+                else:
+                    reuse = result
         if latest and (latest[1]["head"] == pr["head"] or carried):
             rubrics = [r for r, v in latest[1]["verdicts"].items() if v in CHANGES]
             if rubrics:
@@ -200,6 +213,14 @@ def queue(project, policy, prefs, *, api=None, client=None, now=None, use_cache=
             return outcome()
         if number in blocked_numbers:
             return outcome()  # listed under "Blocked by a parent": review its stack root first
+        if reuse is not None:
+            found = {**reuse, "from": latest[1]["head"]}
+            extra = reuse_entry(found, number)
+            sections["revised"].append(entry(
+                "revised", pr, observed, f"{extra['reuse_only']}: {extra['command']}",
+                previous_head=latest[1]["head"], commits_since=None, history=None, author_replies=0, contests=0,
+                record_comment=latest[0]["id"], **extra))
+            return outcome()
         if latest and latest[1]["head"] != pr["head"] and not carried:
             old = latest[1]["head"]
             count, history = commits_since(client, repository, old, pr["head"])
@@ -222,6 +243,16 @@ def queue(project, policy, prefs, *, api=None, client=None, now=None, use_cache=
             done.append({"pr": number, "head": pr["head"], "code": state[0], "reason": state[1]})
             return outcome()
         scope = "ready" if pr["ci"] == pr.get("review_ci", pr["ci"]) else "ready (human-review scope)"
+        found = reuse_only(client, comments, repository, pr, policy)
+        if found:
+            # Main moved under an accepted review: only the reuse re-review is due on this head.
+            extra = reuse_entry(found, number)
+            name = "revised" if latest else "new"
+            sections[name].append(entry(name, pr, observed, f"{scope}; {extra['reuse_only']}: {extra['command']}",
+                                        **({"previous_head": latest[1]["head"], "commits_since": None, "history": None,
+                                            "author_replies": 0, "contests": 0, "record_comment": latest[0]["id"]}
+                                           if latest else {}), **extra))
+            return outcome()
         sections["new"].append(entry("new", pr, observed, scope + "; no review by you"))
         return outcome()
 
@@ -344,6 +375,8 @@ def next_command(report) -> str:
 def tags(name, e):
     """Only what changes what to do: what unblocks, what is held, what was said back."""
     out = []
+    if e.get("rubrics_to_run") == ["reuse"]:
+        out.append("reuse only")
     if name == "revised":
         if e.get("history"):
             out.append("history rewritten")
@@ -511,6 +544,7 @@ def run_batch(args, project, policy, prefs, *, api=None, client=None, announce=N
     say = announce or (lambda line: None)
     budget = args.budget_usd if args.budget_usd is not None else prefs.budget_usd
     output, attempted, initial, untouched = args.output, [], [], []
+    rubrics, mode = getattr(args, "rubrics", None), args.mode  # restored per PR: a review may change them
     items, skipped, stopped = [], [], None
     while len(items) < limit and stopped is None:
         try:
@@ -545,6 +579,9 @@ def run_batch(args, project, policy, prefs, *, api=None, client=None, announce=N
             prefs, prepare = prepare(), None
             budget = args.budget_usd if args.budget_usd is not None else prefs.budget_usd
         args.pr = item["pr"]
+        # Without --rubrics, a PR whose other verdicts carry over runs only its reuse re-review.
+        args.rubrics = "reuse" if rubrics is None and item.get("rubrics_to_run") == ["reuse"] else rubrics
+        args.mode = mode
         if output and len(attempted) > 1:
             args.output = output.with_name(f"{output.name}-pr{item['pr']}")  # --output must be new
         planned = {}

@@ -15,15 +15,13 @@ import hashlib
 import json
 from pathlib import Path
 import re
-import subprocess
-import tempfile
 from urllib.parse import quote
 
 from .config import ConfigError, local_path
-from .gate import CONFIG, GateError, blob, git, git_environment, path_class, tree
+from .gate import CONFIG, GateError, blob, git, path_class, tree
 from .local_review import DOCUMENTS, RUBRICS
-from .carry_over import (NOT_REVIEW_INPUTS, ROOT_MODULE, SPEC_DOCUMENTS, GitSource, digest, input_category,
-                         rows)
+from .carry_over import (NOT_REVIEW_INPUTS, ROOT_MODULE, SPEC_DOCUMENTS, GitSource, currency, digest,
+                         input_category, merged_test, merged_tree, rows, switched_on)
 from .merge_checks import TOOLING_ATTESTATION, assess_merge, latest_statuses, timestamp
 from .merge_observation import Reader, collect
 from .review_records import RecordError, collect_records
@@ -63,44 +61,70 @@ def merge_base(repo, main, head):
 def merge_tree(repo, main, head):
     """Tree of `head` merged into `main`, as Git computes it; None on conflict. No object is written
     into `repo`: new objects go to a temporary directory with `repo`'s objects as an alternate."""
-    objects = git(repo, 'rev-parse', '--path-format=absolute', '--git-path', 'objects').decode().strip()
-    with tempfile.TemporaryDirectory(prefix='merge-tree-') as scratch:
-        env = {**git_environment(), 'GIT_OBJECT_DIRECTORY': scratch, 'GIT_ALTERNATE_OBJECT_DIRECTORIES': objects}
-        done = subprocess.run(['git', '-C', str(repo), 'merge-tree', '--write-tree', main, head],
-                              capture_output=True, env=env)
-    if done.returncode == 1:
-        return None
-    lines = done.stdout.decode().split()
-    if done.returncode or not lines or not re.fullmatch(r'[0-9a-f]{40}', lines[0]):
-        raise RecordError('could not compute the merge of the head into current main')
-    return lines[0]
+    with merged_tree(repo, main, head) as merged:
+        return merged.tree if merged else None
 
 
-def review_inputs(repo, current, head, diff_base, review, comments, context, policy):
-    """Measure, per accepted review, what changed on main since it ran, and whether the PR's own change
-    is still the reviewed one. None when no review was accepted for this head."""
+def changed_categories(repo, revisions, current):
+    """Every path changed between any of `revisions` and `current`, by input category (None: not an input)."""
+    changed = {}
+    for revision in sorted(set(revisions)):
+        for path in git(repo, 'diff', '--name-only', '--no-renames', '-z', revision, current).decode().split('\0'):
+            if path:
+                changed.setdefault(input_category(path) or 'not a review input', set()).add(path)
+    return changed
+
+
+def review_inputs(repo, current, head, diff_base, review, comments, context, policy, *, author=None, library=None,
+                  predicted=None):
+    """Measure, per accepted review, what changed on main since it ran, whether the PR's own change
+    is still the reviewed one, and (carry_over.currency) which verdicts stand and which must run again.
+    None when no review was accepted for this head. `library(own, changed)` runs the relaxed rule's
+    library test in current main merged with the head. With the policy switch `relaxed_carry_over`
+    on, that evaluation is `carry_over` and decides; off, it is `relaxed_carry_over_prediction` and
+    decides nothing (`predicted` is the relaxed rule's assessment of this head's records)."""
     selected = set((review.get('selected_comments') or {}).values())
     if review.get('review_safe') is not True or not selected:
         return None
     records = collect_records(comments, context, policy)
-    revisions = sorted({records[c][1]['tooling_revision'] for c in selected if c in records})
-    changed = {}
-    for revision in revisions:
-        for path in git(repo, 'diff', '--name-only', '--no-renames', '-z', revision, current).decode().split('\0'):
-            if path:
-                changed.setdefault(input_category(path) or 'not a review input', set()).add(path)
+    full = [records[c][1] for c in sorted(selected) if c in records]
+    revisions = sorted({r['tooling_revision'] for r in full})
+    changed = changed_categories(repo, revisions, current)
     inputs = {k: sorted(v) for k, v in sorted(changed.items()) if k != 'not a review input'}
     main_base = merge_base(repo, current, head)
     carried = review.get('carry') if review.get('carried_from') else None
     # A review carried over from an update-branch ancestor already proved its change identical.
-    identical = (carried['carried'] is True if carried else
+    identical = (carried['same_change'] is True if carried else
                  bool(revisions) and change(repo, diff_base, head) == change(repo, main_base, head))
-    return {'reviewed_at_main': revisions, 'main': current, 'changed_inputs': inputs,
-            'unrelated_changes': sorted(changed.get('not a review input', ())),
-            'library_root_only': set(inputs) == {'library root'},
-            'reviewed_diff_base': diff_base, 'main_diff_base': main_base, 'change_identical': bool(revisions) and identical,
-            'carried_from': review.get('carried_from'),
-            'carried_via': [m['merge'] for m in carried['via']] if carried else []}
+    on = switched_on(policy)
+    evaluation = review.get('currency')
+    if evaluation is None:
+        def since(revs):
+            found = changed_categories(repo, revs, current)
+            return {k: sorted(v) for k, v in sorted(found.items()) if k != 'not a review input'}
+        seen = review if on else predicted or {}
+        denied = {r.split(': ', 1)[0] for r in seen.get('reasons') or [] if ': ' in r}
+        rescoped = [(actor, cid, records[cid][1]) for actor, cid in sorted((seen.get('rescoped') or {}).items())
+                    if cid in records and actor not in denied]
+        try:
+            own = [r[0] for r in rows(GitSource(repo), main_base, head)]
+            evaluation = currency(full, rescoped, author=author, identical=(identical, None), changed=since,
+                                  library=lambda paths: (library or merged_test(None))(own, paths))
+        except (RecordError, GateError, ValueError, KeyError, TypeError) as error:
+            if on:
+                raise
+            evaluation = {'rule': None, 'satisfied': False, 'reasons': [f'no prediction ({error})']}
+        if not on and denied & {actor for actor, _ in (seen.get('rescoped') or {}).items()}:
+            evaluation = {**evaluation, 'satisfied': False, 'ran_again': [],
+                          'reasons': [r for r in seen['reasons'] if r.split(': ', 1)[0] in denied] + evaluation['reasons']}
+    out = {'reviewed_at_main': revisions, 'main': current, 'changed_inputs': inputs,
+           'unrelated_changes': sorted(changed.get('not a review input', ())),
+           'library_root_only': set(inputs) == {'library root'},
+           'reviewed_diff_base': diff_base, 'main_diff_base': main_base, 'change_identical': bool(revisions) and identical,
+           'carried_from': review.get('carried_from'),
+           'carried_via': [m['merge'] for m in carried['via']] if carried else []}
+    out['carry_over' if on else 'relaxed_carry_over_prediction'] = evaluation
+    return out
 
 
 def human_route(path):
@@ -351,18 +375,28 @@ def decide_approval(ev, paths, proof, *, comments):
 
     requirements.append(requirement(
         'policy', bool(proof['patterns']), 'proof-topic allowlist from the approved policy or an explicit hypothesis',
-        merging=policy.merging, mathematical_paths=list(policy.mathematical_paths),
+        merging=policy.merging, relaxed_carry_over=switched_on(policy), mathematical_paths=list(policy.mathematical_paths),
         authorized_reviewers=list(policy.authorized_reviewers), hypothetical=proof['hypothetical'],
         assumed_proof_paths=proof['patterns'] if proof['hypothetical'] else None))
 
     inputs = ev.get('review_inputs')
-    input_reasons = [] if inputs is None else (
-        [f"{name} changed on main since the review: {', '.join(paths[:5])}" + (' ...' if len(paths) > 5 else '')
-         for name, paths in inputs['changed_inputs'].items()] +
-        ([] if inputs['change_identical'] else ['the PR change differs from the reviewed change']))
+    if inputs is not None and 'carry_over' in inputs:
+        # The relaxed carry-over rule is switched on: its evaluation decides.
+        evaluation = inputs['carry_over']
+        input_reasons = ([] if evaluation.get('satisfied') is True else
+                         evaluation.get('reasons') or ['the review inputs could not be compared'])
+        summary = ('the reviewed change is provably the same and no review input changed on main since the review, '
+                   'or only library files outside the PR\'s import closure and directories changed and a current '
+                   'reuse re-review approves (the relaxed carry-over rule)')
+    else:
+        # Today's rule; with the switch off a relaxed evaluation is only reported as a prediction.
+        input_reasons = [] if inputs is None else (
+            [f"{name} changed on main since the review: {', '.join(paths[:5])}" + (' ...' if len(paths) > 5 else '')
+             for name, paths in inputs['changed_inputs'].items()] +
+            ([] if inputs['change_identical'] else ['the PR change differs from the reviewed change']))
+        summary = 'the reviewed change is provably the same and no review input changed on main since the review'
     requirements.append(requirement(
-        'review_inputs', None if inputs is None else not input_reasons,
-        'the reviewed change is provably the same and no review input changed on main since the review',
+        'review_inputs', None if inputs is None else not input_reasons, summary,
         reasons=input_reasons, **(inputs or {'skipped': 'no accepted official review for this head'})))
     return finish(ev, requirements, proof, author_identity, pr, publishers)
 
@@ -431,12 +465,13 @@ def auto_approval(args, project, *, client=None):
     if isinstance(ev.get('run'), dict):
         ev['main_update'] = main_update(client, project.repository, project.default_branch)
     repo, current, head = ev['repo'], ev['current'], ev['refs']['head']
-    tested = merge_tree(repo, current, head)
     head_tree = git(repo, 'rev-parse', f'{head}^{{tree}}').decode().strip()
-    ev['merge'] = {'main': current, 'tree': tested, 'head_tree': head_tree,
-                   'head_contains_main': merge_base(repo, current, head) == current}
-    ev['review_inputs'] = review_inputs(repo, current, head, ev['scope']['diff_base'], ev['review'], comments,
-                                        ev['context'], ev['policy'])
+    with merged_tree(repo, current, head) as merged:
+        ev['merge'] = {'main': current, 'tree': merged.tree if merged else None, 'head_tree': head_tree,
+                       'head_contains_main': merge_base(repo, current, head) == current}
+        ev['review_inputs'] = review_inputs(repo, current, head, ev['scope']['diff_base'], ev['review'], comments,
+                                            ev['context'], ev['policy'], author=f"user:{ev['pr']['user']['id']}",
+                                            library=merged_test(merged), predicted=ev.get('predicted_review'))
     result = decide_approval(ev, ev['paths'], ev['proof'], comments=comments)
     result['check_policy_digest'] = ev['check_policy_digest']
     result['merge'] = ev['merge']
