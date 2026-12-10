@@ -340,8 +340,9 @@ example : integralPresentation.gram 0 7 = 1 ∧
     (integralPresentation.basis 0 : EuclideanSpace ℝ (Fin 8)) = basisVector 0 := by
   simp [gram]
 
-/-- The E8 lattice is discrete: it is integral, by its integral presentation. -/
+/-- The E8 lattice is discrete. -/
 instance lattice_discrete : DiscreteTopology lattice :=
+  -- An integral lattice is discrete; integrality comes from the integral presentation.
   integralPresentation.isIntegral_real.discreteTopology
 
 /-- The E8 lattice is a full `ℤ`-lattice in `ℝ^8`. -/
