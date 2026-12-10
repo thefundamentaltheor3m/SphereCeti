@@ -29,6 +29,10 @@ TOOLS = ROOT / "tools" / "project"
 sys.path.insert(0, str(TOOLS))
 
 REPO = "thefundamentaltheor3m/SphereCeti"
+# Why a layer has no admitted targets, so an empty row is not read as "nothing to do" or "done".
+NO_TARGETS = {0: "Toolchain and dependency checks tracked in MIGRATION.md",
+              5: "Theta identities supplied by pinned TauCeti and specialized through SphereCeti's lattice bridge",
+              11: "Final formulas assembled; each depends on optimality and the packing's density in its dimension"}
 LAYERS = {0: "toolchain migration", 1: "packing API", 2: "lattice bridge", 3: "periodic density",
           4: "Poisson summation, Cohn–Elkies", 5: "theta series", 6: "E8 and Leech lattices",
           7: "radial profiles, signed kernels", 8: "contour deformation", 9: "magic functions",
@@ -75,18 +79,6 @@ def layer_of(title: str):
 
 def is_content(paths) -> bool:
     return any(p.startswith("SphereCeti/") for p in paths)
-
-
-def is_e8(title: str, paths) -> bool:
-    """The PR's own target: its title first ("E8" or "Leech"); only an untitled track falls back to
-    files, and then only when it touches E8 and not Leech. A PR bundled on or stacked over E8 work
-    inherits those files, so files alone would count Leech PRs as E8."""
-    if re.search(r"\bE8\b", title):
-        return True
-    if re.search(r"\bLeech\b", title):
-        return False
-    paths = list(paths)
-    return any(p.startswith("SphereCeti/E8/") for p in paths) and not any(p.startswith("SphereCeti/Leech/") for p in paths)
 
 
 def state(p) -> str:
@@ -166,18 +158,21 @@ def strip_comments(text: str) -> str:
     return "".join(out)
 
 
-def admitted_targets(suggested: str) -> list[dict]:
-    """Declarations whose body contains `sorry`, per layer, with their namespace-qualified names
-    (without `SphereCeti.Suggested`)."""
+def declarations(suggested: str) -> list[dict]:
+    """Every named declaration, per layer, with its namespace-qualified name (without
+    `SphereCeti.Suggested`), its text without comments, and whether it is admitted: its body
+    contains `sorry`."""
     layers = [(suggested.count("\n", 0, m.start()), int(m.group(1)))
               for m in re.finditer(r"^/-! ## Layer (\d+)", suggested, re.M)]
     lines = strip_comments(suggested).split("\n")
     stack, found, current = [], [], None
 
     def close():
-        if current and current["name"] and re.search(r"\bsorry\b", "\n".join(current["body"])):
+        if current and current["name"]:
             layer = max((l for start, l in layers if start <= current["line"]), default=None)
-            found.append({"name": current["name"], "layer": layer})
+            body = "\n".join(current["body"])
+            found.append({"name": current["name"], "layer": layer, "body": body,
+                          "admitted": bool(re.search(r"\bsorry\b", body))})
 
     for number, line in enumerate(lines):
         words = line.split()
@@ -201,6 +196,11 @@ def admitted_targets(suggested: str) -> list[dict]:
             current["body"].append(line)
     close()
     return found
+
+
+def admitted_targets(suggested: str) -> list[dict]:
+    """The admitted declarations (body contains `sorry`), per layer: the roadmap's targets."""
+    return [{"name": d["name"], "layer": d["layer"]} for d in declarations(suggested) if d["admitted"]]
 
 
 def aliases(targets) -> dict:
@@ -266,19 +266,37 @@ def prs(numbers) -> str:
     return ", ".join(f"#{n}" for n in numbers)
 
 
+CAVEAT = ("_Name matching only: a target's name in a PR description means that PR was about the target, not "
+          "necessarily that it proved it. The roadmap's admission count falls only when a target is connected._")
+
+
+def count(items, label) -> int:
+    return sum(1 for t in items if t["label"] == label)
+
+
+def grouped(targets, notes=None) -> list[str]:
+    """Targets grouped by label, unlinked ones first, each with the PRs that name it and its note."""
+    notes, out = notes or {}, []
+    for label in LABELS:
+        group = [t for t in targets if t["label"] == label]
+        if group:
+            out.append(f"**{TITLES[label]} ({len(group)})**")
+            out += [f"- `{t['name']}`" + (f" — {prs(t['prs'])}" if t["prs"] else "")
+                    + (f" — _{notes[t['name']]}_" if t["name"] in notes else "") for t in group]
+            out.append("")
+    return out
+
+
 def progress_by_layer(classified) -> list[str]:
     """A table with one fixed-width bar per layer and a Total row, a pointer for contributors, then
     each layer's targets grouped by label, unlinked ones first."""
-    out = ["## Progress by layer", "",
-           "_Name matching only: a target's name in a PR description means that PR was about the target, not "
-           "necessarily that it proved it. The roadmap's admission count falls only when a target is connected._", "",
+    out = ["## Progress by layer", "", CAVEAT, "",
            "| Layer | Progress | Named in merged PRs | Named only in open PRs | No linked PR | Targets |",
            "|---|---|---:|---:|---:|---:|"]
-    count = lambda items, label: sum(1 for t in items if t["label"] == label)
     for layer, title in LAYERS.items():
         mine = [t for t in classified if t["layer"] == layer]
         if not mine:
-            out.append(f"| {layer} · {title} | | — | — | — | — |")
+            out.append(f"| {layer} · {title} | _{NO_TARGETS.get(layer, 'no admitted targets')}_ | — | — | — | — |")
             continue
         m, o, n = count(mine, "merged"), count(mine, "open"), count(mine, "none")
         out.append(f"| {layer} · {title} | `{bar(m, o, len(mine))}` | {m} | {o} | {n} | {len(mine)} |")
@@ -291,14 +309,210 @@ def progress_by_layer(classified) -> list[str]:
         if not mine:
             continue
         out += [f"<details><summary>Layer {layer} · {title} — {len(mine)} targets "
-                f"({count(mine, 'none')} with no linked PR)</summary>", ""]
-        for label in LABELS:
-            group = [t for t in mine if t["label"] == label]
-            if not group:
-                continue
-            out.append(f"**{TITLES[label]} ({len(group)})**")
-            out += [f"- `{t['name']}`" + (f" — {prs(t['prs'])}" if t["prs"] else "") for t in group]
+                f"({count(mine, 'none')} with no linked PR)</summary>", ""] + grouped(mine) + ["</details>", ""]
+    while out and out[-1] == "":
+        out.pop()
+    return out
+
+
+# The planned proof route to E8 optimality, in four milestones. Layer 11's `spherePackingConstant_eight`
+# is `rw [E8.isOptimal, E8.packing_density]`. Each milestone lists, by the names `admitted_targets` gives
+# them, the Suggested.lean targets its part of the argument needs, shared infrastructure included, and
+# each target counts toward one milestone only. Left out: Leech-only targets, and those that only periodic
+# uniqueness (the equality case, Layer 10), the root count or the stability estimates use. Besides
+# "targets", a milestone may have:
+# - "pinned": declarations it uses that invoke a `SphereCeti.Pinned` placeholder (body `sorry`), shown
+#   under the table while they do;
+# - "related": declarations its details mention but do not count, with why: counted under another
+#   milestone, or only on a possible route;
+# - "notes": a note for one of its own targets;
+# - "remark": one line for its details.
+# The tests check that every name is declared in Suggested.lean, so a renamed target fails them instead of
+# silently leaving its milestone.
+PINNED = "Production density formula pinned; local bridge still admitted"
+ZERO_SET = ("needed direction: vanishing on nonzero lattice and dual-lattice points (shell ⇒ zero); the converse "
+            "rules out extra zeros and is stronger than optimality needs")
+E8_MILESTONES = (
+    {"name": "E8 packing density",
+     "why": "E8 as the lattice packing at separation √2: its even unimodular presentation, minimum norm 2 and "
+            "packing data, the bridges that make it even and self-dual as a real lattice, the canonical lattice "
+            "packing with its density, and density ≤ the packing constant. `E8.packing_density` itself is not a "
+            "target: it invokes the pinned production density formula.",
+     "pinned": ("E8.packing_density",),
+     "related": {"E8.integralLatticeIsometry": "possible route to evenness and unimodularity (MIGRATION H1); "
+                                               "counted only if the implementation takes that route"},
+     "targets": ("E8.integralPresentation", "E8.integralPresentation_even", "E8.integralPresentation_unimodular",
+                 "E8.hasMinNormSq", "E8.packing_centers", "E8.packing_lattice", "E8.packing_separation",
+                 "SpherePacking.density_le_constant",
+                 "EuclideanLattice.IntegralPresentation.isIntegral_real",
+                 "EuclideanLattice.IntegralPresentation.ratModelIsometry",
+                 "EuclideanLattice.IntegralPresentation.dual_eq_self_of_isUnimodular",
+                 "PeriodicSpherePacking.ofZLattice", "PeriodicSpherePacking.ofZLattice_centers",
+                 "PeriodicSpherePacking.ofZLattice_lattice", "PeriodicSpherePacking.ofZLattice_separation",
+                 "PeriodicSpherePacking.ofZLattice_density")},
+    {"name": "Unrestricted Cohn–Elkies bound",
+     "why": "The linear-programming bound for every packing: the periodic bound (orbit count and density "
+            "formula, Poisson summation over orbit representatives, the two nonnegative defects), extended to "
+            "arbitrary packings by periodic approximation; and the lattice sharpness relation, which equates a "
+            "sharp certificate's bound with a lattice density.",
+     "targets": ("CohnElkies.bound", "CohnElkies.poisson_orbitReps", "CohnElkies.directDefect_nonneg",
+                 "CohnElkies.fourierDefect_nonneg", "CohnElkies.defect_identity",
+                 "CohnElkies.normalized_gap_eq_defects", "CohnElkies.bound_eq_lattice_density_of_isSharp",
+                 "PeriodicSpherePacking.constant_le_general",
+                 "PeriodicSpherePacking.orbitFinite", "PeriodicSpherePacking.exists_lattice_vadd_orbitRep",
+                 "PeriodicSpherePacking.orbitRep_sub_mem_lattice_iff",
+                 "PeriodicSpherePacking.density_eq_numOrbits_mul_ballVolume_div_covolume",
+                 "PeriodicSpherePacking.finitePatternInBoxAt", "PeriodicSpherePacking.mem_finitePatternInBoxAt",
+                 "PeriodicSpherePacking.ofFinitePatternInBoxAt",
+                 "PeriodicSpherePacking.ofFinitePatternInBoxAt_centers",
+                 "PeriodicSpherePacking.ofFinitePatternInBoxAt_separation",
+                 "PeriodicSpherePacking.periodicizeAt_isPacking", "PeriodicSpherePacking.density_periodicizeAt",
+                 "PeriodicSpherePacking.boundaryLayer_volume_div_volume_tendsto_zero",
+                 "PeriodicSpherePacking.exists_translatedBox_normalizedCount_ge_finiteDensity_sub",
+                 "PeriodicSpherePacking.exists_translatedBox_density_ge_density_sub",
+                 "PeriodicSpherePacking.exists_periodic_density_ge_density_sub",
+                 "PeriodicSpherePacking.constant_eq_general")},
+    {"name": "Auxiliary function and its Fourier transform",
+     "why": "The E8 magic function: the Schwartz profiles of its +1 and −1 Fourier eigencomponents, their six-piece "
+            "contour kernels with the facts that apply Layer 8's generic contour identities to them, and the "
+            "Fourier transform of the final function; with the radial-profile constructor and the contour toolkit.",
+     "remark": "The contour toolkit (Layer 8) also feeds milestone 4's sign arguments; its targets are counted "
+               "here only.",
+     "targets": ("E8.magicPlusProfile", "E8.magicMinusProfile",
+                 "E8.plusKernelLeft", "E8.plusKernelRight", "E8.plusKernelCentral", "E8.plusKernelRay",
+                 "E8.minusKernelLeft", "E8.minusKernelRight", "E8.minusKernelCentral", "E8.minusKernelRay",
+                 "E8.magicPlus_eq_sixPieceComponent", "E8.magicMinus_eq_sixPieceComponent",
+                 "E8.plusKernels_componentIntegrable", "E8.plusKernels_centralIntegrable", "E8.plusKernels_cont",
+                 "E8.plusKernels_law_leftRight", "E8.plusKernels_closed", "E8.plusKernels_law_centralRay",
+                 "E8.plusKernels_rayIntegrable", "E8.plusKernels_integrablePieces",
+                 "E8.plusKernels_continuousPieces",
+                 "E8.minusKernels_componentIntegrable", "E8.minusKernels_centralIntegrable", "E8.minusKernels_cont",
+                 "E8.minusKernels_law_leftRight", "E8.minusKernels_closed", "E8.minusKernels_law_centralRay",
+                 "E8.minusKernels_rayIntegrable", "E8.minusKernels_integrablePieces",
+                 "E8.minusKernels_continuousPieces",
+                 "E8.fourier_magic", "E8.fourier_magic_apply_profile",
+                 "MagicFunction.ofNormSq", "MagicFunction.ofNormSq_apply",
+                 "Contour.horizontal_add_vertical_eq_vertical_of_tendsto_top",
+                 "Contour.tendsto_top_edge_of_uniform_decay", "Contour.curveIntegral_segment_change_of_variables",
+                 "Contour.ClosedOneFormOn.of_diffContOnCl", "Contour.hasDerivAt_mobiusInv",
+                 "Contour.mobiusInv_im_pos", "Contour.isOpen_wedgeSet", "Contour.convex_wedgeSet",
+                 "Contour.closure_wedgeSet_inter_real", "Contour.perm_leftLegs_eq_smul_rightLegs",
+                 "Contour.fourier_leftComponent", "Contour.fourier_centralComponent", "Contour.fourier_reverse",
+                 "Contour.fourier_sixPieceComponent")},
+    {"name": "Signs and normalization",
+     "why": "The certificate conditions for the magic function (real values, ≤ 0 from √2 on, a transform ≥ 0 and "
+            "> 0 at the origin), its exact shell zero sets and normalization, then sharpness on E8, bound = E8 "
+            "density, and `E8.isOptimal`.",
+     "targets": ("E8.magic_zero_iff", "E8.fourier_magic_zero_iff", "E8.magic_re_nonpos_of_sqrtTwo_le_norm",
+                 "E8.fourier_magic_re_nonneg", "E8.fourier_magic_re_pos_of_not_shell", "E8.magic_im_eq_zero",
+                 "E8.fourier_magic_im_eq_zero", "E8.certificate_normalized", "E8.certificate_isSharpForLattice",
+                 "E8.certificate_bound_eq_density", "E8.isOptimal"),
+     "notes": {"E8.magic_zero_iff": ZERO_SET, "E8.fourier_magic_zero_iff": ZERO_SET,
+               "E8.fourier_magic_re_pos_of_not_shell": "used by the certificate at the origin"},
+     "related": {"CohnElkies.bound_eq_lattice_density_of_isSharp":
+                 "the generic sharpness theorem `E8.certificate_bound_eq_density` applies"}},
+)
+E8_ROUTE = "E8 optimality route"
+MISSING = 3  # target names a "missing" status shows; the rest are counted
+
+
+def milestone_status(targets, actions=None) -> str:
+    """Where a milestone stands, from its admitted targets: named in merged PRs when all of them are;
+    otherwise the open PRs naming those named only in open PRs, with the author action "Who can move
+    what?" lists for any of them; otherwise a few of the targets with no linked PR."""
+    if not targets:
+        return "no admitted targets left"
+    if all(t["label"] == "merged" for t in targets):
+        return "named in merged PRs"
+    pending = sorted({n for t in targets if t["label"] == "open" for n in t["prs"]})
+    if pending:
+        blockers = [f"#{n}: {'; '.join(actions[n])}" for n in pending if (actions or {}).get(n)]
+        return f"in open PRs: {prs(pending)}" + (f" — {' · '.join(blockers)}" if blockers else "")
+    missing = [f"`{t['name']}`" for t in targets if t["label"] == "none"]
+    if len(missing) > MISSING:
+        return f"missing: {', '.join(missing[:MISSING])} and {len(missing) - MISSING} more"
+    return f"missing: {join(missing)}"
+
+
+def author_actions(data) -> dict:
+    """{PR: what its author can do now}, for the PRs "Who can move what?" lists under author action."""
+    from sphereceti.board import lists
+    return {entry["pr"]["number"]: entry["action"] for entry in lists(data)["unblock"]}
+
+
+def pinned_inputs(milestones, declared) -> dict:
+    """{milestone number: [(declaration, the `SphereCeti.Pinned` declarations it invokes)]} for each
+    "pinned" declaration whose body still invokes one. Pinned.lean is frozen and its placeholders are
+    `sorry`, so while one is invoked that input is not checked end to end."""
+    found = collections.defaultdict(list)
+    for number, milestone in enumerate(milestones, 1):
+        for name in milestone.get("pinned", ()):
+            uses = re.findall(r"\bPinned\.([A-Za-z_][\w.']*)", (declared.get(name) or {}).get("body", ""))
+            if uses:
+                found[number].append((name, uses))
+    return found
+
+
+def e8_optimality(classified, declared, actions=None, milestones=E8_MILESTONES) -> list[str]:
+    """The planned proof route to E8 optimality, by milestone: a table like Progress by layer with each
+    milestone's status and a last row with the route's counts, a note for each pinned input still
+    invoked, then each milestone's targets (unlinked first) and what it mentions without counting.
+    `declared` maps the names Suggested.lean declares to their declarations: a mapped target that is no
+    longer admitted is listed apart, as connected when still declared and otherwise as not found."""
+    by_name = {t["name"]: t for t in classified}
+    home = {name: number for number, milestone in enumerate(milestones, 1) for name in milestone["targets"]}
+    pinned = pinned_inputs(milestones, declared)
+    out = ["## E8 optimality", "",
+           "Layer 11's `spherePackingConstant_eight` is `rw [E8.isOptimal, E8.packing_density]`. These milestones "
+           "are the planned proof route to it: each counts the admitted targets its part of the argument needs, "
+           "shared infrastructure included, and leaves out Leech-only targets and those that only uniqueness, the "
+           "root count or stability use (`E8_MILESTONES` in `scripts/progress_dashboard.py`).", "",
+           CAVEAT, "",
+           "| Milestone | Progress | Named in merged PRs | Named only in open PRs | No linked PR | Targets | Status |",
+           "|---|---|---:|---:|---:|---:|---|"]
+
+    def row(name, targets, status, bold=""):
+        if not targets:
+            return f"| {name} | | — | — | — | — | {status} |"
+        m, o, n = count(targets, "merged"), count(targets, "open"), count(targets, "none")
+        return (f"| {name} | `{bar(m, o, len(targets))}` | {bold}{m}{bold} | {bold}{o}{bold} | {bold}{n}{bold} | "
+                f"{bold}{len(targets)}{bold} | {status} |")
+
+    rows = []
+    for number, milestone in enumerate(milestones, 1):
+        mine = [by_name[name] for name in milestone["targets"] if name in by_name]
+        out.append(row(f"{number} · {milestone['name']}", mine, milestone_status(mine, actions)))
+        rows.append((number, milestone, mine))
+    every = [t for _, _, mine in rows for t in mine]
+    m, o, n = count(every, "merged"), count(every, "open"), count(every, "none")
+    out += [row(f"**{E8_ROUTE}**", every, f"{m} targets named in merged PRs · {o} only in open PRs · {n} with no "
+                                          "linked PR", bold="**"), "",
+            f"The {len(every)} targets are coverage of the planned proof route. Whether the theorem itself is "
+            "complete is a separate question, answered by checking its transitive dependencies for admissions, "
+            "not by these counts."]
+    for number, items in pinned.items():
+        for name, uses in items:
+            out += ["", f"**Pinned input, milestone {number}:** {PINNED}. `{name}` invokes "
+                        f"{join(f'`Pinned.{use}`' for use in uses)}, a placeholder whose body in "
+                        "`SphereCetiRoadmap/Pinned.lean` is `sorry`. It is outside these counts, and SphereCeti does "
+                        "not check this input end to end."]
+    out.append("")
+    for number, milestone, mine in rows:
+        gone = [name for name in milestone["targets"] if name not in by_name]
+        apart = {"Connected: no `sorry` left in `Suggested.lean`": [n for n in gone if n in declared],
+                 "Not found in `Suggested.lean`": [n for n in gone if n not in declared]}
+        uncounted = [(name, PINNED) for name, _ in pinned.get(number, [])] + [
+            (name, (f"counted under milestone {home[name]}: " if name in home else "") + why)
+            for name, why in milestone.get("related", {}).items()]
+        out += [f"<details><summary>{number} · {milestone['name']} — {len(mine)} targets "
+                f"({count(mine, 'none')} with no linked PR)</summary>", "", milestone["why"], ""]
+        out += ([milestone["remark"], ""] if milestone.get("remark") else []) + grouped(mine, milestone.get("notes"))
+        if uncounted:
+            out += [f"**Not counted here ({len(uncounted)})**"] + [f"- `{name}` — _{why}_" for name, why in uncounted]
             out.append("")
+        for title, names in apart.items():
+            if names:
+                out += [f"**{title} ({len(names)})**"] + [f"- `{name}`" for name in names] + [""]
         out += ["</details>", ""]
     while out and out[-1] == "":
         out.pop()
@@ -399,26 +613,26 @@ def render(suggested, merged, open_files, data, now, descriptions=None, main_sha
     recent = sorted((p for p in merged if datetime.fromisoformat(p["mergedAt"].replace("Z", "+00:00")) >= week),
                     key=lambda p: p["mergedAt"])
     merged_by_layer = collections.Counter(layer_of(p["title"]) for p in merged)
-    open_by_layer, open_states, e8_open = collections.defaultdict(collections.Counter), collections.Counter(), []
+    open_by_layer, open_states = collections.defaultdict(collections.Counter), collections.Counter()
     content = [p for p in data["prs"] if is_content(open_files.get(p["number"], []))]
     for p in content:
         s = state(p)
         open_by_layer[layer_of(p["title"])][s] += 1
         open_states[s] += 1
-        if is_e8(p["title"], open_files.get(p["number"], [])):
-            e8_open.append((p["number"], s))
-    e8_merged = sum(1 for p in merged if is_e8(p["title"], [f["path"] for f in p["files"]]))
     controller = [p for p in content if p["review"]["state"] == "approved" and state(p) == "10/10 on current head"]
+    numbers_open = {p["number"] for p in content}
+    queue = {**data, "prs": content, "bases": [b for b in data["bases"]
+                                               if any(n in numbers_open for n in b["children"])]}
 
     open_text = {p["number"]: (descriptions or {}).get(p["number"], p["title"]) for p in content}
     merged_text = {p["number"]: f"{p['title']}\n{p.get('body') or ''}" for p in merged}
     classified = classify(suggested, merged_text, open_text)
+    declared = {d["name"]: d for d in declarations(suggested)}
     out = [f"_Updated {now:%Y-%m-%d %H:%M} UTC by `scripts/progress_dashboard.py`; regenerated after each push to "
            "main and hourly._", ""] + headline(classified, len(merged), len(recent), main_sha) + [""]
+    out += e8_optimality(classified, declared, author_actions(queue)) + [""]
     out += progress_by_layer(classified)
-    out += [""] + who_can_move({**data, "prs": content, "bases": [b for b in data["bases"]
-                                                                if any(n in {p["number"] for p in content}
-                                                                       for n in b["children"])]})
+    out += [""] + who_can_move(queue)
     out += ["", "## Pipeline", "",
             f"**{len(merged)} content PRs merged** ({len(recent)} in the last 7 days) · "
             f"**{len(content)} open:** {summarize(open_states)}.", ""]
@@ -435,13 +649,6 @@ def render(suggested, merged, open_files, data, now, descriptions=None, main_sha
         out.append(f"| {layer} · {name} | {merged_by_layer.get(layer, 0)} | {summarize(open_by_layer.get(layer, {}))} |")
     if merged_by_layer.get(None) or open_by_layer.get(None):
         out.append(f"| no layer in the title | {merged_by_layer.get(None, 0)} | {summarize(open_by_layer.get(None, {}))} |")
-    out += ["",
-            "## E8 track", "", f"{e8_merged} E8 PRs merged; {len(e8_open)} open (classified by each PR's own "
-            "target: its title, not files inherited from a bundled or stacked branch)."]
-    for s in STATES:
-        found = [f"#{n}" for n, t in sorted(e8_open) if t == s]
-        if found:
-            out.append(f"- **{s}:** {', '.join(found)}")
     out += ["", "## Merged in the last 7 days", "", prs(p['number'] for p in recent) or "none", ""]
     out += raw_counts(targets) + ["",
             "<sub>Review states use official `sphereceti review` records by authorized reviewers other than the "
