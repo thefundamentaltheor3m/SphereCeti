@@ -4,7 +4,7 @@ Activation is a short, ordered sequence: one administrator setting, then two tin
 This page lists the exact lines, the order, and what each step should print. Background:
 [merge controller](merge-controller.md).
 
-## Status (2026-11-25)
+## Status (2026-12-09)
 
 - [x] Carry-over to "Update branch" heads is merged (#156).
 - [x] Strict up-to-date checks are on for ruleset 21449770 (`strict_required_status_checks_policy:
@@ -13,8 +13,14 @@ This page lists the exact lines, the order, and what each step should print. Bac
   `workflow_id = 428151597`, `checks_app_id = 15368`, `merging = true`, `approving = true`, and all
   seven authorized reviewers in `approving_reviewers` (each opted in on 2026-11-25). The schedule
   stays commented out: only a maintainer's manual `workflow_dispatch` can merge.
+- [x] Manual `pr=N` dispatches merge correctly: #139, #182, #262, #118, #163 and #114 were merged by
+  the controller (2026-12-05 to 2026-12-08), and it declined others with the right reasons (for
+  example a review whose inputs changed on main since it was posted).
+- [x] PRs from forks are decided too (#284): the controller fetches a fork PR's head through
+  `refs/pull/N/head` into its cache. Before that, #117 and #193 were refused with
+  `git rev-parse failed` and merged by hand at the head the controller's own logic approved.
 - [ ] **Next: the live race probe** ([procedure](#3-live-race-probe)), dispatched with
-  `probe=race`.
+  `probe=race` on the next qualifying 10/10.
 - [ ] **Then:** the schedule PR ([schedule](#4-schedule-one-tiny-pr)).
 
 Until the probe has proven GitHub's refusal, do not dispatch the controller without `pr`. A
