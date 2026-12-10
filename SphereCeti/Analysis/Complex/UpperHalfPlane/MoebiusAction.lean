@@ -8,7 +8,6 @@ module
 
 public import Mathlib.Analysis.Calculus.Deriv.Add
 public import Mathlib.Analysis.Calculus.Deriv.Inv
-public import Mathlib.Analysis.Complex.Basic
 public import TauCeti.Analysis.Complex.UpperHalfPlane.MoebiusAction
 
 /-!
@@ -22,6 +21,9 @@ requires the chain rule, so this file defines the map on all of `ℂ` (with the 
 The map sends the upper half-plane to itself (`mobiusInv_im_pos`).  This is TauCeti's
 `TauCeti.im_neg_one_div_pos`, stated for `-1/z` and imported publicly here, read through
 `mobiusInv_apply`.
+
+The declarations keep the namespace `SphereCeti.Contour` of their targets in
+`SphereCetiRoadmap/Suggested.lean`, where the later contour targets refer to `Contour.mobiusInv`.
 
 ## Main definitions
 
