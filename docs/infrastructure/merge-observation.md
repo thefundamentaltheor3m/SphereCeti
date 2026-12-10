@@ -39,9 +39,10 @@ Mathematical-scope review evidence uses #11's existing bounded source materializ
 PRs skip dependency materialization and review-engine preparation entirely.
 
 A successful read exits 0 with `eligibility` equal to `human_review`, `blocked`, or `eligible`,
-concrete denial reasons, exact head/base/tooling, and available scope/check/review evidence.
-API failures, incomplete inventories, or an observed race exit 2 with an error, never an empty
-successful result. `merge_eligible` and `merge_allowed` are always false, including the synthetic
+concrete denial reasons, exact head/base/tooling, and available scope/check/review evidence, with
+`fact_digest` over the [decision facts](#reads-retries-and-decision-facts) and any retried reads in
+`read_failures`. API failures that persist after retries, incomplete inventories, or an observed
+race exit 2 with an error naming the read or the changed fact, never an empty successful result. `merge_eligible` and `merge_allowed` are always false, including the synthetic
 eligible test. `eligible` means only that this observation's predicates passed; it is not an
 authorization or a reusable signed receipt. The output digest identifies data, not its producer.
 
@@ -155,10 +156,62 @@ proof that an arbitrary status poster ran Lean. Branch-protection/ruleset verifi
 no-bypass bot setup belong to the next controller/activation PR.
 
 Every consumed GitHub response is read again before returning, including PR/main, comments,
-ancestry comparisons, statuses, runs, and jobs. Changed evidence aborts observation. GitHub offers
-no atomic multi-endpoint snapshot, so a change after those reads remains possible. A later
-controller must rerun observation immediately before acting and use server-enforced checks and
-an expected-head condition; an old observation file cannot authorize a merge.
+ancestry comparisons, statuses, runs, and jobs, and its decision facts are compared
+([below](#reads-retries-and-decision-facts)). A changed fact aborts observation and names itself.
+GitHub offers no atomic multi-endpoint snapshot, so a change after those reads remains possible.
+The controller reruns observation immediately before acting and uses server-enforced checks and an
+expected-head condition; an old observation file cannot authorize a merge.
+
+## Reads, retries and decision facts
+
+`merge_observation.Reader` is the only API reader of observation, auto-approval and the
+controller. It makes fixed-repository GETs and one fixed read-only GraphQL query (`GATES`: GitHub's
+review decision and review threads for one PR, which the controller reads for a merge candidate).
+It tries each read at most three times. Runs [48644672514](https://github.com/thefundamentaltheor3m/SphereCeti/actions/runs/48644672514)
+and [48646342637](https://github.com/thefundamentaltheor3m/SphereCeti/actions/runs/48646342637)
+showed why: a single failed or byte-different re-read refused an eligible PR without naming the
+read ([controller](merge-controller.md#retried-reads-and-decision-facts)).
+
+- **Retried:** timeouts, lost connections, unparseable responses, HTTP 5xx, and secondary rate
+  limits, after 5 s and then 15 s. A delay that GitHub names comes first: `Retry-After`, or
+  `x-ratelimit-reset` when `x-ratelimit-remaining` is 0, measured against GitHub's `Date` header.
+  A secondary limit without one waits 60 s. A named delay over 120 s is reported, never waited out.
+- **Not retried:** any other HTTP status, such as 404 or a 403 without a rate limit. It is
+  GitHub's answer.
+- **Recorded:** every failed attempt, with the read, attempt, HTTP status, error, kind and the next
+  delay. A read that still fails raises `Unreadable` with the endpoint and error. The controller
+  leaves that PR `pending`; this command exits 2.
+
+The reads use `gh api --include` (with `--paginate` for inventories), so a failed read carries
+GitHub's status line and headers. The pages are parsed exactly as `--slurp` returned them.
+
+A decision reader compares facts, not whole responses: for each response, the fields that the
+decision reads, extracted by the decision's own parsing (`decision_facts`). Any differing fact
+raises `Changed`, and the message names it: `changed: <fact>: <old> → <new>`.
+
+| Fact | Read | Compared |
+|---|---|---|
+| `head`, `head repository`, `base`, `base ref`, `state`, `merged`, `draft`, `mergeable`, `auto-merge`, `author`, `description`, `changed files count` | `pulls/N`, validated as `pull` does | head SHA and repository; base SHA and ref; state, merged and draft flags; `mergeable` with `mergeable_state`; `auto_merge`; author ID and login; a digest of the title and body, which the review context binds; `changed_files` |
+| `main` | `commits/main` | SHA |
+| `file list` | `pulls/N/files` | filename, status and previous filename of each file, in order |
+| `trusted status trusted-build`, `trusted status trusted-scope`, `trusted status trusted-merge` | `commits/<head>/statuses` | the newest status per trusted context, as `latest_statuses` picks it: ID, state, description (the tooling and tested-tree attestations), URL, target URL (run ID and attempt), creator, creation time |
+| `run <id>` | `actions/runs/<id>` | the attested fields: ID, attempt, workflow ID and path, event, status, conclusion, head SHA and branch, run name, repository, head repository, PR associations, creation time |
+| `run <id> attempt <n> jobs` | the attempt's jobs | ID, name, run, attempt, status, conclusion, start and end |
+| `sphereceti comments on #N` | `issues/N/comments` | each comment with a review-record or contest marker, or a line starting `/sphereceti` or `@sphereceti` (contests and halt acknowledgements): ID, body digest, author ID and type, App ID, association, location, creation and edit times |
+| `formal reviews` | `pulls/N/reviews` | each APPROVED, CHANGES_REQUESTED or DISMISSED review: ID, user ID and type, state, commit, association |
+| `review gates head`, `review decision`, `unresolved review threads` | `GATES` | `headRefOid`, `reviewDecision`, the number of unresolved threads |
+| `compare <a>...<b>`, `commit <sha>`, `tree <sha>` | ancestry and carry-over reads | status and merge base; tree and parents; the tree entries' digest |
+| `main activity` | `activity` | the last update of main (a diagnostic) |
+| `halt issues` | issues authored by `github-actions[bot]` | each halt issue's number, creation time and marker |
+| `repository settings`, `branch main`, `rules on main`, `rulesets`, `ruleset <id>` | setup reads | the squash setting and its visibility; protection summary; effective rules; listing; detail with enforcement, target, rules, bypass actors and the reader's bypass view |
+| `open PRs` | the sweep listing | PR numbers |
+
+Nothing else in a response is a fact. That includes labels, `updated_at`, counters and URLs, an
+open PR's `merge_commit_sha`, other status contexts, COMMENTED reviews, unrelated comments, other
+bot issues and PRs, the repository's `pushed_at`, a ruleset's `updated_at`, and main's commit inside
+`branches/main`. A response without an extractor is one whole-response fact. A re-read that the
+parsing rejects counts as a change. Readers created without `decision=True`, such as the lifecycle
+reader, compare whole responses as before, and they retry the same way.
 
 ## Auto-approval decision
 

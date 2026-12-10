@@ -782,3 +782,306 @@ class ControllerErrorDetailTests(unittest.TestCase):
                 self.assertIn('incomplete or unavailable controller evidence (', text)
                 self.assertIn(expected, text)
                 self.assertEqual(text.count('\n'), 1)
+
+
+from sphereceti import controller_halt as halt_records
+from sphereceti.merge_observation import LONGEST_WAIT
+from sphereceti.review_post import ReadFailure
+
+HALTS='issues?creator=github-actions%5Bbot%5D&state=all&per_page=100'
+WALL=1796936400  # the backend's wall clock in these tests; GitHub's Date header below says the same
+DATE='Thu, 10 Dec 2026 21:00:00 GMT'
+
+
+class ObservationFactTests(unittest.TestCase):
+    """Runs 48644672514 and 48646342637 refused #199, an eligible PR: one re-read failed, or differed
+    byte for byte. The real decision through Backend: retried reads, pending PRs, decision facts."""
+    def setUp(self):
+        from test_auto_approval import RUN, REVIEWER, Harness
+        self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
+        self.h=Harness(Path(self.tmp.name),policy_paths=('SphereCeti/E8',),merging=True,
+                       approving_reviewers=(f'user:{REVIEWER}',))
+        self.run_id,self.reviewer=RUN,REVIEWER
+        self.reviews=reviews_for(self.h.head,(REVIEWER,'APPROVED',None,'User','COLLABORATOR'))
+        # Bot-authored issues: one acknowledged earlier halt (its comments are read) and a bot PR.
+        old=halt_records.issue(99,3,'b'*40,{'status':'403','message':'nope'})
+        self.halts=[{'number':5,'user':{'id':halt_records.BOT_ID,'login':halt_records.BOT_LOGIN,'type':'Bot'},
+                     'body':old['body'],'created_at':'2026-11-24T10:00:00Z','updated_at':'2026-11-24T10:00:00Z'},
+                    {'number':6,'user':{'id':halt_records.BOT_ID,'type':'Bot'},'pull_request':{},'body':'docs cache',
+                     'updated_at':'2026-11-24T10:00:00Z'}]
+        self.acks=[{'id':900,'user':{'id':REVIEWER,'type':'User'},'author_association':'COLLABORATOR',
+                    'body':halt_records.ACKNOWLEDGE,'created_at':'2026-11-25T10:00:00Z','updated_at':'2026-11-25T10:00:00Z',
+                    'issue_url':f'https://api.github.com/repos/{REPO}/issues/5'}]
+        self.faults,self.sleeps,self.after_refresh={},[],None
+        respond=self.h.respond
+        def github(endpoint,**kwargs):
+            key=endpoint.removeprefix(f'repos/{REPO}/')
+            if self.faults.get(key):raise self.faults[key].pop(0)
+            if key=='pulls/1/reviews?per_page=100':return [deepcopy(self.reviews)]
+            if key==HALTS:return [deepcopy(self.halts)]
+            if key=='issues/5/comments?per_page=100':return [deepcopy(self.acks)]
+            return respond(endpoint,**kwargs)
+        self.github=github
+
+    def merged(self,payload):
+        self.h.pr.update(merged=True,state='closed',merge_commit_sha=M)
+        return {'merged':True,'sha':M}
+
+    def reconcile(self,*,between=None,before_refresh=None,writer=None,setup=None,probe=None):
+        h=self.h
+        writer=writer or FakeWriter(on_put=self.merged)
+        args=SimpleNamespace(cache_dir=Path(self.tmp.name)/'cache',source_repo=h.repo,dependencies_dir=None)
+        backend=Backend(args,h.project,writer)
+        backend.sleep,backend.wall=self.sleeps.append,lambda:WALL
+        ready={'ready':True,'merging_requested':True,'executor_verified':True,'tooling':h.tooling,
+               'protection':{'tested_tree_enforced':True},**(setup or {})}
+        policy=parse_policy(git(h.repo,'show',f'{h.tooling}:policy/automation.toml')+'\n')
+        # The real Activation's final refresh, over its decision-fact reader of the halt inventory.
+        activation=Activation(args,h.project,writer,reader=backend.reader)
+        inspections=[]
+        def inspect(**kw):
+            inspections.append(kw)
+            if len(inspections)==2 and between:between()  # Between the first and the second observation.
+            return dict(ready)
+        activation.inspect,activation.policy,activation.reader=inspect,policy,backend.reader()
+        backend.activation=activation
+        refresh=backend.refresh
+        def final():
+            if before_refresh:before_refresh()  # After the second observation, before the last re-read.
+            refresh()
+            if self.after_refresh:self.after_refresh()
+        backend.refresh=final
+        with patch.object(GitHub,'call',side_effect=self.github), \
+                patch('sphereceti.merge_observation.prepare',side_effect=h.prepared):
+            found=halt_records.read(activation.reader,REPO,policy.authorized_reviewers)
+            self.assertEqual(found['halted'],[])  # The earlier halt is acknowledged.
+            result=reconcile(backend,lambda:[1],applying=True,probe=probe)
+        return result,writer,backend
+
+    def puts(self,writer):return [r for r in writer.requests if r[0].endswith('/merge')]
+
+    def test_the_fixture_merges_and_keeps_the_fact_digest_in_the_evidence(self):
+        result,writer,backend=self.reconcile()
+        self.assertEqual(result['results'],[{'pr':1,'head':self.h.head,'state':'merged','merge_commit':M}])
+        self.assertEqual(len(self.puts(writer)),1);self.assertEqual(backend.read_failures,[])
+        check=result['final_check']
+        self.assertEqual((check['pr'],check['head']),(1,self.h.head));self.assertRegex(check['fact_digest'],r'^[0-9a-f]{64}$')
+
+    def test_a_transient_error_on_the_first_read_then_success_merges(self):
+        for key,failure,kind in (('pulls/1',ReadFailure('Bad Gateway',status=502),'server error 502'),
+                                 ('statuses',ReadFailure('read tcp: connection reset by peer',kind='connection'),'connection'),
+                                 ('graphql',ReadFailure('no response within 60 seconds',kind='timeout'),'timeout')):
+            with self.subTest(read=key):
+                self.setUp()  # A new fixture has a new head, so its statuses endpoint is named here.
+                key=f'commits/{self.h.head}/statuses?per_page=100' if key=='statuses' else key
+                self.faults={key:[failure]}
+                result,writer,backend=self.reconcile()
+                self.assertEqual(result['results'][0]['state'],'merged');self.assertEqual(len(self.puts(writer)),1)
+                self.assertEqual(self.sleeps,[5])
+                [entry]=backend.read_failures
+                self.assertEqual((entry['attempt'],entry['status'],entry['kind'],entry['retry_in']),(1,failure.status,kind,5))
+                self.assertTrue(entry['read'].endswith(key) or 'review gates' in entry['read'],entry)
+
+    def test_three_failures_leave_the_pr_pending_with_the_endpoint_and_error(self):
+        key='pulls/1/reviews?per_page=100'
+        self.faults={key:[ReadFailure('Service Unavailable',status=503)]*3}
+        result,writer,backend=self.reconcile()
+        [item]=result['results']
+        self.assertEqual((result['state'],item['state']),('completed','pending'))  # Not a run failure, not a halt.
+        self.assertEqual(item['read'],{'read':f'GET repos/{REPO}/{key}','error':'Service Unavailable','status':503,
+                                       'kind':'server error 503','attempts':3})
+        self.assertIn(f'GET repos/{REPO}/{key}: Service Unavailable (HTTP 503)',item['reason'])
+        self.assertEqual((writer.requests,self.sleeps,len(backend.read_failures)),([],[5,15],3))
+        self.assertNotIn('halt_issue',item)
+        # The same at the final re-read: still pending, still no PUT.
+        self.setUp()
+        self.after_refresh=None
+        self.faults={}
+        def fail_final():self.faults[f'commits/{self.h.head}/statuses?per_page=100']=[ReadFailure('Bad Gateway',status=502)]*3
+        result,writer,_=self.reconcile(before_refresh=fail_final)
+        self.assertEqual((result['results'][0]['state'],result['state'],writer.requests),('pending','completed',[]))
+
+    def test_retry_after_is_honoured(self):
+        key=f'commits/{self.h.head}/statuses?per_page=100'
+        self.faults={key:[ReadFailure('You have exceeded a secondary rate limit',status=403,headers={'retry-after':'42'})]}
+        result,writer,backend=self.reconcile()
+        self.assertEqual((result['results'][0]['state'],self.sleeps),('merged',[42]))
+        self.assertEqual(backend.read_failures[0]['kind'],'secondary rate limit')
+        # An exhausted primary limit whose reset is an hour away is reported at once: the PR waits.
+        self.setUp();key=f'commits/{self.h.head}/statuses?per_page=100'  # A new fixture has a new head.
+        self.faults={key:[ReadFailure('API rate limit exceeded',status=403,headers={
+            'x-ratelimit-remaining':'0','x-ratelimit-reset':str(WALL+3600),'date':DATE})]}
+        result,writer,_=self.reconcile()
+        item=result['results'][0]
+        self.assertEqual((item['state'],self.sleeps,writer.requests),('pending',[],[]))
+        self.assertIn(f'beyond the {LONGEST_WAIT} s bound',item['reason'])
+
+    def irrelevant(self):
+        """Edits the decision never reads: labels, timestamps, counters, an unrelated comment, another
+        status context, a COMMENTED review, the test-merge SHA, another bot PR."""
+        h=self.h
+        h.pr.update(labels=[{'name':'area:proof'}],updated_at='2026-12-10T21:00:00Z',comments=7,
+                    merge_commit_sha='8'*40,requested_reviewers=[{'id':3}])
+        h.comments.append({'id':10**9,'body':'Thanks, looks good!','user':{'id':5,'type':'User'},
+                           'issue_url':f'https://api.github.com/repos/{REPO}/issues/1',
+                           'created_at':'2026-12-10T21:00:00Z','updated_at':'2026-12-10T21:00:00Z'})
+        h.statuses.append({**h.statuses[0],'id':h.statuses[0]['id']+10**6,'context':'ci/other','state':'failure'})
+        self.reviews.append({'id':99,'user':{'id':5,'type':'User'},'state':'COMMENTED','commit_id':h.head,
+                             'author_association':'CONTRIBUTOR'})
+        h.run['updated_at']='2026-12-10T21:00:00Z'
+        self.halts.append({**self.halts[1],'number':7,'body':'another bot PR'})
+        self.halts[0]['updated_at']='2026-12-10T21:00:00Z'
+
+    def test_a_label_only_change_between_read_and_revalidation_still_merges(self):
+        for when in ('before_refresh','between'):
+            with self.subTest(when=when):
+                self.setUp()
+                result,writer,_=self.reconcile(**{when:self.irrelevant})
+                self.assertEqual(result['results'][0]['state'],'merged',result['results'])
+                self.assertEqual(len(self.puts(writer)),1)
+
+    def decision_facts(self):
+        """(fact, edit) for every decision fact of the controller's observation and final check."""
+        from test_auto_approval import AUTHOR
+        h=self.h;run=self.run_id
+        status=lambda context:next(s for s in h.statuses if s['context']==context)
+        contest={'id':10**9,'body':'Please justify.\n/sphereceti contest correctness: this lemma is false',
+                 'user':{'id':AUTHOR,'type':'User'},'author_association':'CONTRIBUTOR',
+                 'issue_url':f'https://api.github.com/repos/{REPO}/issues/1',
+                 'created_at':'2026-12-10T21:00:00Z','updated_at':'2026-12-10T21:00:00Z'}
+        new_halt=halt_records.issue(100,1,h.head,{'status':'403','message':'refused'})
+        return (
+            ('head',lambda:h.pr['head'].update(sha='4'*40)),
+            ('head repository',lambda:h.pr['head']['repo'].update(full_name='fork/SphereCeti')),
+            ('base',lambda:h.pr['base'].update(sha='4'*40)),
+            ('base ref',lambda:h.pr['base'].update(ref='stack')),
+            ('state',lambda:h.pr.update(state='closed')),
+            ('merged',lambda:h.pr.update(merged=True)),
+            ('draft',lambda:h.pr.update(draft=True)),
+            ('mergeable',lambda:h.pr.update(mergeable_state='dirty')),
+            ('auto-merge',lambda:h.pr.update(auto_merge={'enabled_by':{'id':7},'merge_method':'squash'})),
+            ('description',lambda:h.pr.update(body='An edited description')),
+            ('author',lambda:h.pr['user'].update(login='renamed')),
+            ('changed files count',lambda:h.pr.update(changed_files=h.pr['changed_files']+1)),
+            ('main',lambda:setattr(h,'current','4'*40)),
+            ('file list',lambda:h.files[0].update(status='renamed',previous_filename='SphereCeti/E8/Old.lean')),
+            ('trusted status trusted-build',lambda:status('trusted-build').update(state='failure')),
+            ('trusted status trusted-scope',lambda:status('trusted-scope').update(target_url=status('trusted-scope')['target_url'][:-1]+'2')),
+            ('trusted status trusted-merge',lambda:status('trusted-merge').update(description='Tested merge tree '+'9'*40+' with main '+h.tooling)),
+            (f'run {run}',lambda:h.run.update(conclusion='failure')),
+            (f'run {run} attempt 1 jobs',lambda:h.jobs[0].update(conclusion='cancelled')),
+            ('main activity',lambda:h.activity[0].update(timestamp='2026-12-10T21:00:00Z')),
+            ('sphereceti comments on #1',lambda:h.comments.append(contest)),
+            ('formal reviews',lambda:self.reviews[0].update(state='DISMISSED')),
+            ('review gates head',lambda:setattr(h,'gate_head','4'*40)),
+            ('review decision',lambda:setattr(h,'review_decision','CHANGES_REQUESTED')),
+            ('unresolved review threads',lambda:h.threads.append({'isResolved':False})),
+            ('halt issues',lambda:self.halts.append({'number':8,'user':{'id':halt_records.BOT_ID,'type':'Bot'},
+                                                     'body':new_halt['body'],'created_at':'2026-12-10T21:00:00Z'})),
+            ('sphereceti comments on #5',lambda:self.acks[0].update(updated_at='2026-12-10T21:00:00Z')))
+
+    def test_each_decision_fact_change_blocks_with_its_name(self):
+        for fact,edit in self.decision_facts():
+            with self.subTest(fact=fact):
+                self.setUp()
+                fact,edit=next(item for item in self.decision_facts() if item[0]==fact)  # bound to this setUp
+                result,writer,_=self.reconcile(before_refresh=edit)
+                [item]=result['results']
+                self.assertEqual((result['state'],item['state']),('revalidation_required','changed'),item)
+                self.assertTrue(item['reason'].startswith(f'changed: {fact}: '),item['reason'])
+                self.assertEqual(item['changes'][0]['fact'],fact);self.assertEqual(writer.requests,[])
+
+    def test_the_fact_set_is_exactly_the_tested_one(self):
+        """A fact added without a test, or removed from the fact set, fails here or above."""
+        result,_,backend=self.reconcile()
+        facts=set(backend.observer.facts())|set(backend.activation.reader.facts())
+        self.assertEqual(facts,{fact for fact,_ in self.decision_facts()})
+
+    def test_a_decision_fact_change_between_the_two_observations_blocks(self):
+        for fact,edit in (('formal reviews',lambda:self.reviews[0].update(state='DISMISSED')),
+                          ('trusted status trusted-build',lambda:next(s for s in self.h.statuses
+                                                                       if s['context']=='trusted-build').update(state='failure')),
+                          ('unresolved review threads',lambda:self.h.threads.append({'isResolved':False})),
+                          ('description',lambda:self.h.pr.update(body='edited'))):
+            with self.subTest(fact=fact):
+                self.setUp()  # The edits read self.h and self.reviews when they run.
+                result,writer,_=self.reconcile(between=edit)
+                [item]=result['results']
+                self.assertEqual((result['state'],item['state']),('revalidation_required','changed'))
+                self.assertTrue(item['reason'].startswith(f'changed: {fact}: '),item['reason'])
+                self.assertEqual(writer.requests,[])
+
+    def test_unresolved_threads_or_a_missing_github_approval_block_before_any_put(self):
+        for edit,reason in ((lambda:self.h.threads.append({'isResolved':False}),
+                             '1 unresolved review thread: the ruleset requires every thread resolved before merging'),
+                            (lambda:setattr(self.h,'review_decision','REVIEW_REQUIRED'),
+                             "GitHub's review decision is 'REVIEW_REQUIRED', not 'APPROVED'")):
+            with self.subTest(reason=reason):
+                self.setUp();edit()
+                result,writer,_=self.reconcile()
+                item=result['results'][0]
+                self.assertEqual((item['state'],item['reasons'],writer.requests),('blocked',[reason],[]))
+
+    def test_an_unclear_put_is_read_back_with_retries_and_never_repeated(self):
+        test=self
+        class Unclear(FakeWriter):
+            """The merge lands, but the PUT's answer is lost (HTTP 502); the first read-back fails too."""
+            def run(writer,command,payload,env):
+                if payload is None:return super().run(command,payload,env)
+                writer.requests.append((command[4],payload))
+                test.merged(payload)
+                test.faults['pulls/1']=list(writer.readback)
+                return subprocess.CompletedProcess(command,1,'','gh: HTTP 502 (https://api.github.com/)')
+        for readback,state in (([ReadFailure('read tcp: connection reset by peer',kind='connection')],'merged_observed'),
+                               ([ReadFailure('Bad Gateway',status=502)]*3,'unconfirmed')):
+            with self.subTest(state=state):
+                self.setUp()
+                writer=Unclear();writer.readback=readback
+                result,writer,backend=self.reconcile(writer=writer)
+                [item]=result['results']
+                self.assertEqual(item['state'],state);self.assertEqual(len(self.puts(writer)),1)  # Never a second PUT.
+                self.assertEqual(self.sleeps,[5] if state=='merged_observed' else [5,15])
+                self.assertEqual([f['read'] for f in backend.read_failures],[f'GET repos/{REPO}/pulls/1']*len(readback))
+                self.assertEqual(result['state'],'completed' if state=='merged_observed' else 'unconfirmed')
+                self.assertNotIn('halt_issue',item)
+
+    def test_an_unexpected_refusal_still_halts_exactly_as_before(self):
+        class Refusing(FakeWriter):
+            def run(writer,command,payload,env):
+                if payload is None:return super().run(command,payload,env)
+                writer.requests.append((command[4],payload))
+                if command[4].endswith('/issues'):return subprocess.CompletedProcess(command,0,'{"number": 31}','')
+                return subprocess.CompletedProcess(command,1,'','gh: Resource not accessible by integration (HTTP 403)')
+        with patch.dict(os.environ,{'GITHUB_RUN_ID':'100'}):
+            result,writer,_=self.reconcile(writer=Refusing())
+        item=result['results'][0]
+        self.assertEqual((result['state'],item['state'],item['halt_issue']),('stopped','rejected_unexpected',31))
+        self.assertEqual(item['refusal'],{'status':'403','message':'Resource not accessible by integration'})
+        self.assertEqual([(r[0].rsplit('/',1)[-1],r[1] and r[1].get('title')) for r in writer.requests],
+                         [('merge',None),('issues',halt_records.TITLE)])
+
+    def test_the_race_probe_holds_after_the_new_final_check_and_proves_the_refusal(self):
+        h,moved,clock=self.h,'4'*40,[0.0]
+        polls=[]
+        respond=self.github
+        def github(endpoint,**kwargs):
+            if endpoint==f'repos/{REPO}/commits/main' and self.holding:
+                polls.append(endpoint)
+                if len(polls)>2:h.current=moved  # Another PR lands while the probe holds.
+            return respond(endpoint,**kwargs)
+        self.github,self.holding=github,False
+        self.after_refresh=lambda:setattr(self,'holding',True)
+        class Strict(FakeWriter):
+            def run(writer,command,payload,env):
+                if payload is None:return super().run(command,payload,env)
+                writer.requests.append((command[4],payload))
+                return subprocess.CompletedProcess(command,1,'','gh: Head branch is not up to date with the base branch (HTTP 405)')
+        def sleep(seconds):self.sleeps.append(seconds);clock[0]+=seconds
+        with patch.object(Backend,'clock',staticmethod(lambda:clock[0])),patch.object(Backend,'sleep',staticmethod(sleep)):
+            result,writer,_=self.reconcile(writer=Strict(),setup={'executor':{'run':{'event':'workflow_dispatch'}}},
+                                           probe='race')
+        self.assertEqual(result['probe'],{
+            'mode':'race','proof':True,'outcome':'rejected_stale',
+            'final_check':{'action':'merge','main':h.tooling,'tested_tree':git(h.repo,'rev-parse',h.head+'^{tree}'),'head':h.head},
+            'main_moved_to':moved,'refusal':{'status':'405','message':'Head branch is not up to date with the base branch'}})
+        self.assertEqual((result['state'],len(self.puts(writer)),self.sleeps),('rejected',1,[15,15]))

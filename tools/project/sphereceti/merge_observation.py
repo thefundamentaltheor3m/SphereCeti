@@ -4,68 +4,480 @@ Adapted from TauCetiReview@afb424eda89e8ac96d9eb69f6a88972055a4cd1b
 runner/merge_from_scoreboard.py (Apache-2.0, TauCetiReview contributors).
 """
 from copy import deepcopy
+from email.utils import parsedate_to_datetime
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import tempfile
+import time
 from types import SimpleNamespace
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
+from . import controller_halt
 from .config import parse_policy, parse_project
 from .gate import blob, evaluate, tree
 from .local_review import has_commit, prepare, pull_source
-from .merge_checks import assess_checks, latest_statuses, parse_checks, run_reference
-from .review_post import GitHub
+from .merge_checks import CONTEXTS, MERGE_CONTEXT, assess_checks, latest_statuses, parse_checks, run_reference
+from .review_post import GitHub, ReadFailure
 from .carry_over import GitSource, carry
-from .review_records import RecordError, assess_records, collect_records
+from .review_records import CONTEST, MARKER, RecordError, assess_records, collect_records
+
+
+# Reads before any merge request. Runs 48644672514 and 48646342637 refused an eligible PR (#199)
+# because one re-read failed or differed byte for byte; neither said which read or what changed.
+READ_ATTEMPTS = 3        # each read is tried at most three times
+READ_BACKOFF = (5, 15)   # seconds before the second and third attempts when GitHub names no delay
+SECONDARY_WAIT = 60      # GitHub: after a secondary limit without retry-after, wait at least a minute
+LONGEST_WAIT = 120       # a longer delay (a far primary-limit reset) is reported, never waited out
+NO_RESPONSE = re.compile(r'timeout|timed out|connection|reset by peer|EOF|TLS|dial tcp|no such host|'
+                         r'unreachable|temporar|broken pipe|stream error', re.I)
+SECONDARY_LIMIT = re.compile(r'secondary rate limit|abuse detection', re.I)
+# GitHub's own review gates for one PR, which the ruleset also enforces at merge time: one fixed,
+# read-only GraphQL query (no mutation is ever sent through the reader).
+GATES = ('query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { '
+         'pullRequest(number: $number) { number headRefOid reviewDecision '
+         'reviewThreads(first: 100) { pageInfo { hasNextPage } nodes { isResolved } } } } }')
+
+
+class Unreadable(RecordError):
+    """A read that still failed after its attempts: the facts it carries are unknown, so the PR waits."""
+
+    def __init__(self, endpoint, attempts):
+        self.endpoint, self.attempts = endpoint, attempts
+        last = attempts[-1]
+        status = (f" (HTTP {last['status']})" if last.get('status') is not None and
+                  f"HTTP {last['status']}" not in last['error'] else '')
+        why = (f"; {last['note']}" if last.get('note') else '')
+        super().__init__(f"GitHub read failed; observation is incomplete: {last['read']}: {last['error']}{status}"
+                         f"{why}; {len(attempts)} attempt{'s' if len(attempts) != 1 else ''}")
+
+    def record(self):
+        last = self.attempts[-1]
+        return {'read': last['read'], 'error': last['error'], 'status': last.get('status'),
+                'kind': last.get('kind'), 'attempts': len(self.attempts)}
+
+
+ABSENT = '(absent)'
+
+
+def shown(value):
+    """A short rendering for `changed: <fact>: <old> → <new>`; the full values stay in `changes`."""
+    if isinstance(value, str) and re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', value):
+        return value[:12]
+    text = value if isinstance(value, str) else json.dumps(value, sort_keys=True, separators=(',', ':'))
+    return text if len(text) <= 100 else text[:97] + '...'
+
+
+def narrowed(name, old, new):
+    """The innermost differing field of two dicts, so a line names `state`, not a whole status."""
+    while isinstance(old, dict) and isinstance(new, dict):
+        keys = sorted(k for k in old.keys() | new.keys() if old.get(k, ABSENT) != new.get(k, ABSENT))
+        if len(keys) != 1:
+            break
+        name, old, new = f'{name}: {keys[0]}', old.get(keys[0], ABSENT), new.get(keys[0], ABSENT)
+    return name, old, new
+
+
+def describe(changes):
+    lines = [f"changed: {name}: {shown(old)} → {shown(new)}" for name, old, new in
+             (narrowed(*c) for c in changes[:3])]
+    return '; '.join(lines) + (f'; and {len(changes) - 3} more' if len(changes) > 3 else '')
+
+
+class Changed(RecordError):
+    """Decision facts differ between two reads of the same evidence; a fresh decision is required."""
+
+    def __init__(self, changes):
+        self.changes = changes  # [(fact, old, new)]
+        self.reason = describe(changes)
+        super().__init__(f'GitHub evidence changed during observation ({self.reason}); run it again')
+
+    def record(self):
+        return [{'fact': name, 'old': old, 'new': new} for name, old, new in self.changes]
+
+
+def differences(old, new):
+    """[(fact, old, new)] between two fact sets; a fact missing on one side is ABSENT. Facts read on
+    both sides come first: a fact that is no longer read at all is a consequence, not the cause."""
+    names = sorted(old.keys() | new.keys(), key=lambda name: (name not in old or name not in new, name))
+    return [(name, old.get(name, ABSENT), new.get(name, ABSENT))
+            for name in names if old.get(name, ABSENT) != new.get(name, ABSENT)]
+
+
+def digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+def retry_delay(failure, now):
+    """(kind, retryable, delay GitHub names or None) for one failed read attempt.
+
+    GitHub's documented order: an exhausted primary limit (x-ratelimit-remaining 0) waits until
+    x-ratelimit-reset; otherwise retry-after names the delay; a secondary limit without it waits a
+    minute. Server errors, timeouts, lost connections and unparseable responses are retried after
+    READ_BACKOFF. Any other HTTP status is GitHub's definite answer and is not retried.
+    """
+    status, headers, text = failure.status, failure.headers, str(failure)
+    after = headers.get('retry-after')
+    try:
+        if after is not None and not after.strip().isdigit():
+            after = parsedate_to_datetime(after).timestamp() - server_now(headers, now)
+        after = None if after is None else max(0, int(float(after) + 0.999))
+    except (TypeError, ValueError, OverflowError):
+        after = None
+    if status in (200, 403, 429) and headers.get('x-ratelimit-remaining') == '0':  # 200: a GraphQL answer
+        reset = headers.get('x-ratelimit-reset', '')
+        if not reset.isdigit():
+            return 'primary rate limit without a reset time', False, None
+        return 'primary rate limit', True, max(1, int(int(reset) - server_now(headers, now)) + 1)
+    if status in (403, 429) and (after is not None or status == 429 or SECONDARY_LIMIT.search(text)):
+        return 'secondary rate limit', True, after if after is not None else SECONDARY_WAIT
+    if status == 200 and SECONDARY_LIMIT.search(text):  # a GraphQL answer refused by a secondary limit
+        return 'secondary rate limit', True, after if after is not None else SECONDARY_WAIT
+    if status is not None and status >= 500:
+        return f'server error {status}', True, after
+    if failure.kind in ('timeout', 'invalid'):
+        return failure.kind, True, after
+    if status is None:
+        # No response: a lost connection is retried; anything else (gh unconfigured) is definite.
+        return 'connection', bool(NO_RESPONSE.search(text) or text in ('no response',) or
+                                  text.startswith('the request could not be made')), None
+    return f'HTTP {status}', False, None
+
+
+def server_now(headers, fallback):
+    """GitHub's own clock (the Date header) for its reset times; the local clock only without it."""
+    try:
+        return parsedate_to_datetime(headers['date']).timestamp()
+    except (KeyError, TypeError, ValueError, IndexError, OverflowError):
+        return fallback()
 
 
 class Reader(GitHub):
-    """Only fixed-repository GETs. Retain every response for an end-of-observation refresh."""
-    def __init__(self, repository):
-        self.repository = repository
-        self.reads = []
+    """Only fixed-repository GETs (and the fixed GATES query), each tried at most READ_ATTEMPTS times.
+
+    Every response is retained for the end-of-observation revalidation. A `decision` reader compares
+    only the decision facts each response carries (decision_facts); any other reader compares whole
+    responses, as every reader did before. `sleep` and `clock` (wall time, for a reset without a Date
+    header) are injectable; `log` collects every failed attempt, retried or final.
+    """
+    read_headers = True
+
+    def __init__(self, repository, *, decision=False, sleep=None, clock=None, log=None):
+        self.repository, self.decision = repository, decision
+        self.sleep, self.clock = sleep or time.sleep, clock or time.time
+        self.reads, self.failures = [], [] if log is None else log
 
     def call(self, endpoint, *, payload=None, paginate=False):
         if payload is not None or (endpoint != f'repos/{self.repository}' and
                                    not endpoint.startswith(f'repos/{self.repository}/')):
             raise RecordError('merge observation permits only project API reads')
-        try:
-            value = super().call(endpoint, paginate=paginate)
-        except RecordError as error:
-            raise RecordError('GitHub read failed; observation is incomplete') from error
-        self.reads.append((endpoint, paginate, deepcopy(value)))
+        value = self.read(endpoint, paginate)
+        self.reads.append((endpoint, paginate, None, deepcopy(value)))
         return value
 
-    def revalidate(self):
-        for endpoint, paginate, value in self.reads:
+    def gates(self, number):
+        """GitHub's review decision and review threads for the PR (review_gates), read once."""
+        if type(number) is not int or number <= 0:
+            raise RecordError('invalid PR number')
+        owner, name = self.repository.split('/')
+        payload = {'query': GATES, 'variables': {'owner': owner, 'name': name, 'number': number}}
+        value = self.read('graphql', False, payload)
+        self.reads.append(('graphql', False, payload, deepcopy(value)))
+        return review_gates(value, number)
+
+    def read(self, endpoint, paginate, payload=None):
+        """One read with its retries; Unreadable when it still fails (every attempt is in `failures`)."""
+        label = (f"GraphQL review gates of #{payload['variables']['number']}" if payload is not None
+                 else f'GET {endpoint}')
+        attempts = []
+        for attempt in range(1, READ_ATTEMPTS + 1):
             try:
-                fresh = super().call(endpoint, paginate=paginate)
-            except RecordError as error:
-                raise RecordError('GitHub refresh failed; observation is incomplete') from error
-            if fresh != value:
-                raise RecordError('GitHub evidence changed during observation; run it again')
+                return (super().call(endpoint, paginate=paginate) if payload is None else
+                        super().call(endpoint, payload=payload))
+            except ReadFailure as failure:
+                kind, retryable, named = retry_delay(failure, self.clock)
+                error, status = str(failure), failure.status
+            except RecordError as failure:  # an unclassified failure is a definite one
+                kind, retryable, named = 'error', False, None
+                error, status = str(failure), getattr(failure, 'status', None)
+            wait = (named if named is not None else READ_BACKOFF[min(attempt, len(READ_BACKOFF)) - 1]) if retryable else None
+            entry = {'read': label, 'attempt': attempt, 'error': error, 'status': status, 'kind': kind}
+            final = wait is None or attempt == READ_ATTEMPTS or wait > LONGEST_WAIT
+            if wait is not None and wait > LONGEST_WAIT:
+                entry['note'] = f'GitHub asks to wait {wait} s, beyond the {LONGEST_WAIT} s bound; not retried'
+            elif not final:
+                entry['retry_in'] = wait
+            self.failures.append(entry)
+            attempts.append(entry)
+            if final:
+                raise Unreadable(endpoint, attempts)
+            self.sleep(wait)
+
+    def label(self, endpoint, payload):
+        if payload is not None:
+            return f"review gates of #{payload['variables']['number']}"
+        return endpoint.removeprefix(f'repos/{self.repository}').lstrip('/') or 'repository'
+
+    def extract(self, endpoint, payload, value):
+        """The facts one response carries: decision_facts, or the whole response for other readers."""
+        if self.decision:
+            try:
+                return decision_facts(self.repository, endpoint, payload, value)
+            except (RecordError, ValueError, KeyError, TypeError, AttributeError):
+                pass  # The decision rejected this shape as well; compare the whole response.
+        return {f'response {self.label(endpoint, payload)}': value}
+
+    def facts(self):
+        """Every retained read's facts by name; a name read twice keeps its first value."""
+        found = {}
+        for endpoint, _, payload, value in self.reads:
+            for name, fact in self.extract(endpoint, payload, value).items():
+                found.setdefault(name, fact)
+        return found
+
+    def fact_digest(self):
+        return digest(self.facts())
+
+    def revalidate(self):
+        """Read every retained response again and compare its facts (never the whole bytes for a
+        decision reader). Changed names each differing fact; Unreadable names the failing read."""
+        changes = []
+        for endpoint, paginate, payload, value in self.reads:
+            fresh = self.read(endpoint, paginate, payload)
+            old = self.extract(endpoint, payload, value)
+            if self.decision:
+                try:
+                    new = decision_facts(self.repository, endpoint, payload, fresh)
+                except (RecordError, ValueError, KeyError, TypeError, AttributeError) as error:
+                    if not any(name.startswith('response ') for name in old):
+                        changes.append((self.label(endpoint, payload), 'readable', f'unreadable ({error})'))
+                        continue
+                    new = self.extract(endpoint, payload, fresh)
+            else:
+                new = self.extract(endpoint, payload, fresh)
+            changes += [c for c in differences(old, new) if c not in changes]
+        if changes:
+            raise Changed(changes)
 
     def statuses(self, head):
         pages = self.call(f'repos/{self.repository}/commits/{head}/statuses?per_page=100', paginate=True)
-        if not isinstance(pages, list) or not pages or any(not isinstance(p, list) for p in pages):
-            raise RecordError('incomplete status pages')
-        result = [s for p in pages for s in p]
+        result = status_inventory(pages)
         latest_statuses(result)
         return result
 
     def jobs(self, rid, attempt):
         pages = self.call(f'repos/{self.repository}/actions/runs/{rid}/attempts/{attempt}/jobs?per_page=100', paginate=True)
-        if not isinstance(pages, list) or not pages or any(not isinstance(p, dict) or
-                not isinstance(p.get('jobs'), list) or type(p.get('total_count')) is not int for p in pages):
-            raise RecordError('incomplete job pages')
-        jobs = [j for p in pages for j in p['jobs']]
-        if (any(p['total_count'] != len(jobs) for p in pages) or
-                any(not isinstance(j, dict) or type(j.get('id')) is not int for j in jobs) or
-                len({j['id'] for j in jobs}) != len(jobs)):
-            raise RecordError('truncated or duplicate job inventory')
-        return jobs
+        return job_inventory(pages)
+
+
+def status_inventory(pages):
+    if not isinstance(pages, list) or not pages or any(not isinstance(p, list) for p in pages):
+        raise RecordError('incomplete status pages')
+    return [s for p in pages for s in p]
+
+
+def job_inventory(pages):
+    if not isinstance(pages, list) or not pages or any(not isinstance(p, dict) or
+            not isinstance(p.get('jobs'), list) or type(p.get('total_count')) is not int for p in pages):
+        raise RecordError('incomplete job pages')
+    jobs = [j for p in pages for j in p['jobs']]
+    if (any(p['total_count'] != len(jobs) for p in pages) or
+            any(not isinstance(j, dict) or type(j.get('id')) is not int for j in jobs) or
+            len({j['id'] for j in jobs}) != len(jobs)):
+        raise RecordError('truncated or duplicate job inventory')
+    return jobs
+
+
+def review_gates(value, number):
+    """A GATES answer: the head GitHub judged, its review decision, and unresolved review threads
+    (None when more than one page of threads exists). A malformed answer raises."""
+    data = value.get('data') if isinstance(value, dict) and not value.get('errors') else None
+    pr = (data.get('repository') or {}).get('pullRequest') if isinstance(data, dict) else None
+    threads = pr.get('reviewThreads') if isinstance(pr, dict) else None
+    if (not isinstance(pr, dict) or pr.get('number') != number or not isinstance(threads, dict) or
+            not isinstance(threads.get('nodes'), list) or not isinstance(threads.get('pageInfo'), dict)):
+        raise RecordError('incomplete review gate read')
+    unresolved = sum(1 for t in threads['nodes'] if not (isinstance(t, dict) and t.get('isResolved') is True))
+    return {'head': pr.get('headRefOid'), 'review_decision': pr.get('reviewDecision'),
+            'unresolved_threads': unresolved if threads['pageInfo'].get('hasNextPage') is False else None}
+
+
+# Decision facts: for each response the decision reads, exactly the fields it consumes, extracted by
+# the same parsing (pull, latest_statuses, the comment, job, review and halt inventories). A field the
+# decision never reads (labels, updated_at, counters, URLs, another PR) is not a fact, so its change
+# never forces a fresh decision. An endpoint without an extractor is compared as a whole response.
+def relevant_comment(body):
+    """A comment the review and halt readers parse: a record, a contest, or a `/sphereceti` or
+    `@sphereceti` directive line (any indentation; a superset of what the parsers accept)."""
+    return isinstance(body, str) and (MARKER in body or CONTEST in body or any(
+        line.lstrip().lower().startswith(('/sphereceti', '@sphereceti')) for line in body.splitlines()))
+
+
+def comment_facts(number, pages):
+    if not isinstance(pages, list) or not pages or any(not isinstance(p, list) for p in pages):
+        raise RecordError('incomplete comments response')
+    comments = [c for p in pages for c in p]
+    if any(not isinstance(c, dict) or type(c.get('id')) is not int for c in comments) or (
+            len({c['id'] for c in comments}) != len(comments)):
+        raise RecordError('invalid comment response')
+    return {f'sphereceti comments on #{number}': [
+        {'id': c['id'], 'body': digest(c['body']), 'issue_url': c.get('issue_url'),
+         'user': {k: (c.get('user') or {}).get(k) for k in ('id', 'type')},
+         'app': (c.get('performed_via_github_app') or {}).get('id'),
+         'author_association': c.get('author_association'),
+         'created_at': c.get('created_at'), 'updated_at': c.get('updated_at')}
+        for c in sorted(comments, key=lambda c: c['id']) if relevant_comment(c.get('body'))]}
+
+
+def pull_facts(repository, number, pr):
+    check_pull(pr, repository, number)
+    return {'state': pr['state'], 'merged': pr['merged'], 'draft': pr['draft'],
+            'mergeable': {'mergeable': pr['mergeable'], 'mergeable_state': pr['mergeable_state']},
+            'auto-merge': pr.get('auto_merge'), 'head': pr['head']['sha'],
+            'head repository': ((pr['head'] or {}).get('repo') or {}).get('full_name'),
+            'base': pr['base']['sha'], 'base ref': pr['base']['ref'],
+            'author': {'id': pr['user']['id'], 'login': pr['user'].get('login')},
+            'description': digest(pr['title'] + '\n\n' + (pr['body'] or '')),
+            'changed files count': pr.get('changed_files')}
+
+
+def status_facts(pages):
+    latest = latest_statuses(status_inventory(pages))
+    keep = ('id', 'state', 'description', 'url', 'target_url', 'created_at')
+    return {f'trusted status {name}': None if name not in latest else
+            {**{k: latest[name].get(k) for k in keep},
+             'creator': {k: (latest[name].get('creator') or {}).get(k) for k in ('id', 'type')}}
+            for name in (*CONTEXTS, MERGE_CONTEXT)}
+
+
+RUN_FIELDS = ('id', 'run_attempt', 'workflow_id', 'path', 'event', 'status', 'conclusion', 'head_sha',
+              'head_branch', 'display_title', 'created_at')
+
+
+def run_facts(rid, run):
+    if not isinstance(run, dict):
+        return {f'run {rid}': run}
+    prs = run.get('pull_requests')
+    return {f'run {rid}': {**{k: run.get(k) for k in RUN_FIELDS},
+                           'repository': (run.get('repository') or {}).get('full_name'),
+                           'head_repository': (run.get('head_repository') or {}).get('full_name'),
+                           'pull_requests': [{'number': p.get('number'), 'head': (p.get('head') or {}).get('sha'),
+                                              'base': (p.get('base') or {}).get('sha')}
+                                             if isinstance(p, dict) else p for p in prs]
+                           if isinstance(prs, list) else prs}}
+
+
+def file_facts(pages):
+    if not isinstance(pages, list) or not pages or any(not isinstance(p, list) for p in pages):
+        raise RecordError('incomplete PR file pages')
+    files = [f for p in pages for f in p]
+    if any(not isinstance(f, dict) or not isinstance(f.get('filename'), str) for f in files):
+        raise RecordError('invalid PR file entry')
+    return {'file list': [[f['filename'], f.get('status'), f.get('previous_filename')] for f in files]}
+
+
+def review_facts(pages_value):
+    from .merge_activation import pages  # merge_activation imports this module
+    reviews = pages(pages_value, 'review')
+    if any(type(r.get('id')) is not int or not isinstance(r.get('user'), dict) or
+           type(r['user'].get('id')) is not int or not isinstance(r.get('state'), str) for r in reviews):
+        raise RecordError('invalid review inventory')
+    # formal_approval reads only these states; a COMMENTED review cannot change its answer.
+    return {'formal reviews': [
+        {'id': r['id'], 'user': r['user']['id'], 'type': r['user'].get('type'), 'state': r['state'],
+         'commit_id': r.get('commit_id'), 'author_association': r.get('author_association')}
+        for r in sorted(reviews, key=lambda r: r['id']) if r['state'] in ('APPROVED', 'CHANGES_REQUESTED', 'DISMISSED')]}
+
+
+def halt_facts(pages):
+    if not isinstance(pages, list) or not pages or any(not isinstance(p, list) for p in pages):
+        raise RecordError('incomplete halt inventory')
+    issues = [i for p in pages for i in p]
+    return {'halt issues': [{'number': i.get('number'), 'created_at': i.get('created_at'),
+                             'marker': controller_halt.marker(i)}
+                            for i in sorted(issues, key=lambda i: i.get('number', 0) if isinstance(i, dict) else 0)
+                            if controller_halt.marker(i) is not None]}
+
+
+def rows(value, name):
+    if not isinstance(value, list) or not value or any(not isinstance(p, list) for p in value):
+        raise RecordError(f'incomplete {name} inventory')
+    found = [r for p in value for r in p]
+    if any(not isinstance(r, dict) for r in found):
+        raise RecordError(f'invalid {name} inventory')
+    return found
+
+
+def activity_facts(page):
+    valid = (isinstance(page, list) and len(page) == 1 and isinstance(page[0], dict) and
+             isinstance(page[0].get('after'), str) and isinstance(page[0].get('timestamp'), str))
+    return {'main activity': {k: page[0].get(k) for k in ('after', 'timestamp', 'activity_type')} if valid else None}
+
+
+def gate_facts(number, value):
+    gates = review_gates(value, number)
+    return {'review gates head': gates['head'], 'review decision': gates['review_decision'],
+            'unresolved review threads': gates['unresolved_threads']}
+
+
+SHORT = lambda sha: sha[:12]
+EXTRACTORS = (
+    (r'', lambda r, m, v: {'repository settings': {'full_name': v.get('full_name'),
+                                                  'squash_visible': 'allow_squash_merge' in v,
+                                                  'allow_squash_merge': v.get('allow_squash_merge')}}),
+    (r'/pulls/(?P<n>[1-9][0-9]*)', lambda r, m, v: pull_facts(r, int(m['n']), v)),
+    (r'/pulls/[1-9][0-9]*/files\?per_page=100', lambda r, m, v: file_facts(v)),
+    (r'/pulls/[1-9][0-9]*/reviews\?per_page=100', lambda r, m, v: review_facts(v)),
+    (r'/pulls\?state=open&base=main&per_page=100',
+     lambda r, m, v: {'open PRs': sorted(p['number'] for p in rows(v, 'sweep'))}),
+    (r'/commits/(?P<ref>[^/?]+)', lambda r, m, v: {unquote(m['ref']): v['sha']}),
+    (r'/commits/[0-9a-f]{40}/statuses\?per_page=100', lambda r, m, v: status_facts(v)),
+    (r'/actions/runs/(?P<id>[1-9][0-9]*)', lambda r, m, v: run_facts(m['id'], v)),
+    (r'/actions/runs/(?P<id>[1-9][0-9]*)/attempts/(?P<a>[1-9][0-9]*)/jobs\?per_page=100',
+     lambda r, m, v: {f"run {m['id']} attempt {m['a']} jobs": [
+         {k: j.get(k) for k in ('id', 'name', 'run_id', 'run_attempt', 'status', 'conclusion', 'started_at',
+                                'completed_at')} for j in job_inventory(v)]}),
+    (r'/issues/(?P<n>[1-9][0-9]*)/comments\?per_page=100', lambda r, m, v: comment_facts(m['n'], v)),
+    (r'/issues\?creator=github-actions%5Bbot%5D&state=all&per_page=100', lambda r, m, v: halt_facts(v)),
+    (r'/compare/(?P<a>[^./?]+)\.\.\.(?P<b>[^./?]+)',
+     lambda r, m, v: {f"compare {SHORT(m['a'])}...{SHORT(m['b'])}": {
+         'status': v.get('status'), 'merge_base': (v.get('merge_base_commit') or {}).get('sha')}}),
+    (r'/git/commits/(?P<sha>[0-9a-f]{40})',
+     lambda r, m, v: {f"commit {SHORT(m['sha'])}": {
+         'sha': v.get('sha'), 'tree': (v.get('tree') or {}).get('sha'),
+         'parents': [p.get('sha') if isinstance(p, dict) else p for p in v.get('parents')]
+         if isinstance(v.get('parents'), list) else v.get('parents')}}),
+    (r'/git/trees/(?P<sha>[0-9a-f]{40})\?recursive=1',
+     lambda r, m, v: {f"tree {SHORT(m['sha'])}": {'truncated': v.get('truncated'), 'entries': digest(
+         [[e.get('path'), e.get('mode'), e.get('sha'), e.get('type')] if isinstance(e, dict) else e
+          for e in v.get('tree') or []])}}),
+    (r'/activity\?ref=refs%2Fheads%2F(?P<b>[^&]+)&direction=desc&per_page=1', lambda r, m, v: activity_facts(v)),
+    (r'/branches/(?P<b>[^/?]+)', lambda r, m, v: {f"branch {m['b']}": {
+        k: v.get(k) for k in ('name', 'protected', 'protection')}}),
+    (r'/rules/branches/(?P<b>[^/?]+)\?per_page=100', lambda r, m, v: {f"rules on {m['b']}": rows(v, 'branch-rules')}),
+    (r'/rulesets\?includes_parents=true&per_page=100', lambda r, m, v: {'rulesets': [
+        {k: x.get(k) for k in ('id', 'enforcement', 'source_type', 'source', 'target')} for x in rows(v, 'ruleset')]}),
+    (r'/rulesets/(?P<id>[1-9][0-9]*)', lambda r, m, v: {f"ruleset {m['id']}": {
+        **{k: v.get(k) for k in ('id', 'enforcement', 'target', 'rules', 'bypass_actors', 'current_user_can_bypass')},
+        'bypass_visible': 'bypass_actors' in v, 'view_visible': 'current_user_can_bypass' in v}}),
+)
+
+
+def decision_facts(repository, endpoint, payload, value):
+    """{fact name: value} for one response; see EXTRACTORS. Malformed responses raise, as they do
+    for the decision; a response without an extractor is one fact holding the whole response."""
+    if endpoint == 'graphql' and payload is not None and payload.get('query') == GATES:
+        return gate_facts(payload['variables']['number'], value)
+    prefix = f'repos/{repository}'
+    if endpoint == prefix or endpoint.startswith(prefix + '/'):
+        rest = endpoint[len(prefix):]
+        for pattern, extract in EXTRACTORS:
+            match = re.fullmatch(pattern, rest)
+            if match:
+                return extract(repository, match, value)
+    return {f"response {endpoint.removeprefix(prefix).lstrip('/') or 'repository'}": value}
 
 
 def decide(context, scope, review, checks, pr, policy, *, current_main):
@@ -111,12 +523,15 @@ def decide(context, scope, review, checks, pr, policy, *, current_main):
 
 
 def pull(client, project, number):
-    pr = client.call(f'repos/{project.repository}/pulls/{number}')
+    return check_pull(client.call(f'repos/{project.repository}/pulls/{number}'), project.repository, number)
+
+
+def check_pull(pr, repository, number):
     # Missing/unknown fields fail, including GitHub's explicit null mergeability state.
     for key in ('number','state','merged','draft','mergeable','mergeable_state','head','base','user','title','body'):
         if key not in pr: raise RecordError('incomplete PR response')
     if (type(pr['number']) is not int or pr['number'] != number or
-            pr['base']['repo']['full_name'] != project.repository or type(pr['user']['id']) is not int):
+            pr['base']['repo']['full_name'] != repository or type(pr['user']['id']) is not int):
         raise RecordError('PR identity differs from the requested repository')
     return pr
 
@@ -236,20 +651,38 @@ def carry_review(repo, comments, context, policy, current, approve, author, repl
 
 
 def observe(args, project, *, client=None):
-    client = client or Reader(project.repository)
+    client = client or Reader(project.repository, decision=True)
     ev = collect(args, project, client)
     refs, current = ev['refs'], ev['current']
     if ev['missing']:
         client.revalidate()
-        return {'schema_version':1, 'mode':'observation', 'repository':project.repository, 'pr':args.pr,
-                'head':refs['head'], 'base':refs['base'], 'tooling':current,
-                'eligibility':'human_review', 'reasons':['approved main lacks '+p for p in ev['missing']],
-                'merge_eligible':False, 'merge_allowed':False, 'activation_verified':False}
+        return failures(evidenced({'schema_version':1, 'mode':'observation', 'repository':project.repository,
+                                   'pr':args.pr, 'head':refs['head'], 'base':refs['base'], 'tooling':current,
+                                   'eligibility':'human_review',
+                                   'reasons':['approved main lacks '+p for p in ev['missing']],
+                                   'merge_eligible':False, 'merge_allowed':False, 'activation_verified':False},
+                                  client), client)
     result = decide(ev['context'], ev['scope'], ev['review'], ev['checks'], ev['pr'], ev['policy'], current_main=current)
     result.update(scope=ev['scope'], review=ev['review'], checks=ev['checks'],
                   check_policy_digest=ev['check_policy_digest'])
     client.revalidate()
+    evidenced(result, client)
     result['evidence_digest'] = hashlib.sha256(json.dumps(result,sort_keys=True).encode()).hexdigest()
+    return failures(result, client)
+
+
+def evidenced(result, client):
+    """The digest of the reader's facts (decision facts for a decision reader) joins the evidence."""
+    if hasattr(client, 'fact_digest'):
+        result['fact_digest'] = client.fact_digest()
+    return result
+
+
+def failures(result, client):
+    """Every failed read attempt, retried or final. Kept outside the evidence digest: a retried read
+    changes no fact, so two observations of the same facts keep the same digest."""
+    if getattr(client, 'failures', None):
+        result['read_failures'] = list(client.failures)
     return result
 
 

@@ -13,8 +13,10 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools/project'))
 from sphereceti.config import parse_policy, parse_project, resource_text
 from sphereceti.merge_checks import assess_checks, parse_checks, WORKFLOW
-from sphereceti.merge_observation import Reader, decide, observe
-from sphereceti.review_post import GitHub
+from sphereceti import controller_halt
+from sphereceti.merge_observation import (GATES, LONGEST_WAIT, Changed, Reader, Unreadable, decide, decision_facts,
+                                          observe, relevant_comment)
+from sphereceti.review_post import GitHub, ReadFailure
 from sphereceti.review_records import RecordError, assess_records
 from test_review_records import result, comment, REPO
 
@@ -189,8 +191,10 @@ class ReaderTests(unittest.TestCase):
             self.assertEqual(len(client.jobs(1,1)),2)
 
     def test_api_failure_never_becomes_empty_success(self):
-        with patch('sphereceti.review_post.subprocess.run',side_effect=OSError('offline')):
-            with self.assertRaises(RecordError):Reader(REPO).statuses('2'*40)
+        sleeps=[]
+        with patch('sphereceti.review_post.subprocess.run',side_effect=OSError('offline')) as run:
+            with self.assertRaises(RecordError):Reader(REPO,sleep=sleeps.append).statuses('2'*40)
+        self.assertEqual((run.call_count,sleeps),(3,[5,15]))  # A lost connection is retried, then reported.
 
     def test_policy_rejects_floating_or_ambiguous_producers(self):
         for suffix in ('workflow_id = true\nstatus_creator_ids=[]','workflow_id = -1\nstatus_creator_ids=[]',
@@ -235,5 +239,261 @@ class CliIntegrationTests(unittest.TestCase):
             self.assertIn('changed during observation',run.stderr)
             self.assertFalse(f.calls())
             run=f.run(extra=('--merge',));self.assertEqual(run.returncode,2)
+
+DATE='Thu, 10 Dec 2026 21:00:00 GMT'
+NOW=1796936400  # DATE as a Unix time
+
+
+def block(body,status='200 OK',**headers):
+    """One response as `gh api --include` prints it: status line, headers, blank line, body."""
+    head=''.join(f'{k.replace("_","-")}: {v}\r\n' for k,v in {'Date':DATE,**headers}.items())
+    return f'HTTP/2.0 {status}\r\n{head}\r\n'+(body if isinstance(body,str) else json.dumps(body))
+
+
+class RetryTests(unittest.TestCase):
+    """Runs 48644672514 and 48646342637: one failed or differing re-read refused an eligible PR."""
+    MAIN=f'repos/{REPO}/commits/main'
+
+    def reader(self,*responses):
+        self.sleeps=[]
+        client=Reader(REPO,decision=True,sleep=self.sleeps.append,clock=lambda:NOW)
+        self.api=patch.object(GitHub,'call',side_effect=list(responses))
+        return client
+
+    def test_a_transient_error_then_success_returns_the_value_and_records_the_retry(self):
+        for failure,kind in ((ReadFailure('Bad Gateway',status=502),'server error 502'),
+                             (ReadFailure('read tcp: connection reset by peer',kind='connection'),'connection'),
+                             (ReadFailure('no response within 60 seconds',kind='timeout'),'timeout')):
+            with self.subTest(kind=kind):
+                client=self.reader(failure,{'sha':'1'*40})
+                with self.api as api:self.assertEqual(client.call(self.MAIN),{'sha':'1'*40})
+                self.assertEqual((api.call_count,self.sleeps),(2,[5]))
+                self.assertEqual(client.failures,[{'read':f'GET {self.MAIN}','attempt':1,'error':str(failure),
+                                                   'status':failure.status,'kind':kind,'retry_in':5}])
+                self.assertEqual(len(client.reads),1)  # Only the answer is evidence.
+
+    def test_three_failures_are_unreadable_with_the_endpoint_and_error(self):
+        client=self.reader(*[ReadFailure('Service Unavailable',status=503)]*3)
+        with self.api as api,self.assertRaises(Unreadable) as raised:client.call(self.MAIN)
+        self.assertEqual((api.call_count,self.sleeps),(3,[5,15]))
+        error=raised.exception
+        self.assertEqual(str(error),f'GitHub read failed; observation is incomplete: GET {self.MAIN}: '
+                                    'Service Unavailable (HTTP 503); 3 attempts')
+        self.assertEqual(error.record(),{'read':f'GET {self.MAIN}','error':'Service Unavailable','status':503,
+                                         'kind':'server error 503','attempts':3})
+        self.assertEqual([f['attempt'] for f in client.failures],[1,2,3])
+        self.assertNotIn('retry_in',client.failures[-1]);self.assertEqual(client.reads,[])
+
+    def test_retry_after_is_honoured(self):
+        for headers,wait in (({'retry-after':'42'},42),({'retry-after':'Thu, 10 Dec 2026 21:00:30 GMT','date':DATE},30),
+                             ({},60)):  # A secondary limit that names no delay waits a minute.
+            with self.subTest(headers=headers):
+                limit=ReadFailure('You have exceeded a secondary rate limit',status=403,headers=headers)
+                client=self.reader(limit,{'sha':'1'*40})
+                with self.api:client.call(self.MAIN)
+                self.assertEqual(self.sleeps,[wait]);self.assertEqual(client.failures[0]['kind'],'secondary rate limit')
+        client=self.reader(ReadFailure('Too Many Requests',status=429,headers={'retry-after':'7'}),
+                           ReadFailure('Bad Gateway',status=502,headers={'retry-after':'9'}),{'sha':'1'*40})
+        with self.api:client.call(self.MAIN)
+        self.assertEqual(self.sleeps,[7,9])
+
+    def test_a_primary_limit_waits_for_a_near_reset_and_reports_a_far_one_at_once(self):
+        exhausted=lambda reset:ReadFailure('API rate limit exceeded',status=403,headers={
+            'x-ratelimit-remaining':'0','x-ratelimit-reset':str(reset),'date':DATE})
+        client=self.reader(exhausted(NOW+30),{'sha':'1'*40})
+        with self.api:client.call(self.MAIN)
+        self.assertEqual(self.sleeps,[31])
+        client=self.reader(exhausted(NOW+3600))
+        with self.api as api,self.assertRaises(Unreadable) as raised:client.call(self.MAIN)
+        self.assertEqual((api.call_count,self.sleeps),(1,[]))  # Never spins until a far reset.
+        self.assertIn(f'GitHub asks to wait 3601 s, beyond the {LONGEST_WAIT} s bound; not retried',str(raised.exception))
+        self.assertEqual(client.failures[0]['kind'],'primary rate limit')
+
+    def test_definite_answers_are_not_retried(self):
+        for failure in (ReadFailure('Not Found',status=404),ReadFailure('Resource not accessible',status=403),
+                        ReadFailure('gh could not run (FileNotFoundError)',kind='connection'),RecordError('fixture refusal')):
+            with self.subTest(failure=str(failure)):
+                client=self.reader(failure)
+                with self.api as api,self.assertRaises(Unreadable):client.call(self.MAIN)
+                self.assertEqual((api.call_count,self.sleeps),(1,[]))
+
+
+class TransportTests(unittest.TestCase):
+    """`gh api --include`: the status and rate-limit headers of a failed read reach the reader."""
+    def run_gh(self,stdout='',stderr='',code=0,**kwargs):
+        result=subprocess.CompletedProcess([],code,stdout,stderr)
+        with patch('sphereceti.review_post.subprocess.run',return_value=result) as run:
+            value=Reader(REPO).read_once(f'repos/{REPO}/x',None,**kwargs)
+        return value,run.call_args
+
+    def test_bodies_and_pages_are_parsed(self):
+        value,call=self.run_gh(block({'sha':'1'*40}),paginate=False)
+        self.assertEqual(value,{'sha':'1'*40})
+        self.assertEqual(call.args[0],['gh','api','--hostname','github.com',f'repos/{REPO}/x','--include'])
+        pages=block([{'id':1}],Link='<https://api.github.com/x?page=2>; rel="next"')+'\n'+block([{'id':2}])
+        value,call=self.run_gh(pages,paginate=True)
+        self.assertEqual(value,[[{'id':1}],[{'id':2}]])  # The --slurp shape, one list per page.
+        self.assertEqual(call.args[0][-2:],['--include','--paginate'])
+
+    def test_a_failure_carries_github_status_and_headers(self):
+        cases=((block('<html>Bad Gateway</html>','502 Bad Gateway',Retry_After='9'),'gh: HTTP 502',502,'HTTP 502'),
+               (block([{'id':1}])+'\n'+block({'message':'You have exceeded a secondary rate limit'},'403 Forbidden',
+                                              X_RateLimit_Remaining='4000'),
+                'gh: You have exceeded a secondary rate limit (HTTP 403)',403,'You have exceeded a secondary rate limit'))
+        for stdout,stderr,status,message in cases:
+            with self.subTest(status=status),self.assertRaises(ReadFailure) as raised:
+                self.run_gh(stdout,stderr,1,paginate=True)
+            failure=raised.exception
+            self.assertEqual((failure.status,str(failure),failure.kind,failure.headers['date']),(status,message,'http',DATE))
+        self.assertEqual(failure.headers['x-ratelimit-remaining'],'4000')
+
+    def test_no_response_and_unreadable_output_are_classified(self):
+        for effect,kind in ((subprocess.TimeoutExpired('gh',60),'timeout'),(OSError('reset'),'connection'),
+                            (FileNotFoundError('gh'),'connection')):
+            with self.subTest(kind=kind),patch('sphereceti.review_post.subprocess.run',side_effect=effect), \
+                    self.assertRaises(ReadFailure) as raised:
+                Reader(REPO).read_once(f'repos/{REPO}/x',None,False)
+            self.assertEqual((raised.exception.kind,raised.exception.status),(kind,None))
+        for stdout,code in (('',1),('{"sha": "not headers"}',0),(block('<html></html>'),0)):
+            with self.subTest(stdout=stdout[:20]),self.assertRaises(ReadFailure):self.run_gh(stdout,'',code,paginate=False)
+
+    def test_the_fixed_gates_query_is_the_only_payload(self):
+        client=Reader(REPO)
+        with self.assertRaises(RecordError):client.call('graphql',payload={'query':GATES})
+        answer={'data':{'repository':{'pullRequest':{'number':1,'headRefOid':'2'*40,'reviewDecision':'APPROVED',
+                'reviewThreads':{'pageInfo':{'hasNextPage':False},'nodes':[{'isResolved':True},{'isResolved':False}]}}}}}
+        result=subprocess.CompletedProcess([],0,block(answer),'')
+        with patch('sphereceti.review_post.subprocess.run',return_value=result) as run:
+            self.assertEqual(client.gates(1),{'head':'2'*40,'review_decision':'APPROVED','unresolved_threads':1})
+        command,payload=run.call_args.args[0],json.loads(run.call_args.kwargs['input'])
+        self.assertEqual(command,['gh','api','--hostname','github.com','graphql','--include','--method','POST','--input','-'])
+        self.assertEqual(payload,{'query':GATES,'variables':{'owner':'thefundamentaltheor3m','name':'SphereCeti','number':1}})
+        self.assertNotIn('mutation',GATES)
+
+
+def pr_response(**change):
+    pr={'number':1,'state':'open','merged':False,'draft':False,'mergeable':True,'mergeable_state':'clean',
+        'auto_merge':None,'title':'Math','body':'','user':{'id':99,'login':'author'},'changed_files':1,
+        'head':{'sha':'2'*40,'ref':'proof','repo':{'full_name':REPO}},
+        'base':{'sha':'1'*40,'ref':'main','repo':{'full_name':REPO}},
+        'labels':[],'updated_at':'2026-12-10T20:00:00Z','comments':3,'merge_commit_sha':'7'*40,
+        'requested_reviewers':[],'node_id':'PR_1'}
+    pr.update(change);return pr
+
+
+class FactTests(unittest.TestCase):
+    """Revalidation compares the facts the decision reads, never whole responses."""
+    def revalidated(self,endpoint,old,new,*,decision=True,paginate=False):
+        client=Reader(REPO,decision=decision)
+        with patch.object(GitHub,'call',side_effect=[old,new]):
+            client.call(f'repos/{REPO}'+(f'/{endpoint}' if endpoint else ''),paginate=paginate)
+            client.revalidate()
+        return client
+
+    def test_label_timestamp_counter_and_other_irrelevant_changes_are_not_facts(self):
+        record=comment(evidence()[0])[0]
+        unrelated={'id':50,'body':'Nice work, thanks!','user':{'id':5,'type':'User'},'updated_at':'2026-12-10T20:00:00Z'}
+        status={'id':9,'context':'trusted-build','state':'success','creator':{'id':42,'type':'Bot'},'description':'d',
+                'url':'u','target_url':'t','created_at':'2026-12-10T20:00:00Z','updated_at':'2026-12-10T20:00:00Z'}
+        bot_pr={'number':300,'user':{'id':controller_halt.BOT_ID,'type':'Bot'},'pull_request':{},'body':'docs cache',
+                'updated_at':'2026-12-10T20:00:00Z'}
+        live_branch,live_effective,live_listing,live_detail=live_rules()
+        cases=(('pulls/1',pr_response(),pr_response(labels=[{'name':'area:proof'}],updated_at='2026-12-10T21:00:00Z',
+                                                     comments=4,merge_commit_sha='8'*40,requested_reviewers=[{'id':7}])),
+               ('issues/1/comments?per_page=100',[[record]],[[record,unrelated]]),
+               ('issues/1/comments?per_page=100',[[record,unrelated]],[[record,{**unrelated,'body':'edited','updated_at':'x'}]]),
+               (f"commits/{'2'*40}/statuses?per_page=100",[[status]],
+                [[status,{**status,'id':10,'context':'ci/other','state':'failure'}]]),
+               ('pulls/1/reviews?per_page=100',[[{'id':1,'user':{'id':7,'type':'User'},'state':'APPROVED','commit_id':'2'*40}]],
+                [[{'id':1,'user':{'id':7,'type':'User'},'state':'APPROVED','commit_id':'2'*40,'body':'edited'},
+                  {'id':2,'user':{'id':8,'type':'User'},'state':'COMMENTED','commit_id':'2'*40}]]),
+               ('issues?creator=github-actions%5Bbot%5D&state=all&per_page=100',[[]],[[bot_pr]]),
+               ('',{'full_name':REPO,'allow_squash_merge':True,'pushed_at':'a','open_issues_count':1},
+                {'full_name':REPO,'allow_squash_merge':True,'pushed_at':'b','open_issues_count':2}),
+               ('branches/main',{**live_branch,'commit':{'sha':'1'*40}},{**live_branch,'commit':{'sha':'3'*40}}),
+               ('rulesets/21449770',{**live_detail,'updated_at':'a','_links':{}},{**live_detail,'updated_at':'b','_links':{'x':1}}),
+               ('actions/runs/100',{'id':100,'status':'in_progress','updated_at':'a','run_number':5},
+                {'id':100,'status':'in_progress','updated_at':'b','run_number':5}))
+        for endpoint,old,new in cases:
+            with self.subTest(endpoint=endpoint):
+                paginate=isinstance(old,list)
+                self.revalidated(endpoint,old,new,paginate=paginate)
+                with self.assertRaises(Changed):self.revalidated(endpoint,old,new,decision=False,paginate=paginate)
+
+    def test_each_setup_fact_change_is_named(self):
+        branch,effective,listing,detail=live_rules()
+        strict=deepcopy(detail);strict['rules'][3]['parameters']['strict_required_status_checks_policy']=True
+        cases=(('',{'full_name':REPO,'allow_squash_merge':True},{'full_name':REPO,'allow_squash_merge':False},'repository settings'),
+               ('',{'full_name':REPO,'allow_squash_merge':True},{'full_name':REPO},'repository settings'),
+               ('branches/main',branch,{**branch,'protected':False},'branch main'),
+               ('rules/branches/main?per_page=100',effective,[effective[0][:2]],'rules on main'),
+               ('rulesets?includes_parents=true&per_page=100',listing,[[{**listing[0][0],'enforcement':'evaluate'}]],'rulesets'),
+               ('rulesets/21449770',detail,strict,'ruleset 21449770'),
+               ('rulesets/21449770',detail,{**detail,'bypass_actors':[]},'ruleset 21449770'),
+               ('rulesets/21449770',detail,{**detail,'current_user_can_bypass':'always'},'ruleset 21449770'),
+               ('actions/runs/100',{'id':100,'status':'in_progress'},{'id':100,'status':'completed'},'run 100'))
+        for endpoint,old,new,fact in cases:
+            with self.subTest(fact=fact,new=str(new)[:60]),self.assertRaises(Changed) as raised:
+                self.revalidated(endpoint,old,new,paginate=isinstance(old,list))
+            self.assertTrue(raised.exception.reason.startswith(f'changed: {fact}'),raised.exception.reason)
+
+    def test_sweep_ancestry_and_git_object_facts_are_named(self):
+        a,b,tree_sha='a'*40,'b'*40,'c'*40
+        commit_value={'sha':a,'tree':{'sha':tree_sha},'parents':[{'sha':b}],'message':'m','author':{'date':'x'}}
+        tree_value={'sha':tree_sha,'truncated':False,'tree':[{'path':'A.lean','mode':'100644','sha':b,'type':'blob','size':3}]}
+        cases=(('pulls?state=open&base=main&per_page=100',[[{'number':1,'title':'x'}]],[[{'number':1,'title':'y'}]],
+                [[{'number':1},{'number':2}]],'open PRs'),
+               (f'compare/{a}...{b}',{'status':'ahead','merge_base_commit':{'sha':a},'ahead_by':1},
+                {'status':'ahead','merge_base_commit':{'sha':a},'ahead_by':2},
+                {'status':'diverged','merge_base_commit':{'sha':a}},f'compare {a[:12]}...{b[:12]}'),
+               (f'git/commits/{a}',commit_value,{**commit_value,'message':'n'},{**commit_value,'parents':[]},f'commit {a[:12]}'),
+               (f'git/trees/{tree_sha}?recursive=1',tree_value,{**tree_value,'url':'u'},{**tree_value,'truncated':True},
+                f'tree {tree_sha[:12]}'))
+        for endpoint,old,same,moved,fact in cases:
+            with self.subTest(fact=fact):
+                paginate=isinstance(old,list)
+                self.revalidated(endpoint,old,same,paginate=paginate)  # An unread field is not a fact.
+                with self.assertRaises(Changed) as raised:self.revalidated(endpoint,old,moved,paginate=paginate)
+                self.assertTrue(raised.exception.reason.startswith(f'changed: {fact}'),raised.exception.reason)
+
+    def test_a_named_change_reports_the_old_and_new_values(self):
+        moved=pr_response();moved['head']['sha']='4'*40
+        with self.assertRaises(Changed) as raised:self.revalidated('pulls/1',pr_response(),moved)
+        self.assertEqual(raised.exception.reason,'changed: head: 222222222222 → 444444444444')
+        self.assertIn('GitHub evidence changed during observation (changed: head: ',str(raised.exception))
+        self.assertEqual(raised.exception.record(),[{'fact':'head','old':'2'*40,'new':'4'*40}])
+        status={'id':9,'context':'trusted-build','state':'success','creator':{'id':42,'type':'Bot'}}
+        with self.assertRaises(Changed) as raised:
+            self.revalidated(f"commits/{'2'*40}/statuses?per_page=100",[[status]],[[{**status,'state':'failure'}]],paginate=True)
+        self.assertEqual(raised.exception.reason,'changed: trusted status trusted-build: state: success → failure')
+
+    def test_a_malformed_reread_is_a_change_never_a_pass(self):
+        with self.assertRaises(Changed) as raised:self.revalidated('pulls/1',pr_response(),{'message':'Not Found'})
+        self.assertTrue(raised.exception.reason.startswith('changed: pulls/1: readable → unreadable ('),raised.exception.reason)
+        with self.assertRaises(Changed):
+            self.revalidated('issues/1/comments?per_page=100',[[{'id':1,'body':'x'}]],[[{'id':1},{'id':1}]],paginate=True)
+
+    def test_comment_relevance_covers_every_parser(self):
+        record=comment(evidence()[0])[0]['body']
+        for body in (record,'<!--sphereceti-contest:v1 {}-->\nChallenge','Thanks.\n/sphereceti contest correctness: no',
+                     '   @SphereCeti contest proof', '\n\n     /sphereceti acknowledge-halt',
+                     controller_halt.ACKNOWLEDGE):
+            with self.subTest(body=body[:30]):self.assertTrue(relevant_comment(body))
+        for body in ('Nice work','I ran sphereceti review locally',None,'see `/sphereceti` docs'):
+            with self.subTest(body=body):self.assertFalse(relevant_comment(body))
+
+    def test_an_endpoint_without_an_extractor_is_one_whole_response_fact(self):
+        self.assertEqual(decision_facts(REPO,f'repos/{REPO}/branches/main/protection',None,{'url':'u'}),
+                         {'response branches/main/protection':{'url':'u'}})
+        with self.assertRaises(Changed) as raised:
+            self.revalidated('branches/main/protection',{'url':'u','x':1},{'url':'u','x':2})
+        self.assertEqual(raised.exception.reason,'changed: response branches/main/protection: x: 1 → 2')
+
+
+def live_rules():
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+    from ruleset_fixture import live
+    return live()
+
 
 if __name__=='__main__':unittest.main()
