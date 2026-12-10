@@ -13,12 +13,21 @@ public import TauCeti.Algebra.Module.ZLattice.Dual
 
 For a subgroup `L` of a real inner product space and a frequency `y` in its dual lattice, the
 phase `exp (2πi ⟪y, s⟫)` depends only on the class of `s` modulo `L`: two points that differ by a
-vector of `L` have the same phase.
+vector of `L` have the same phase.  The phase therefore descends to a function `orbitPhase L y`
+on the quotient `E ⧸ L`, which takes the value `1` at the zero class and is multiplicative in the
+class.
+
+## Main definitions
+
+* `ZLattice.orbitPhase L y`: the phase `exp (2πi ⟪y, ·⟫)` on `E ⧸ L` at a dual frequency `y`.
 
 ## Main statements
 
 * `ZLattice.phase_eq_of_sub_mem_lattice`: at a dual frequency, two points that differ by a lattice
   vector have the same phase.
+* `ZLattice.orbitPhase_mk`: the phase of the class of `s` is `exp (2πi ⟪y, s⟫)`.
+* `ZLattice.orbitPhase_zero`, `ZLattice.orbitPhase_add`: the phase of the zero class is `1`, and
+  the phase of a sum of classes is the product of their phases.
 -/
 
 public section
@@ -41,5 +50,54 @@ theorem phase_eq_of_sub_mem_lattice {E : Type*} [NormedAddCommGroup E] [InnerPro
     push_cast
     ring
   rw [hexp, exp_add, exp_int_mul_two_pi_mul_I, one_mul]
+
+variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+
+/-- The phase `exp (2πi ⟪y, s⟫)` at a frequency `y` of the dual lattice of `L`, as a function of
+the class of `s` in `E ⧸ L`. -/
+noncomputable def orbitPhase (L : Submodule ℤ E) (y : ZLattice.dual L) :
+    E ⧸ L.toAddSubgroup → ℂ :=
+  fun c ↦ Quotient.liftOn' c (fun s ↦ cexp (2 * π * I * ⟪(y : E), s⟫)) fun a b h ↦ by
+    -- Two representatives of one class differ by a vector of `L`.
+    rw [QuotientAddGroup.leftRel_apply] at h
+    refine (phase_eq_of_sub_mem_lattice y.2 (s := b) (t := a) ?_).symm
+    simpa [sub_eq_neg_add] using h
+
+/-- The phase of the class of `s` in `E ⧸ L` at a dual frequency `y` is `exp (2πi ⟪y, s⟫)`. -/
+@[simp]
+theorem orbitPhase_mk (L : Submodule ℤ E) (y : ZLattice.dual L) (s : E) :
+    orbitPhase L y (s : E ⧸ L.toAddSubgroup) = cexp (2 * π * I * ⟪(y : E), s⟫) :=
+  (rfl)
+
+/-- Check that `simp` evaluates the phase of a class at its representative. -/
+example (L : Submodule ℤ E) (y : ZLattice.dual L) (s : E) (c : ℂ) :
+    c * orbitPhase L y (QuotientAddGroup.mk s) = c * cexp (2 * π * I * ⟪(y : E), s⟫) := by
+  simp
+
+/-- The phase of the zero class of `E ⧸ L` at a dual frequency is `1`. -/
+@[simp]
+theorem orbitPhase_zero (L : Submodule ℤ E) (y : ZLattice.dual L) :
+    orbitPhase L y 0 = 1 := by
+  rw [← QuotientAddGroup.mk_zero, orbitPhase_mk, inner_zero_right, Complex.ofReal_zero, mul_zero,
+    exp_zero]
+
+/-- Check that `simp` evaluates the phase of the zero class. -/
+example (L : Submodule ℤ E) (y : ZLattice.dual L) (c : ℂ) : c * orbitPhase L y 0 = c := by
+  simp
+
+/-- At a dual frequency, the phase of a sum of classes of `E ⧸ L` is the product of their
+phases. -/
+@[simp]
+theorem orbitPhase_add (L : Submodule ℤ E) (y : ZLattice.dual L) (a b : E ⧸ L.toAddSubgroup) :
+    orbitPhase L y (a + b) = orbitPhase L y a * orbitPhase L y b := by
+  induction a using QuotientAddGroup.induction_on with | H s => ?_
+  induction b using QuotientAddGroup.induction_on with | H t => ?_
+  rw [← QuotientAddGroup.mk_add, orbitPhase_mk, orbitPhase_mk, orbitPhase_mk, inner_add_right,
+    Complex.ofReal_add, mul_add, exp_add]
+
+/-- Check that `simp` splits the phase of a sum of classes. -/
+example (L : Submodule ℤ E) (y : ZLattice.dual L) (a b : E ⧸ L.toAddSubgroup) (c : ℂ) :
+    c * orbitPhase L y (a + b) = c * (orbitPhase L y a * orbitPhase L y b) := by
+  simp
 
 end ZLattice
