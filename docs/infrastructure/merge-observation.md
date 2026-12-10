@@ -62,7 +62,8 @@ The eligible path requires all of:
 - #11's current complete authorized review assessment, with exact context digests, installed
   tooling comparison, API identity, supersession, revocation, and contest rules intact.
 - Successful trusted build and scope statuses from the configured producer and exact successful
-  run attempt of the approved `pull_request_target` workflow, including its candidate/status jobs.
+  run attempt of the approved trusted workflow, including its candidate/status jobs. New runs are
+  dispatched refreshes; an earlier `pull_request_target` run attempt still qualifies.
 
 SphereCeti's mathematical allowlist is `SphereCeti/`, every library module whatever its topic. A
 module-only proof PR can be `eligible` here. The following take the human route:
@@ -100,6 +101,10 @@ The reader checks the run's repository, configured workflow ID, exact workflow p
 tooling revision, completed success, head repository, and PR binding. It then verifies both
 expected jobs, their attempt/run IDs, and status publication timestamps within the status job.
 
+`pr-build.yml` no longer declares `pull_request_target`, so every new trusted run is a dispatched
+refresh (below; [trusted build](trusted-build.md#no-pull_request_target-trigger) says why). The
+rules for `pull_request_target` runs are unchanged, so statuses from earlier runs are read as before.
+
 **PR binding.** GitHub reports a fork PR's `pull_request_target` run with an empty
 `pull_requests` association (SphereCeti #54, run 45224210603), so the trusted workflow's status
 job also attests the event's own binding in the `trusted-build` description, taken from the
@@ -124,8 +129,8 @@ closed. A rerun cannot reuse statuses from an earlier attempt.
 publishes `trusted-merge` on the head: `Tested merge tree <tree> with main <main>`, from the same
 run attempt. A missing or older-main merge is refreshable; a different tree is refused.
 
-**Dispatched refresh.** `pr-build.yml` also accepts `workflow_dispatch` on main with inputs `pr` and
-`head`, to rebuild one PR head with main's tooling
+**Dispatched refresh.** `pr-build.yml` runs on `workflow_dispatch` on main, its only trigger, with
+inputs `pr` and `head`, to build one PR head with main's tooling
 ([trusted build](trusted-build.md#dispatched-refresh)). It attests
 `Approved tooling refresh: <result>; tooling <workflow_sha>; pr <number>; base <sha>`. Readers
 older than this format do not match it, so they fail closed. A refresh run is accepted as an
@@ -188,7 +193,7 @@ author against the review publishers, and the reasons for any refusal. A compute
 |---|---|
 | `paths` | The PR's complete file list from the API; a count differing from `changed_files`, GitHub's 3000-file cap, or a list differing from the exact Git diff fails closed. Each path must be an added or modified regular `SphereCeti/**/*.lean` library file under the allowlist; protected library modules are excluded. Renames, deletions, mode changes, symlinks and submodules are ineligible. Roadmap/specification, dependency, CI, policy, review and machinery paths are listed with their human route. |
 | library root | Proof PRs never edit `SphereCeti.lean`; the `SphereCeti.*` Lake glob builds every topic module, and the root keeps its existing re-exports. An edit to the root is ineligible and routed to human review, like any other protected path. |
-| `trusted_checks` | `assess_checks`: `trusted-build` success and `trusted-scope` present from the approved producer and one exact `pull_request_target` run attempt (or a dispatched refresh). `trusted-merge` from that run must attest the tree of the head merged into current main and that main, recomputed locally with `git merge-tree`; this replaces the `base.sha`-equals-main check. The run's `head_sha` is the PR head, its head repository is the PR's, and the attested PR binding (or, for older runs, the PR association) names this PR and base. The gate protects the library root and reports `human_review` outside the approved allowlist. That status is replaced by the stricter path rule only under the hypothesis. Within the approved allowlist (`SphereCeti/`), a module-only PR receives `mathematical` from the gate itself. |
+| `trusted_checks` | `assess_checks`: `trusted-build` success and `trusted-scope` present from the approved producer and one exact run attempt: a dispatched refresh (the only kind `pr-build.yml` now starts) or an earlier `pull_request_target` run. `trusted-merge` from that run must attest the tree of the head merged into current main and that main, recomputed locally with `git merge-tree`; this replaces the `base.sha`-equals-main check. The run's `head_sha` is the PR head, its head repository is the PR's, and the attested PR binding (or, for older runs, the PR association) names this PR and base. The gate protects the library root and reports `human_review` outside the approved allowlist. That status is replaced by the stricter path rule only under the hypothesis. Within the approved allowlist (`SphereCeti/`), a module-only PR receives `mathematical` from the gate itself. |
 | `compiled_audit` | The `candidate` job of that same run attempt. It ran the approved tooling's `scripts/check_audits.py` through `scripts/sandbox-build.sh` on the exact head. The tooling is bound by #48's attestation: `trusted-build` publishes the run's `github.workflow_sha`, and `assess_checks` requires it to equal current main. The output reports the attested SHA. The ordinary `build` check runs candidate-controlled scripts, and its name alone is not used. |
 | `official_review` | `assess_records` accepts a complete, non-advisory record covering all ten rubrics. Its exact head, base, diff base and context digests come from an authorized reviewer. Run it from installed tooling equal to main; otherwise the installed-tooling comparison fails. |
 | `independent_reviewer` | At least one accepted publisher is not the PR author, by API user ID. The author can never supply the sole approval. |

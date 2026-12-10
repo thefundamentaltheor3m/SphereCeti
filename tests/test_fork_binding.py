@@ -101,11 +101,14 @@ class ForkBindingTest(unittest.TestCase):
         reasons = self.reasons(description=older, association=False, run_repo=FORK, pr_repo=FORK)
         self.assertIn('trusted-build ran with tooling other than approved main; refresh the trusted run', reasons)
         workflow = (Path(__file__).resolve().parents[1] / '.github/workflows/pr-build.yml').read_text()
-        self.assertIn('PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr }}', workflow)
-        self.assertIn('BASE_SHA: ${{ github.event.pull_request.base.sha || needs.candidate.outputs.base }}', workflow)
-        self.assertIn('build_description="Approved tooling $kind: $BUILD_RESULT; tooling $TOOLING_SHA; '
+        # The workflow is dispatch-only: the binding comes from the refresh's inputs and resolved base.
+        self.assertIn('PR_NUMBER: ${{ inputs.pr }}', workflow)
+        self.assertIn('BASE_SHA: ${{ needs.candidate.outputs.base }}', workflow)
+        self.assertIn('build_description="Approved tooling refresh: $BUILD_RESULT; tooling $TOOLING_SHA; '
                       'pr $PR_NUMBER; base $BASE_SHA"', workflow)
-        longest = f"Approved tooling build: cancelled; tooling {'a'*40}; pr 99999; base {'b'*40}"
+        # success, failure and skipped fit up to PR 99999 (`cancelled` up to PR 999); anything longer
+        # is refused by the workflow's own 140-character guard and publishes nothing.
+        longest = f"Approved tooling refresh: failure; tooling {'a'*40}; pr 99999; base {'b'*40}"
         self.assertLessEqual(len(longest), 140)  # GitHub's commit-status description limit
         self.assertTrue(TOOLING_ATTESTATION.fullmatch(longest))
         self.assertIsNone(re.search(r'\$\{\{ *github\.event\.pull_request\.(title|body|head\.ref)', workflow))

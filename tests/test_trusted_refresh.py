@@ -699,24 +699,22 @@ class WorkflowScriptTests(unittest.TestCase):
 
     def test_description_length_guard(self):
         # A 9-digit PR and a `cancelled` result overflow GitHub's 140 characters: nothing is published.
-        for event in ('workflow_dispatch', 'pull_request_target'):
-            with self.subTest(event):
-                self.setUp()
-                self.pr['number'] = 123456789
-                done, posts, _ = self.publish(EVENT=event, PR_NUMBER='123456789', BUILD_RESULT='cancelled')
-                self.assertNotEqual(done.returncode, 0);self.assertEqual(posts, [])
-                self.assertIn('limit 140', done.stdout + done.stderr)
+        self.pr['number'] = 123456789
+        done, posts, _ = self.publish(PR_NUMBER='123456789', BUILD_RESULT='cancelled')
+        self.assertNotEqual(done.returncode, 0);self.assertEqual(posts, [])
+        self.assertIn('limit 140', done.stdout + done.stderr)
 
-    def test_pull_request_target_path_reads_no_pr_and_keeps_its_attestation(self):
+    def test_publish_refuses_any_event_but_a_dispatched_refresh(self):
+        # pr-build.yml has no pull_request_target trigger any more; the publish step refuses one
+        # outright instead of publishing a `build` attestation without the race guard.
         done, posts, calls = self.publish(EVENT='pull_request_target')
-        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertNotEqual(done.returncode, 0);self.assertEqual(posts, [])
         self.assertFalse([c for c in calls if 'pulls/' in c or 'commits/main' in c])
-        description = next(a for a in posts[0] if a.startswith('description='))[len('description='):]
-        self.assertTrue(description.startswith('Approved tooling build: success;'))
+        self.assertIn('publishes only for a dispatched refresh', done.stdout + done.stderr)
 
     def resolve(self, **env):
         base = {'EVENT': 'workflow_dispatch', 'GITHUB_REF': 'refs/heads/main', 'TOOLING_SHA': self.T,
-                'INPUT_PR': '7', 'INPUT_HEAD': self.H, 'EVENT_BASE': '', 'EVENT_HEAD': ''}
+                'INPUT_PR': '7', 'INPUT_HEAD': self.H}
         return self.run_step('Resolve the complete immutable candidate tree', {**base, **env})
 
     def test_resolve_fetches_the_exact_head_from_the_head_repository(self):
@@ -760,17 +758,25 @@ class WorkflowScriptTests(unittest.TestCase):
                 self.assertNotEqual(done.returncode, 0)
                 self.assertFalse([c for c in calls if c.startswith('git ')], calls)
 
-    def test_pull_request_target_resolution_is_unchanged(self):
-        done, calls = self.resolve(EVENT='pull_request_target', EVENT_BASE=self.T, EVENT_HEAD=self.H,
-                                   INPUT_PR='', INPUT_HEAD='', GITHUB_REF='refs/pull/7/merge')
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertFalse([c for c in calls if c.startswith('[')])  # No API read.
-        self.assertIn(f'git -C gate fetch --no-tags origin {self.H}', calls)
+    def test_resolve_refuses_any_event_but_a_dispatched_refresh(self):
+        # The former pull_request_target path (head and base from the event payload) is gone: such a
+        # run reads nothing, fetches nothing and fails.
+        done, calls = self.resolve(EVENT='pull_request_target', INPUT_PR='', INPUT_HEAD='',
+                                   GITHUB_REF='refs/pull/7/merge')
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(calls, [])  # No API read, no fetch.
+        self.assertIn('runs only as a dispatched refresh', done.stdout + done.stderr)
 
     def test_workflow_shape(self):
-        self.assertIn("format('refresh #{0} at {1}', inputs.pr, inputs.head)", WORKFLOW_TEXT)
-        self.assertIn("group: trusted-candidate-${{ github.event.pull_request.number || inputs.pr }}", WORKFLOW_TEXT)
-        self.assertIn("if: github.event_name == 'pull_request_target' || github.ref == 'refs/heads/main'", WORKFLOW_TEXT)
+        # Dispatch only: GitHub blocks pull_request_target on public repositories by default since
+        # 2026-12-02, so that trigger only produced startup failures; trusted-sweep.yml dispatches.
+        triggers = WORKFLOW_TEXT.split('\non:\n', 1)[1].split('\npermissions:', 1)[0]
+        self.assertEqual(re.findall(r'^  (\w+):', triggers, re.M), ['workflow_dispatch'])
+        self.assertNotIn('github.event.pull_request', WORKFLOW_TEXT)
+        self.assertIn("run-name: >-\n  ${{ format('refresh #{0} at {1}', inputs.pr, inputs.head) }}\n", WORKFLOW_TEXT)
+        self.assertIn("group: trusted-candidate-${{ inputs.pr }}", WORKFLOW_TEXT)
+        self.assertIn("    if: github.ref == 'refs/heads/main'\n", WORKFLOW_TEXT)
+        self.assertIn("    if: ${{ always() && github.ref == 'refs/heads/main' }}\n", WORKFLOW_TEXT)
         self.assertEqual(WORKFLOW_TEXT.count('statuses: write'), 1)  # Still only the status job.
         for name in ('Resolve the complete immutable candidate tree', 'Publish separate build and scope verdicts for exact H'):
             self.assertNotIn('${{', step_script(name))  # Inputs reach shell only through env.
