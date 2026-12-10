@@ -9,7 +9,6 @@ module
 public import SphereCeti.NumberTheory.ModularForms.JacobiTheta.Basic
 public import Mathlib.Analysis.Complex.UpperHalfPlane.FunctionsBoundedAtInfty
 
-import SphereCeti.Data.Int.Order
 import SphereCeti.NumberTheory.ModularForms.JacobiTheta.TwoVariable
 import Mathlib.Analysis.Normed.Group.Tannery
 
@@ -63,7 +62,8 @@ theorem tendsto_theta_half :
     rw [norm_jacobiTheta₂_term_half, norm_jacobiTheta₂_term_half]
     simp only [Complex.I_im]
     apply Real.exp_le_exp.mpr
-    have hquad : 0 ≤ (n : ℝ) ^ 2 + n := by exact_mod_cast Int.sq_add_self_nonneg n
+    have hquad : 0 ≤ (n : ℝ) ^ 2 + n := by
+      exact_mod_cast neg_le_iff_add_nonneg.mp (neg_sq n ▸ Int.le_self_sq (-n))
     simpa using mul_le_mul_of_nonpos_left hτ
       (neg_nonpos.mpr (mul_nonneg Real.pi_pos.le hquad))
   have h := tendsto_tsum_of_dominated_convergence hs hlim hbound
