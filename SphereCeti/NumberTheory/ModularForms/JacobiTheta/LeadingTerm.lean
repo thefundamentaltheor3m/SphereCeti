@@ -7,7 +7,6 @@ Authors: Sphere-Packing-Lean contributors, Bakhyt Momunov
 module
 
 public import SphereCeti.NumberTheory.ModularForms.JacobiTheta.Basic
-public import Mathlib.Analysis.Complex.UpperHalfPlane.FunctionsBoundedAtInfty
 
 import SphereCeti.NumberTheory.ModularForms.JacobiTheta.TwoVariable
 import Mathlib.Analysis.Normed.Group.Tannery
@@ -33,7 +32,7 @@ open scoped UpperHalfPlane
 namespace TauCeti.ModularForm
 
 /-- `jacobiTheta₂ (τ / 2) τ` tends to `2` as `im τ` tends to infinity. -/
-theorem tendsto_theta_half :
+theorem tendsto_jacobiTheta₂_half_atImInfty :
     Tendsto (fun τ : ℍ => jacobiTheta₂ (τ / 2) τ) atImInfty (𝓝 2) := by
   -- Only the summands indexed by `-1` and `0` survive at the infinite cusp.
   have hs : Summable (fun n : ℤ => ‖jacobiTheta₂_term n (I / 2) I‖) :=
@@ -85,7 +84,7 @@ theorem tendsto_H₂_div_exp_atImInfty :
     rw [hexponent]
     exact mul_div_cancel_left₀ _ (Complex.exp_ne_zero _)
   simp_rw [he]
-  convert tendsto_theta_half.pow 4 using 1
+  convert tendsto_jacobiTheta₂_half_atImInfty.pow 4 using 1
   norm_num
 
 end TauCeti.ModularForm
