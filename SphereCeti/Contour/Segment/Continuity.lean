@@ -17,7 +17,7 @@ integral is the function `x ↦ ∫₀¹ g(z(t)) exp(πi ‖x‖² z(t)) (b - a)
 group `E`.  If the segment lies in the closed upper half-plane and `‖g(z(t))‖` is integrable on
 `(0, 1]`, then this function is continuous: `|exp(πi ‖x‖² z)| ≤ 1` for `Im z ≥ 0`.
 
-Let `μ` be a nonzero s-finite measure on `E`.  If the real kernel `‖g(z(t))‖ exp(-π ‖x‖² Im z(t))`
+Let `μ` be a nonzero measure on `E`.  If the real kernel `‖g(z(t))‖ exp(-π ‖x‖² Im z(t))`
 is integrable on `E × (0, 1]` for `μ` times Lebesgue measure, then `‖g(z(t))‖` is integrable on
 `(0, 1]`, since `Im z(t)` is bounded on the segment.  For Lebesgue measure on a finite-dimensional
 real inner product space this is the integrability hypothesis of the Fourier identities of the
@@ -83,17 +83,17 @@ theorem continuous_segment_gaussian_integral {E : Type*} [SeminormedAddCommGroup
       (ae_of_all _ fun t ↦ mul_ne_zero (exp_ne_zero _) (sub_ne_zero.mpr hba))).mp ?_
     exact h.congr (ae_of_all _ fun t ↦ by simp only [smul_eq_mul]; ring)
 
-/-- Let `μ` be a nonzero s-finite measure on `E`.  If `‖g(z(t))‖ exp(-π ‖x‖² Im z(t))` is
+/-- Let `μ` be a nonzero measure on `E`.  If `‖g(z(t))‖ exp(-π ‖x‖² Im z(t))` is
 integrable on `E × (0, 1]` for `μ` times Lebesgue measure, along the segment
 `z(t) = a + t (b - a)`, then `‖g(z(t))‖` is integrable on `(0, 1]`. -/
 theorem integrableOn_norm_of_integrable_prod {E : Type*} [SeminormedAddCommGroup E]
-    [MeasurableSpace E] {μ : Measure E} [SFinite μ] [NeZero μ] {a b : ℂ} {g : ℂ → ℂ}
+    [MeasurableSpace E] {μ : Measure E} [NeZero μ] {a b : ℂ} {g : ℂ → ℂ}
     (hint : Integrable (fun q : E × ℝ ↦
       ‖g (a + q.2 * (b - a))‖ * Real.exp (-π * ‖q.1‖ ^ 2 * (a + q.2 * (b - a)).im))
       (μ.prod (volume.restrict (Ioc (0 : ℝ) 1)))) :
     IntegrableOn (fun t : ℝ ↦ ‖g (a + t * (b - a))‖) (Ioc 0 1) := by
   -- Some slice `x₀` of the product is integrable on `(0, 1]`.
-  obtain ⟨x₀, hx₀⟩ := hint.prod_right_ae.exists
+  obtain ⟨x₀, hx₀⟩ := ((integrable_prod_iff hint.aestronglyMeasurable).mp hint).1.exists
   -- Multiplying the slice by `exp(π ‖x₀‖² Im z(t))`, continuous on `[0, 1]`, gives `‖g(z(t))‖`.
   have hexp (t : ℝ) : ‖g (a + t * (b - a))‖ = (‖g (a + t * (b - a))‖ *
       Real.exp (-π * ‖x₀‖ ^ 2 * (a + t * (b - a)).im)) *
