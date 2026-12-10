@@ -90,15 +90,6 @@ example (x : EuclideanSpace ℝ (Fin 24)) (j : Fin 24) :
     coordPerm (Equiv.refl _) x j = x j := by
   simp
 
-/-- The inverse of a coordinate permutation is the permutation by the inverse. -/
-@[simp]
-theorem coordPerm_symm (σ : Equiv.Perm (Fin 24)) : (coordPerm σ).symm = coordPerm σ.symm :=
-  LinearIsometryEquiv.piLpCongrLeft_symm σ
-
-example (σ : Equiv.Perm (Fin 24)) (x : EuclideanSpace ℝ (Fin 24)) (j : Fin 24) :
-    (coordPerm σ).symm x j = x (σ j) := by
-  simp
-
 /-- The `i`-th published basis vector of the Leech lattice: the `i`-th row of
 `basisCoordinateMatrix`, divided by `√8`, in Conway–Sloane's coordinates. -/
 noncomputable def basisVector (i : Fin 24) : EuclideanSpace ℝ (Fin 24) :=
@@ -135,26 +126,17 @@ private theorem mem_code_iff_append (x : Fin 24 → ZMod 2) :
   rintro ⟨a, rfl⟩
   simp only [Fin.append_left]
 
-/-- `residueWord` as an explicit function, for evaluation. -/
-private theorem residueWord_eq (a : Fin 24 → ℤ) (r : ZMod 4) :
-    residueWord a r = fun i => if (a i : ZMod 4) = r then 1 else 0 :=
-  funext (residueWord_apply a r)
-
-/-- `TauCeti.BinaryGolay.block` as an explicit function, for evaluation. -/
-private theorem block_eq : TauCeti.BinaryGolay.block = fun i j =>
-    if i = 0 then (if j = 0 then 0 else 1) else if j = 0 then 1 else
-      if (i.val + j.val - 2) % 11 ∈ ({0, 1, 3, 4, 5, 9} : Finset ℕ) then 1 else 0 :=
-  funext fun i => funext fun j => TauCeti.BinaryGolay.block_apply i j
-
 /-- Every row of `basisCoordinateMatrix`, read in TauCeti's coordinates, satisfies the Leech
 residue-class condition for TauCeti's Golay code. -/
 private theorem isLeechIntegralCoordinate_row (i : Fin 24) :
     IsLeechIntegralCoordinate TauCeti.BinaryGolay.code
       (fun l => basisCoordinateMatrix i (basisCoordPerm l)) := by
   rw [isLeechIntegralCoordinate_iff]
-  simp only [mem_code_iff_append, residueWord_eq, block_eq]
+  -- `residueWord`, `block` and `basisCoordinateMatrix` are opaque outside their modules, so the
+  -- kernel cannot evaluate them; replace each by its explicit entrywise formula before `decide`.
+  simp only [mem_code_iff_append, funext (residueWord_apply _ _),
+    funext₂ TauCeti.BinaryGolay.block_apply, basisCoordinateMatrix_apply]
   revert i
-  rw [basisCoordinateMatrix_def]
   decide +kernel
 
 /-- The inverse coordinate permutation carries `basisVector i` to the embedded halved row
@@ -164,7 +146,7 @@ theorem coordPerm_symm_basisVector (i : Fin 24) :
       embedding (fun l => (basisCoordinateMatrix i (basisCoordPerm l) : ℚ) / 2) := by
   rw [embedding_div_two]
   ext l
-  simp
+  simp [coordPerm]
 
 /-- Each published basis vector, moved to TauCeti's coordinates, lies in the Euclidean Leech
 lattice. -/
@@ -208,7 +190,9 @@ private def gramCertificate : Matrix (Fin 24) (Fin 24) ℤ :=
 /-- The certificate identity `Mᵀ N M = 8`, checked by evaluation. -/
 private theorem transpose_mul_gramCertificate_mul :
     basisCoordinateMatrix.transpose * gramCertificate * basisCoordinateMatrix = 8 := by
-  rw [basisCoordinateMatrix_def]
+  -- `basisCoordinateMatrix` is opaque outside its module; replace it by its explicit rows so that
+  -- the kernel can evaluate the product.
+  rw [funext₂ basisCoordinateMatrix_apply]
   decide +kernel
 
 /-- Coordinate form of the expansion: if `Mᵀ N M = 8`, then `∑ᵢ (∑ⱼ ⟪z, Mⱼ / √8⟫ Nⱼᵢ) Mᵢ / √8 = z`
