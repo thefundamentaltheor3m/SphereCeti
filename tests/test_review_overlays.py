@@ -29,9 +29,18 @@ SHARED = '## Lemmas about a SphereCeti definition: the call-site test'
 CRITERION = ('Keep a lemma when it lets callers use a SphereCeti definition without unfolding it '
              'or repeating a conversion. If the pinned upstream theorem already applies directly '
              'at the call site, use it. A one-line proof is fine either way.')
-# How reviewers weigh call-site evidence, and when a bridge rewrite is direct use.
+# What counts as direct use, and how reviewers weigh call-site evidence.
 EVIDENCE = (
-    'a bridge equation counts here only when it holds by `rfl`.',
+    'Test it without the lemma under judgment; for a `@[simp]` lemma, exclude it with '
+    '`simp [-<lemma>]`.',
+    'The upstream theorem applies directly when one of these closes the consumer goal: `exact`, '
+    'term application, or `simp`/`simpa using <upstream lemma>` with only the default simp set, '
+    'naming no definition-specific lemma.',
+    'Any caller step that names a definition-specific rewrite or unfolding is a conversion. That '
+    "includes a bridge equation, the definition's `_apply` or `_def` lemma, `unfold`, `delta`, "
+    '`change` and `show`, and a `simp only` list that adds such lemmas.',
+    "If the definition's own `_apply` or bridge lemma is already `@[simp]`, plain `simp`/`simpa` "
+    'uses it without naming it, so that use counts as direct.',
     'A finding or approval that rests on call-site evidence says which kind it has.',
     'Compiled evidence settles the question.',
     'It cannot override a compiled example in the PR discussion, and the finding must say that it '
@@ -40,15 +49,17 @@ EVIDENCE = (
 )
 RECORD = 'https://github.com/thefundamentaltheor3m/SphereCeti/pull/'
 # The two disputes the call-site test settles: the review records on either side, then the
-# compiled call-site evidence.
+# compiled call-site snippet checked against the PR head.
 DISPUTES = {
     '#72': ([RECORD + '72#issuecomment-7244762745', RECORD + '72#issuecomment-7595047957',
-             RECORD + '72#issuecomment-7596145916'],
-            'Both lemmas therefore save every caller a conversion'),
+             RECORD + '72#issuecomment-7596405019'],
+            'The bridge is not `@[simp]`, and rewriting by it is a conversion, so both lemmas are API'),
     '#58': ([RECORD + '58#issuecomment-7246822814', RECORD + '58#issuecomment-7595608329',
-             RECORD + '58#issuecomment-7596286564'],
+             RECORD + '58#issuecomment-7596404378'],
             "So `mobiusInv_im_pos` is the definition's API, and reuse must not flag it."),
 }
+# Earlier drafts of the test treated some of these steps as direct use; they are conversions.
+SUPERSEDED = ('holds by `rfl`', 'after only `simp only [<def>_apply]`')
 
 
 def flat(text):
@@ -145,6 +156,10 @@ class ReviewOverlayTests(unittest.TestCase):
     def test_superseded_characteristic_lemma_rule_is_replaced(self):
         self.assertNotIn('claim duplication only by showing how consumers can use an existing public '
                          'theorem without unfolding', flat(self.prompts['reuse']))
+        for rubric in ('reuse', 'api-design'):
+            for text in SUPERSEDED:
+                with self.subTest(rubric=rubric, text=text):
+                    self.assertNotIn(text, flat(self.prompts[rubric]))
         self.assertIn('A lemma that a pinned upstream theorem already provides at the call site is '
                       'not missing: apply the call-site test below before asking for one.',
                       flat(self.prompts['api-design']))

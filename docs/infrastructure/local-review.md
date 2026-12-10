@@ -921,15 +921,18 @@ about a SphereCeti definition. Keep a lemma when it lets callers use a SphereCet
 without unfolding it or repeating a conversion. If the pinned upstream theorem already applies
 directly at the call site, use it. A one-line proof is fine either way. Reviewers decide with one
 representative call site, each lemma and each `@[simp]` separately, and cite the call site in
-every finding; a finding that reverses an earlier round's finding quotes it. A `rw` by a bridge
-equation is direct use only when the bridge holds by `rfl`. Call-site evidence is either compiled
-(checked against the pins and the PR head, for example an `example` in the PR) or inspected
-only; every finding or approval that rests on it says which, and inspection cannot override a
-compiled example in the PR discussion. The regression examples, both with compiled evidence,
-are #72's `mem_cyclicGolayCode_iff` and `cyclicGolayCode_le_iff` (API: the bridge
-`cyclicGolayCode_eq_generatedBy` is a genuine theorem) and #58's `mobiusInv_im_pos` (API: the
-caller would repeat `div_eq_mul_inv, neg_mul, one_mul`). `tests/test_review_overlays.py` checks
-that both effective prompts carry the section and that every overlay names an imported rubric.
+every finding; a finding that reverses an earlier round's finding quotes it. Direct use means
+`exact`, term application, or `simp`/`simpa using` the upstream lemma with only the default simp
+set. Any step that names a definition-specific rewrite or unfolding (a bridge equation, `_apply`
+or `_def`, `unfold`, `delta`, `change`, `show`) is a conversion; a definition lemma that is
+already `@[simp]` counts as direct, since plain `simp` uses it. Call-site evidence is either
+compiled (checked against the pins and the PR head, for example an `example` in the PR) or
+inspected only; every finding or approval that rests on it says which, and inspection cannot
+override a compiled example in the PR discussion. The regression examples, both with compiled
+snippets, are #72's `mem_cyclicGolayCode_iff` and `cyclicGolayCode_le_iff` (API: callers need
+`rw [cyclicGolayCode_eq_generatedBy]`) and #58's `mobiusInv_im_pos` (API: callers need
+`mobiusInv_apply` plus `div_eq_mul_inv`). `tests/test_review_overlays.py` checks that both
+effective prompts carry the section and that every overlay names an imported rubric.
 
 The original rubric files, reference credits, and all upstream tests remain unchanged. Exact TauCeti imports, namespaces,
 and mathematical destinations keep their names. Effective prompt bytes and installed tooling

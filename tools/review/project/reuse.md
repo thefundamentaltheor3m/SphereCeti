@@ -76,17 +76,21 @@ A one-line proof is fine either way.
 
 Decide with one representative Lean call site: a goal stated in terms of the SphereCeti
 definition, as a consumer would write it. Ask the author for one, or construct it yourself.
+Test it without the lemma under judgment; for a `@[simp]` lemma, exclude it with
+`simp [-<lemma>]`.
 
-- **Upstream applies directly.** The pinned Mathlib or TauCeti theorem closes that goal as
-  written: by `exact` or term application with no unfolding, or after only
-  `simp only [<def>_apply]`, a `rw` by a bridge equation, or `show`/`change`. Then the
-  SphereCeti lemma is a duplicate: reuse asks to delete it, and api-design must not ask to add
-  it. These steps only restate the definition, so a bridge equation counts here only when it
-  holds by `rfl`. A bridge that is a genuine theorem, such as a span equal to a
-  `LinearMap.range`, is a conversion that every caller would repeat.
-- **The caller would unfold or convert.** The caller has to unfold the definition, or repeat a
-  conversion beyond those steps, before the upstream theorem applies. Then the lemma is the
-  definition's API: reuse must not flag it, and api-design may ask for it.
+- **Direct use.** The upstream theorem applies directly when one of these closes the consumer
+  goal: `exact`, term application, or `simp`/`simpa using <upstream lemma>` with only the
+  default simp set, naming no definition-specific lemma. Then the SphereCeti lemma is a
+  duplicate: reuse asks to delete it, and api-design must not ask for it.
+- **Conversion.** Otherwise the caller repeats a conversion, and the SphereCeti lemma that saves
+  it is the definition's API: reuse must not flag it, and api-design may ask for it. Any caller
+  step that names a definition-specific rewrite or unfolding is a conversion. That includes a
+  bridge equation, the definition's `_apply` or `_def` lemma, `unfold`, `delta`, `change` and
+  `show`, and a `simp only` list that adds such lemmas.
+- **Simp-tagged definition lemmas.** If the definition's own `_apply` or bridge lemma is
+  already `@[simp]`, plain `simp`/`simpa` uses it without naming it, so that use counts as
+  direct.
 - **Proof length is not evidence.** A one-line proof from an upstream theorem makes a lemma
   neither a duplicate nor API.
 - **Decide each lemma separately**, and decide `@[simp]` separately from whether the lemma
@@ -95,8 +99,9 @@ definition, as a consumer would write it. Ask the author for one, or construct i
 - **Say whether the call site was compiled.** A finding or approval that rests on call-site
   evidence says which kind it has.
   - *Compiled*: a Lean snippet checked against the pinned dependencies and the PR head, with its
-    result. Examples are an `example` in the PR head, which CI compiles, or a check posted in
-    the PR description or an author contest. Compiled evidence settles the question.
+    result. Examples are an `example` in the PR head, which CI compiles, or a snippet posted in
+    the PR description or an author contest, where `fail_if_success` lines can record the
+    direct attempts that fail. Compiled evidence settles the question.
   - *Inspected only*: reading the source without compiling, which is all your read-only tools
     allow. This is weaker. It cannot override a compiled example in the PR discussion, and the
     finding must say that it was inspected only.
@@ -110,7 +115,7 @@ definition, as a consumer would write it. Ask the author for one, or construct i
 
 Regression examples. Both disputes went back and forth between the two rubrics across review
 rounds before this test was adopted. In both, compiled evidence shows that the upstream lemma
-does not close the consumer goal without unfolding or an extra conversion.
+does not close the consumer goal without an extra conversion.
 
 - **#72, `SphereCeti/Leech/CyclicGolay.lean`: the lemmas are API.** A reuse round asked to
   delete `mem_cyclicGolayCode_iff`, `row_mem_cyclicGolayCode` and `cyclicGolayCode_le_iff` as
@@ -121,15 +126,15 @@ does not close the consumer goal without unfolding or an extra conversion.
   and `@[simp] cyclicGolayCode_le_iff` back, because callers rewrite the bridge
   `cyclicGolayCode_eq_generatedBy` by hand
   ([record](https://github.com/thefundamentaltheor3m/SphereCeti/pull/72#issuecomment-7595047957)).
-  Compiled evidence
-  ([comment](https://github.com/thefundamentaltheor3m/SphereCeti/pull/72#issuecomment-7596145916)):
-  on `a ᵥ* golayGeneratorMatrix ∈ cyclicGolayCode`, `exact Matrix.mem_generatedBy_iff.2 ⟨a, rfl⟩`,
-  `simp [Matrix.mem_generatedBy_iff]`, `unfold` and `change` all fail, and the goal closes only
-  after `rw [cyclicGolayCode_eq_generatedBy]`. That bridge is a genuine theorem: a span is not
-  definitionally a `LinearMap.range`. For `cyclicGolayCode ≤ C`,
-  `simpa [cyclicGolayCode_eq_generatedBy] using h` still fails, and the goal closes once
-  `Matrix.row` is unfolded as well. Both lemmas therefore save every caller a conversion, and
-  5d82cb0 restored them with `@[simp]`.
+  Compiled evidence, a snippet checked against the PR head 5d82cb0
+  ([comment](https://github.com/thefundamentaltheor3m/SphereCeti/pull/72#issuecomment-7596405019)):
+  on `a ᵥ* golayGeneratorMatrix ∈ cyclicGolayCode`, `exact Matrix.mem_generatedBy_iff.2 ⟨a, rfl⟩`
+  and `simp [-mem_cyclicGolayCode_iff, Matrix.mem_generatedBy_iff]` fail, and the goal needs
+  `rw [cyclicGolayCode_eq_generatedBy]`. On `cyclicGolayCode ≤ C`,
+  `exact Matrix.generatedBy_le_iff.2 h` fails, and the goal needs
+  `rw [cyclicGolayCode_eq_generatedBy, Matrix.generatedBy_le_iff]`. The bridge is not
+  `@[simp]`, and rewriting by it is a conversion, so both lemmas are API; 5d82cb0 restored them
+  with `@[simp]`.
 - **#58, `SphereCeti/Contour/MobiusInv.lean` (since moved to
   `SphereCeti/Analysis/Complex/UpperHalfPlane/MoebiusAction.lean`): `mobiusInv_im_pos` is
   API.** An api-design round asked to turn an `example` into
@@ -139,14 +144,13 @@ does not close the consumer goal without unfolding or an extra conversion.
   (`0 < (-1 / τ).im`), reachable by
   `simpa only [mobiusInv_apply, div_eq_mul_inv, neg_mul, one_mul] using TauCeti.im_neg_one_div_pos hz`
   ([record](https://github.com/thefundamentaltheor3m/SphereCeti/pull/58#issuecomment-7595608329)).
-  Compiled evidence
-  ([comment](https://github.com/thefundamentaltheor3m/SphereCeti/pull/58#issuecomment-7596286564)):
-  on `0 < (mobiusInv z).im`, `exact TauCeti.im_neg_one_div_pos hz`,
-  `simpa only [mobiusInv_apply] using …`, `rw [mobiusInv_apply]; exact …`, `change` and
-  `unfold` all fail, because `mobiusInv_apply` gives `-z⁻¹`, not `-1 / z`. The goal closes only
-  with an extra conversion, such as the record's own replacement, which adds
-  `div_eq_mul_inv, neg_mul, one_mul`. So `mobiusInv_im_pos` is the definition's API, and reuse
-  must not flag it.
+  Compiled evidence, a snippet checked against the PR head 3ffaff2
+  ([comment](https://github.com/thefundamentaltheor3m/SphereCeti/pull/58#issuecomment-7596404378)):
+  on `0 < (mobiusInv z).im`, `exact TauCeti.im_neg_one_div_pos hz` and
+  `simpa using TauCeti.im_neg_one_div_pos hz` both fail. The second fails even though
+  `mobiusInv_apply` is `@[simp]`, because it gives `-z⁻¹`, not `-1 / z`. The goal needs
+  `mobiusInv_apply` plus `div_eq_mul_inv`, which is a conversion. So `mobiusInv_im_pos` is the
+  definition's API, and reuse must not flag it.
 
 ## Verdict
 
