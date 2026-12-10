@@ -117,11 +117,15 @@ theorem golayPivotMinor_unitriangular :
 
 /-- Every row of `golayGeneratorMatrix`, a parity-extended shift of the generator polynomial, has
 Hamming weight eight. -/
+@[simp]
 theorem golayGeneratorMatrix_rowWeight :
     ∀ i : Fin 12, hammingNorm (golayGeneratorMatrix i) = 8 := by
   -- A finite check: the weight of each of the twelve rows is evaluated by `decide`.
   intro i
   fin_cases i <;> decide
+
+/-- Check that `simp` evaluates the weight of an arbitrary generator row. -/
+example (i : Fin 12) : hammingNorm (golayGeneratorMatrix i) + 1 = 9 := by simp
 
 /-- The cyclic description of the extended binary Golay code: the row span of the cyclic
 generator matrix.  It is not TauCeti's `BinaryGolay.code`, which uses other coordinates. -/
