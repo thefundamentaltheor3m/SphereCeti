@@ -23,6 +23,7 @@ from .carry_over import ApiSource, carry
 from .merge_activation import Activation, pages
 from .merge_checks import MERGE_MISSING, MERGE_STALE, TOOLING_ATTESTATION
 from .merge_observation import Reader, pull
+from .review_post import GitHub
 from .review_records import RecordError
 from .worker_checks import SCOPE_FAILURE, STALE_TOOLING
 
@@ -52,9 +53,106 @@ class Rejected(RecordError):
 
 
 # GitHub's refusal of a head-pinned merge whose head no longer contains the base tip (strict),
-# or whose base moved during the merge, or that misses a required check on that head. These are
-# the stale-combination refusals; the exact live wording is confirmed by the live procedure.
+# or whose base moved during the merge, or that misses a required check on that head, in classic
+# branch protection's wording. These are the stale-combination refusals.
 STALE_REFUSAL = re.compile(r'not up to date|base branch was modified|required status check', re.I)
+# A repository ruleset gives one generic message whichever of its rules refused: the live race probe,
+# run 48608068360, got HTTP 405 `Repository rule violations found`. The wording alone never shows
+# that the up-to-date rule refused; ruleset_stale decides from GitHub's reads after the refusal.
+RULESET_REFUSAL = re.compile(r'repository rule violations found', re.I)
+# GitHub computes mergeable_state asynchronously: `unknown` or absent is reread at most this many
+# more times, this many seconds apart, through the backend's sleep hook.
+MERGEABILITY_REREADS, MERGEABILITY_POLL = 5, 3
+# GitHub's own view of the ruleset's other gates on one PR: one fixed, read-only GraphQL query.
+GATES = '''query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      number state merged headRefOid reviewDecision
+      reviewThreads(first: 100) { pageInfo { hasNextPage } nodes { isResolved } }
+      commits(last: 1) { nodes { commit { oid statusCheckRollup { contexts(first: 100) {
+        pageInfo { hasNextPage }
+        nodes {
+          __typename
+          ... on CheckRun { name status conclusion isRequired(pullRequestNumber: $number) }
+          ... on StatusContext { context state isRequired(pullRequestNumber: $number) }
+        } } } } } }
+    }
+  }
+}'''
+
+
+def head_gates(value, number):
+    """A GATES answer: the PR's state and head, review decision, required checks and open threads.
+
+    A required check's outcome is its conclusion once completed, else its status (a commit status:
+    its state). An error, a truncated page or a missing rollup raises: an unread gate never passes.
+    """
+    data=value.get('data') if isinstance(value,dict) and not value.get('errors') else None
+    pr=((data.get('repository') or {}).get('pullRequest')) if isinstance(data,dict) else None
+    if not isinstance(pr,dict) or pr.get('number')!=number: raise RecordError('incomplete ruleset gate read')
+    commits=(pr.get('commits') or {}).get('nodes')
+    commit=(commits[0].get('commit') if isinstance(commits,list) and len(commits)==1 and isinstance(commits[0],dict)
+            else None) or {}
+    threads,contexts=pr.get('reviewThreads'),(commit.get('statusCheckRollup') or {}).get('contexts')
+    for page in (threads,contexts):
+        if (not isinstance(page,dict) or not isinstance(page.get('nodes'),list) or
+                (page.get('pageInfo') or {}).get('hasNextPage') is not False):
+            raise RecordError('incomplete ruleset gate read')
+    required={}
+    for check in contexts['nodes']:
+        if not isinstance(check,dict) or check.get('isRequired') is not True: continue
+        if check.get('__typename')=='CheckRun':
+            name=check.get('name');outcome=check.get('conclusion') if check.get('status')=='COMPLETED' else check.get('status')
+        else: name,outcome=check.get('context'),check.get('state')
+        if required.get(str(name),'SUCCESS')=='SUCCESS': required[str(name)]=str(outcome)  # A failing report wins.
+    return {'state':pr.get('state'),'merged':pr.get('merged'),'head':pr.get('headRefOid'),'commit':commit.get('oid'),
+            'review_decision':pr.get('reviewDecision'),'required_checks':required,
+            'unresolved_threads':sum(1 for t in threads['nodes'] if not (isinstance(t,dict) and t.get('isResolved') is True))}
+
+
+def ruleset_stale(backend, number, head, after, tested_main, main_after):
+    """Whether a ruleset's generic HTTP 405 refused only because the head is behind an advanced main.
+
+    In run 48608068360 GitHub reported, right after such a refusal, that #136 was open at its head,
+    `behind`, APPROVED and had no failing check: the up-to-date rule was the only blocker. So every
+    condition below is read from GitHub after the refusal, and all must hold:
+    - head: the reread PR is open, unmerged and still at the head the controller tried to merge;
+    - main: commits/main differs from the final check's main and descends from it (compare);
+    - mergeable_state: `behind`, reread a bounded few times while GitHub says `unknown` or omits it;
+    - approval: GitHub's reviewDecision at that head is APPROVED;
+    - checks: the required checks reported on that head are at least one, and all SUCCESS;
+    - threads: no review thread is unresolved (the ruleset requires resolved threads too).
+    A condition that fails or cannot be read leaves the refusal unexpected, which halts. Returns the
+    verdict and each condition's observed values with its `ok`, recorded with the refusal.
+    """
+    def read(reader,*args):
+        try: return reader(*args)
+        except (RecordError,ValueError,KeyError,TypeError,AttributeError): return None
+    moved=(isinstance(main_after,str) and re.fullmatch(r'[0-9a-f]{40}',main_after) is not None and
+           main_after!=tested_main)
+    descends=read(backend.descends,tested_main,main_after) if moved else None
+    pr,reads=after,1
+    for _ in range(MERGEABILITY_REREADS if descends is True else 0):
+        if pr.get('mergeable_state') not in (None,'unknown'): break
+        backend.sleep(MERGEABILITY_POLL)
+        pr=read(backend.state,number) or {}
+        reads+=1
+    gates=read(backend.gates,number) or {}
+    at=(gates.get('head')==head and gates.get('commit')==head and gates.get('state')=='OPEN' and
+        gates.get('merged') is False)
+    observed=(pr.get('head') or {}).get('sha')
+    checks=gates.get('required_checks')
+    conditions={
+        'head':{'tried':head,'observed':observed,'state':pr.get('state'),'merged':pr.get('merged'),
+                'ok':pr.get('state')=='open' and pr.get('merged') is False and observed==head},
+        'main':{'tested':tested_main,'after':main_after,'descends':descends,'ok':moved and descends is True},
+        'mergeable_state':{'observed':pr.get('mergeable_state'),'reads':reads,'ok':pr.get('mergeable_state')=='behind'},
+        'approval':{'review_decision':gates.get('review_decision'),'at':gates.get('head'),
+                    'ok':at and gates.get('review_decision')=='APPROVED'},
+        'checks':{'required':checks,'at':gates.get('commit'),
+                  'ok':at and isinstance(checks,dict) and bool(checks) and all(v=='SUCCESS' for v in checks.values())},
+        'threads':{'unresolved':gates.get('unresolved_threads'),'ok':at and gates.get('unresolved_threads')==0}}
+    return all(c['ok'] for c in conditions.values()),conditions
 
 
 class Writer:
@@ -358,6 +456,18 @@ class Backend:
     def main(self):
         return Reader(self.project.repository).call(f'repos/{self.project.repository}/commits/{self.project.default_branch}')['sha']
 
+    def descends(self, old, new):
+        """Whether `new` strictly descends from `old`: GET compare/OLD...NEW says `ahead` from OLD."""
+        value=Reader(self.project.repository).call(f'repos/{self.project.repository}/compare/{old}...{new}')
+        return (isinstance(value,dict) and value.get('status')=='ahead' and
+                (value.get('merge_base_commit') or {}).get('sha')==old)
+
+    def gates(self, number):
+        """The ruleset's other gates on the PR, as GitHub reports them (head_gates of GATES)."""
+        owner,name=self.project.repository.split('/')
+        return head_gates(GitHub().call('graphql',payload={'query':GATES,'variables':{'owner':owner,'name':name,
+                                                                                     'number':number}}),number)
+
     def dispatch_refresh(self, number, head):
         return self.writer.dispatch_refresh(self.activation.checks['workflow_id'],number,head)
 
@@ -484,8 +594,12 @@ def reconcile(backend, numbers, *, applying=False, probe=None):
             stale = rejected.status=='405' and STALE_REFUSAL.search(rejected.message) is not None
             try: main_after=backend.main()
             except (RecordError,ValueError,KeyError,TypeError): main_after=None
+            refusal={'status':rejected.status,'message':rejected.message}
+            if rejected.status=='405' and not stale and RULESET_REFUSAL.search(rejected.message):
+                # Why it counted, or not: each condition's observed values, in the entry and the probe.
+                stale,refusal['ruleset']=ruleset_stale(backend,number,first['head'],after,first['tooling'],main_after)
             entry.update(state='rejected_stale' if stale else 'rejected_unexpected', main_after=main_after,
-                         refusal={'status':rejected.status,'message':rejected.message},
+                         refusal=refusal,
                          reason='GitHub refused the stale combination; nothing landed; the next run re-evaluates'
                          if stale else 'GitHub refused for another reason; the controller stops and reports, and '
                          'nothing is retried')

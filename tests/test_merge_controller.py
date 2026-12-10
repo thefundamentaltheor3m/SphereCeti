@@ -14,7 +14,8 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools/project'))
 from types import SimpleNamespace
 from sphereceti.merge_activation import (EXECUTOR_CHECKS, HUMAN_ROUTE, WORKFLOW, Activation, admits, automatic, classic,
                                          executor, executor_bypass, pages, parse_controller, server)
-from sphereceti.merge_controller import Backend, Writer, formal_approval, local_lock, reconcile
+from sphereceti.merge_controller import (MERGEABILITY_POLL, MERGEABILITY_REREADS, Backend, Rejected, Writer,
+                                         formal_approval, local_lock, reconcile)
 from sphereceti.review_post import GitHub
 from sphereceti.review_records import RecordError
 from review_fixture import DISABLED_CONTROLLER, ROOT, git
@@ -41,18 +42,35 @@ def setup_data():
 
 
 class FakeBackend:
+    hold=Backend.hold  # The live bounded probe hold, over main(), clock() and sleep() below.
+    PROBE_WAIT,PROBE_POLL=Backend.PROBE_WAIT,Backend.PROBE_POLL
     def __init__(self):
         self.activation={'ready':True,'executor_verified':True,'tooling':T,'policy_digest':'a','merging_requested':True,
                          'protection':{'tested_tree_enforced':True}}
-        self.pr={'number':1,'state':'open','merged':False,'draft':False,'head':{'sha':H},'merge_commit_sha':None}
+        self.pr={'number':1,'state':'open','merged':False,'draft':False,'head':{'sha':H},'merge_commit_sha':None,
+                 'mergeable_state':'clean'}
         self.decision={'eligibility':'eligible','action':'merge','head':H,'base':T,'tooling':T,'reasons':[],
                        'tested_tree':'5'*40,'head_tree':'5'*40}
         self.setups=0;self.observations=0;self.puts=[];self.refreshed=0
         self.change_setup=None;self.change_observation=None;self.on_refresh=None;self.ambiguous=False;self.reject=False
+        # GitHub's main, a definite refusal of the PUT, and the mergeable_state each reread after the PUT
+        # reports in turn (the last one repeats; None omits the field).
+        self.github_main=T;self.refusal=None;self.mergeable_after=[];self.now=0.0;self.sleeps=[];self.halts=[]
+        # After a refusal: whether main descends from the tested main, and the ruleset's other gates on
+        # the PR as GitHub reports them (head_gates). An exception stands for an unreadable answer.
+        self.ancestry=True
+        self.gate={'state':'OPEN','merged':False,'head':H,'commit':H,'review_decision':'APPROVED',
+                   'required_checks':{'build':'SUCCESS'},'unresolved_threads':0}
     def setup(self,applying):
         self.setups+=1
         return deepcopy(self.change_setup if self.setups==2 and self.change_setup is not None else self.activation)
-    def state(self,number):return deepcopy(self.pr)
+    def state(self,number):
+        pr=deepcopy(self.pr)
+        if self.puts and self.mergeable_after:
+            state=self.mergeable_after.pop(0) if len(self.mergeable_after)>1 else self.mergeable_after[0]
+            if state is None:del pr['mergeable_state']
+            else:pr['mergeable_state']=state
+        return pr
     def observation(self,number):
         self.observations+=1
         return deepcopy(self.change_observation if self.observations==2 and self.change_observation is not None else self.decision)
@@ -62,9 +80,22 @@ class FakeBackend:
     def merge(self,number,head):
         self.puts.append((number,head))
         if self.reject:raise RecordError('server refused the changed base/head or required checks')
+        if self.refusal:raise Rejected(*self.refusal)
         self.pr.update(merged=True,state='closed',merge_commit_sha=M)
         if self.ambiguous:raise RecordError('network timeout after PUT')
         return {'merged':True,'sha':M}
+    def main(self):return self.github_main
+    def clock(self):return self.now
+    def sleep(self,seconds):
+        self.sleeps.append(seconds);self.now+=seconds
+    def record_halt(self,number,head,refusal):
+        self.halts.append((number,head,refusal));return 7
+    def descends(self,old,new):
+        if isinstance(self.ancestry,Exception):raise self.ancestry
+        return self.ancestry
+    def gates(self,number):
+        if isinstance(self.gate,Exception):raise self.gate
+        return deepcopy(self.gate)
 
 
 class ControllerTests(unittest.TestCase):
@@ -148,6 +179,215 @@ class ControllerTests(unittest.TestCase):
             (root/'controller.lock').unlink();(root/'controller.lock').symlink_to(root/'elsewhere')
             with self.assertRaises(OSError):
                 with local_lock(root):pass
+
+
+RULESET='Repository rule violations found';MOVED='4'*40
+
+
+def passing(**change):
+    """Every condition of ruleset_stale as observed in run 48608068360, with `change` applied."""
+    found={'head':{'tried':H,'observed':H,'state':'open','merged':False,'ok':True},
+           'main':{'tested':T,'after':MOVED,'descends':True,'ok':True},
+           'mergeable_state':{'observed':'behind','reads':1,'ok':True},
+           'approval':{'review_decision':'APPROVED','at':H,'ok':True},
+           'checks':{'required':{'build':'SUCCESS'},'at':H,'ok':True},
+           'threads':{'unresolved':0,'ok':True}}
+    for name,values in change.items():found[name].update(values)
+    return found
+
+
+class RulesetRefusalTests(unittest.TestCase):
+    """A ruleset words every refusal alike. In the live race probe, run 48608068360, the PUT for #136
+    got HTTP 405 `Repository rule violations found` after #286 advanced main; GitHub then reported #136
+    open at its head, `behind` and APPROVED, with no failing check. Only all of that together makes the
+    generic refusal the stale one; anything else, or anything unreadable, halts."""
+    def merge(self,*states,moved=True,probe=None,refusal=('405',RULESET),change=None):
+        b=FakeBackend();b.refusal=refusal;b.mergeable_after=list(states)
+        b.activation['executor']={'run':{'event':'workflow_dispatch'}}
+        def land_another_pr():b.github_main=MOVED  # After the final check, before the PUT.
+        if moved:b.on_refresh=land_another_pr
+        if change:change(b)
+        result=reconcile(b,lambda:[1] if probe else [1,2],applying=True,probe=probe)
+        self.assertEqual((b.puts,len(result['results'])),([(1,H)],1))  # One PUT, never retried; the sweep stops.
+        return b,result,result['results'][0]
+
+    def assert_halted(self,b,result,entry,failed=None):
+        self.assertEqual((result['state'],entry['state'],entry['halt_issue']),('stopped','rejected_unexpected',7))
+        self.assertEqual(b.halts,[(1,H,entry['refusal'])])
+        if failed is not None:  # Exactly these conditions did not hold.
+            self.assertEqual({n for n,c in entry['refusal']['ruleset'].items() if not c['ok']},failed)
+
+    def test_behind_after_main_advanced_with_every_gate_satisfied_is_stale_and_the_probe_proof(self):
+        b,result,entry=self.merge('behind',probe='race')
+        self.assertEqual((result['state'],entry['state'],entry['main_after']),('rejected','rejected_stale',MOVED))
+        evidence={'status':'405','message':RULESET,'ruleset':passing()}
+        self.assertEqual(entry['refusal'],evidence)
+        probe=result['probe']
+        self.assertEqual((probe['proof'],probe['outcome'],probe['refusal']),(True,'rejected_stale',evidence))
+        self.assertEqual((probe['final_check']['main'],probe['main_moved_to']),(T,MOVED))
+        self.assertEqual((b.halts,b.sleeps),([],[]))  # A known state is not reread; nothing halts.
+
+    def test_blocked_or_any_other_state_is_unexpected_and_halts(self):
+        b,result,entry=self.merge('blocked',probe='race')
+        self.assert_halted(b,result,entry,{'mergeable_state'})
+        self.assertFalse(result['probe']['proof'])
+        self.assertEqual(result['probe']['refusal']['ruleset'],
+                         passing(mergeable_state={'observed':'blocked','ok':False}))
+        for state in ('clean','unstable','dirty','draft','has_hooks','some_new_state'):
+            with self.subTest(state=state):
+                b,result,entry=self.merge(state)
+                self.assert_halted(b,result,entry,{'mergeable_state'});self.assertEqual(b.sleeps,[])
+        b,result,entry=self.merge('behind',refusal=('403',RULESET))  # Only a 405 is the merge refusal.
+        self.assert_halted(b,result,entry);self.assertEqual(entry['refusal'],{'status':'403','message':RULESET})
+
+    def test_unknown_or_absent_state_is_reread_until_it_says_behind(self):
+        b,result,entry=self.merge('unknown',None,'behind')
+        self.assertEqual((result['state'],entry['state']),('rejected','rejected_stale'))
+        self.assertEqual(entry['refusal']['ruleset'],passing(mergeable_state={'reads':3}))
+        self.assertEqual((b.sleeps,b.halts),([MERGEABILITY_POLL]*2,[]))
+
+    def test_unknown_throughout_is_unexpected_after_a_bounded_reread(self):
+        for state in ('unknown',None):
+            with self.subTest(state=state):
+                b,result,entry=self.merge(state)
+                self.assert_halted(b,result,entry,{'mergeable_state'})
+                self.assertEqual(entry['refusal']['ruleset']['mergeable_state'],
+                                 {'observed':state,'reads':MERGEABILITY_REREADS+1,'ok':False})
+                self.assertEqual(b.sleeps,[MERGEABILITY_POLL]*MERGEABILITY_REREADS)
+        b,result,entry=self.merge('unknown','blocked')  # It resolves, but not to behind.
+        self.assert_halted(b,result,entry,{'mergeable_state'})
+        self.assertEqual(entry['refusal']['ruleset']['mergeable_state']['reads'],2)
+
+    def test_main_not_advanced_is_unexpected(self):
+        b,result,entry=self.merge('behind',moved=False)
+        self.assert_halted(b,result,entry,{'main'});self.assertEqual(entry['main_after'],T)
+        self.assertEqual(entry['refusal']['ruleset']['main'],{'tested':T,'after':T,'descends':None,'ok':False})
+        b,result,entry=self.merge('unknown',moved=False)
+        self.assert_halted(b,result,entry,{'main','mergeable_state'});self.assertEqual(b.sleeps,[])  # Not reread.
+        def unreadable(b):
+            def main():raise RecordError('commits/main unavailable')
+            b.main=main
+        b,result,entry=self.merge('behind',change=unreadable)
+        self.assert_halted(b,result,entry,{'main'});self.assertIsNone(entry['main_after'])
+        # Main moved, but not by a fast-forward from the tested main, or the compare is unreadable.
+        for ancestry in (False,RecordError('compare unavailable')):
+            with self.subTest(ancestry=ancestry):
+                b,result,entry=self.merge('unknown',change=lambda b:setattr(b,'ancestry',ancestry))
+                self.assert_halted(b,result,entry,{'main','mergeable_state'});self.assertEqual(b.sleeps,[])
+                self.assertEqual(entry['refusal']['ruleset']['main']['descends'],False if ancestry is False else None)
+
+    def test_an_up_to_date_pr_halts(self):
+        b,result,entry=self.merge('clean',moved=False)
+        self.assert_halted(b,result,entry,{'main','mergeable_state'})
+
+    def test_head_changed_is_unexpected(self):
+        def pushed(b):
+            put=b.merge
+            def merge(number,head):
+                b.pr['head']={'sha':'6'*40};b.gate.update(head='6'*40,commit='6'*40)  # A push right after.
+                return put(number,head)
+            b.merge=merge
+        b,result,entry=self.merge('behind',change=pushed)
+        self.assert_halted(b,result,entry,{'head','approval','checks','threads'})
+        self.assertEqual(entry['refusal']['ruleset']['head']['observed'],'6'*40)
+        def closes(b):
+            read=b.state
+            def state(number):
+                found=read(number)
+                if b.puts:b.pr.update(state='closed')  # Closed by hand while GitHub computes mergeability.
+                return found
+            b.state=state
+        b,result,entry=self.merge('unknown','behind',change=closes)
+        self.assert_halted(b,result,entry,{'head'})
+        self.assertEqual(entry['refusal']['ruleset']['head']['state'],'closed')
+
+    def test_approval_missing_is_unexpected(self):
+        for decision in ('REVIEW_REQUIRED','CHANGES_REQUESTED',None):
+            with self.subTest(decision=decision):
+                b,result,entry=self.merge('behind',change=lambda b:b.gate.update(review_decision=decision))
+                self.assert_halted(b,result,entry,{'approval'})
+                self.assertEqual(entry['refusal']['ruleset']['approval'],{'review_decision':decision,'at':H,'ok':False})
+
+    def test_a_required_check_failing_or_missing_is_unexpected(self):
+        for checks in ({'build':'FAILURE'},{'build':'IN_PROGRESS'},{'build':'SUCCESS','other':'ERROR'},{}):
+            with self.subTest(checks=checks):
+                b,result,entry=self.merge('behind',change=lambda b:b.gate.update(required_checks=checks))
+                self.assert_halted(b,result,entry,{'checks'})
+                self.assertEqual(entry['refusal']['ruleset']['checks'],{'required':checks,'at':H,'ok':False})
+
+    def test_unresolved_threads_or_unreadable_gates_are_unexpected(self):
+        b,result,entry=self.merge('behind',change=lambda b:b.gate.update(unresolved_threads=1))
+        self.assert_halted(b,result,entry,{'threads'})
+        b,result,entry=self.merge('behind',change=lambda b:setattr(b,'gate',RecordError('GraphQL unavailable')))
+        self.assert_halted(b,result,entry,{'approval','checks','threads'})
+        self.assertEqual(entry['refusal']['ruleset']['approval'],{'review_decision':None,'at':None,'ok':False})
+
+    def test_classic_wordings_stay_stale_as_before(self):
+        for message in ('Head branch is not up to date with the base branch',
+                        'Base branch was modified. Review and try the merge again.',
+                        'Required status check "build" is expected.'):
+            with self.subTest(message=message):
+                # No reread, main or gate condition applies to classic protection's wording.
+                b,result,entry=self.merge('blocked',moved=False,refusal=('405',message))
+                self.assertEqual((result['state'],entry['state']),('rejected','rejected_stale'))
+                self.assertEqual(entry['refusal'],{'status':'405','message':message})
+                self.assertEqual((b.sleeps,b.halts),([],[]))
+
+
+# GitHub's GATES answer for #136 as read on 2026-12-10 (after its update: CLEAN, APPROVED, `build` passing).
+LIVE_GATES={'data':{'repository':{'pullRequest':{
+    'number':136,'state':'OPEN','merged':False,'headRefOid':H,'reviewDecision':'APPROVED',
+    'reviewThreads':{'pageInfo':{'hasNextPage':False},'nodes':[]},
+    'commits':{'nodes':[{'commit':{'oid':H,'statusCheckRollup':{'contexts':{'pageInfo':{'hasNextPage':False},'nodes':[
+        {'__typename':'CheckRun','name':'build','status':'COMPLETED','conclusion':'SUCCESS','isRequired':True},
+        {'__typename':'CheckRun','name':'python-package','status':'COMPLETED','conclusion':'SUCCESS','isRequired':False},
+        {'__typename':'CheckRun','name':'deploy-pages','status':'COMPLETED','conclusion':'SKIPPED','isRequired':False},
+        {'__typename':'StatusContext','context':'trusted-scope','state':'FAILURE','isRequired':False}]}}}}]}}}}}
+
+
+class RulesetGateReadTests(unittest.TestCase):
+    def test_the_gate_query_reads_only_required_checks_and_fails_closed(self):
+        from sphereceti.merge_controller import head_gates
+        self.assertEqual(head_gates(LIVE_GATES,136),{'state':'OPEN','merged':False,'head':H,'commit':H,
+            'review_decision':'APPROVED','required_checks':{'build':'SUCCESS'},'unresolved_threads':0})
+        pr=lambda:deepcopy(LIVE_GATES)['data']['repository']['pullRequest']
+        def answer(found):return {'data':{'repository':{'pullRequest':found}}}
+        found=pr();contexts=found['commits']['nodes'][0]['commit']['statusCheckRollup']['contexts']['nodes']
+        contexts+=[{'__typename':'StatusContext','context':'trusted-build','state':'PENDING','isRequired':True},
+                   {'__typename':'CheckRun','name':'build','status':'COMPLETED','conclusion':'FAILURE','isRequired':True},
+                   {'__typename':'CheckRun','name':'lint','status':'IN_PROGRESS','conclusion':None,'isRequired':True}]
+        found['reviewThreads']['nodes']=[{'isResolved':True},{'isResolved':False}]
+        self.assertEqual(head_gates(answer(found),136)['required_checks'],
+                         {'build':'FAILURE','trusted-build':'PENDING','lint':'IN_PROGRESS'})  # A failing report wins.
+        self.assertEqual(head_gates(answer(found),136)['unresolved_threads'],1)
+        def truncated(found):found['reviewThreads']['pageInfo']['hasNextPage']=True
+        def no_rollup(found):found['commits']['nodes'][0]['commit']['statusCheckRollup']=None
+        def no_commit(found):found['commits']['nodes']=[]
+        for broken in (truncated,no_rollup,no_commit):
+            with self.subTest(broken=broken.__name__),self.assertRaises(RecordError):
+                found=pr();broken(found);head_gates(answer(found),136)
+        for value in ({'errors':[{'message':'x'}],'data':None},{'data':{'repository':None}},None,answer(pr())):
+            with self.subTest(value=value),self.assertRaises(RecordError):head_gates(value,137 if value else 136)
+
+    def test_the_backend_reads_gates_with_one_fixed_query_and_main_ancestry_through_compare(self):
+        from sphereceti.merge_controller import GATES
+        calls=[]
+        def github(endpoint,**kwargs):
+            calls.append((endpoint,kwargs))
+            if endpoint=='graphql':return deepcopy(LIVE_GATES)
+            return {'status':'ahead','merge_base_commit':{'sha':T}}
+        backend=Backend(SimpleNamespace(),SimpleNamespace(repository=REPO),None)
+        with patch.object(GitHub,'call',side_effect=github):
+            self.assertEqual(backend.gates(136)['required_checks'],{'build':'SUCCESS'})
+            self.assertTrue(backend.descends(T,MOVED))
+        self.assertEqual(calls[0],('graphql',{'payload':{'query':GATES,'variables':{
+            'owner':'thefundamentaltheor3m','name':'SphereCeti','number':136}}}))
+        self.assertTrue(GATES.startswith('query(') and 'mutation' not in GATES)
+        self.assertEqual(calls[1],(f'repos/{REPO}/compare/{T}...{MOVED}',{'paginate':False}))
+        for relation in ({'status':'identical','merge_base_commit':{'sha':T}},{'status':'diverged','merge_base_commit':{'sha':'9'*40}},
+                         {'status':'behind','merge_base_commit':{'sha':MOVED}},{}):
+            with self.subTest(relation=relation),patch.object(GitHub,'call',return_value=relation):
+                self.assertFalse(backend.descends(T,MOVED))
 
 
 class ActivationTests(unittest.TestCase):
