@@ -46,6 +46,10 @@ to verify. These are the pinned revisions SphereCeti builds against.
   TauCeti is fine when the PR description names its proposed destination, as `CONTRIBUTING.md`
   asks. Naming a destination explains placement; it does not establish novelty. Still check for
   an existing declaration in the SphereCeti library and in the pinned TauCeti and Mathlib.
+- **A lemma that saves callers a conversion.** A lemma about a SphereCeti definition is that
+  definition's API, not duplication, when without it callers would unfold the definition or
+  repeat a conversion before an upstream theorem applies, even if its proof is one line. The
+  call-site test below decides.
 
 Redefining locally an object the pinned TauCeti revision already provides is a direct
 replacement: `block`.
@@ -58,10 +62,91 @@ If there are unnecessary duplications as public and private APIs, explain the ov
 Make sure that all assertions about duplication are backed up by explicit references based
 on your grep searches; don't ask the author to search themselves.
 Not every hit is a defect: Mathlib itself keeps per-type restatements of generic lemmas, and
-a specialization with genuine consumers can earn its place.
+a specialization with genuine consumers can earn its place. For a lemma about a SphereCeti
+definition, the call-site test below decides.
 
-For characteristic lemmas (`*_def`, `*_apply`, `mem_*_iff`), claim duplication only by showing
-how consumers can use an existing public theorem without unfolding the characterized definition.
+## Lemmas about a SphereCeti definition: the call-site test
+
+The reuse and api-design rubrics share this section word for word, so that both angles reach
+the same decision about the same lemma.
+
+Keep a lemma when it lets callers use a SphereCeti definition without unfolding it or repeating
+a conversion. If the pinned upstream theorem already applies directly at the call site, use it.
+A one-line proof is fine either way.
+
+Decide with one representative Lean call site: a goal stated in terms of the SphereCeti
+definition, as a consumer would write it. Ask the author for one, or construct it yourself.
+
+- **Upstream applies directly.** The pinned Mathlib or TauCeti theorem closes that goal as
+  written: by `exact` or term application with no unfolding, or after only
+  `simp only [<def>_apply]`, a `rw` by a bridge equation, or `show`/`change`. Then the
+  SphereCeti lemma is a duplicate: reuse asks to delete it, and api-design must not ask to add
+  it. These steps only restate the definition, so a bridge equation counts here only when it
+  holds by `rfl`. A bridge that is a genuine theorem, such as a span equal to a
+  `LinearMap.range`, is a conversion that every caller would repeat.
+- **The caller would unfold or convert.** The caller has to unfold the definition, or repeat a
+  conversion beyond those steps, before the upstream theorem applies. Then the lemma is the
+  definition's API: reuse must not flag it, and api-design may ask for it.
+- **Proof length is not evidence.** A one-line proof from an upstream theorem makes a lemma
+  neither a duplicate nor API.
+- **Decide each lemma separately**, and decide `@[simp]` separately from whether the lemma
+  should exist. An attribute is justified when the lemma rewrites toward the form callers
+  usually want.
+- **Say whether the call site was compiled.** A finding or approval that rests on call-site
+  evidence says which kind it has.
+  - *Compiled*: a Lean snippet checked against the pinned dependencies and the PR head, with its
+    result. Examples are an `example` in the PR head, which CI compiles, or a check posted in
+    the PR description or an author contest. Compiled evidence settles the question.
+  - *Inspected only*: reading the source without compiling, which is all your read-only tools
+    allow. This is weaker. It cannot override a compiled example in the PR discussion, and the
+    finding must say that it was inspected only.
+  - When the PR discussion you are given (the description, carried author contests, and the
+    `example`s in the code) already contains a compiled call-site example, take it into
+    account and cite it.
+- **Cite the call site.** Every finding on either side gives the goal and the exact tactic or
+  term that does, or does not, close it with the upstream theorem. A finding that reverses an
+  earlier round's finding must quote that finding and show the call-site evidence. Earlier
+  findings reach you through carried author contests and the PR description.
+
+Regression examples. Both disputes went back and forth between the two rubrics across review
+rounds before this test was adopted. In both, compiled evidence shows that the upstream lemma
+does not close the consumer goal without unfolding or an extra conversion.
+
+- **#72, `SphereCeti/Leech/CyclicGolay.lean`: the lemmas are API.** A reuse round asked to
+  delete `mem_cyclicGolayCode_iff`, `row_mem_cyclicGolayCode` and `cyclicGolayCode_le_iff` as
+  wrappers over TauCeti's `Matrix.mem_generatedBy_iff`, `Matrix.row_mem_generatedBy` and
+  `Matrix.generatedBy_le_iff`
+  ([record](https://github.com/thefundamentaltheor3m/SphereCeti/pull/72#issuecomment-7244762745)),
+  and they were deleted. A later api-design round asked to add `@[simp] mem_cyclicGolayCode_iff`
+  and `@[simp] cyclicGolayCode_le_iff` back, because callers rewrite the bridge
+  `cyclicGolayCode_eq_generatedBy` by hand
+  ([record](https://github.com/thefundamentaltheor3m/SphereCeti/pull/72#issuecomment-7595047957)).
+  Compiled evidence
+  ([comment](https://github.com/thefundamentaltheor3m/SphereCeti/pull/72#issuecomment-7596145916)):
+  on `a ᵥ* golayGeneratorMatrix ∈ cyclicGolayCode`, `exact Matrix.mem_generatedBy_iff.2 ⟨a, rfl⟩`,
+  `simp [Matrix.mem_generatedBy_iff]`, `unfold` and `change` all fail, and the goal closes only
+  after `rw [cyclicGolayCode_eq_generatedBy]`. That bridge is a genuine theorem: a span is not
+  definitionally a `LinearMap.range`. For `cyclicGolayCode ≤ C`,
+  `simpa [cyclicGolayCode_eq_generatedBy] using h` still fails, and the goal closes once
+  `Matrix.row` is unfolded as well. Both lemmas therefore save every caller a conversion, and
+  5d82cb0 restored them with `@[simp]`.
+- **#58, `SphereCeti/Contour/MobiusInv.lean` (since moved to
+  `SphereCeti/Analysis/Complex/UpperHalfPlane/MoebiusAction.lean`): `mobiusInv_im_pos` is
+  API.** An api-design round asked to turn an `example` into
+  `theorem mobiusInv_im_pos {z : ℂ} (hz : 0 < z.im) : 0 < (mobiusInv z).im`
+  ([record](https://github.com/thefundamentaltheor3m/SphereCeti/pull/58#issuecomment-7246822814)).
+  A later reuse round blocked it as a duplicate of `TauCeti.im_neg_one_div_pos`
+  (`0 < (-1 / τ).im`), reachable by
+  `simpa only [mobiusInv_apply, div_eq_mul_inv, neg_mul, one_mul] using TauCeti.im_neg_one_div_pos hz`
+  ([record](https://github.com/thefundamentaltheor3m/SphereCeti/pull/58#issuecomment-7595608329)).
+  Compiled evidence
+  ([comment](https://github.com/thefundamentaltheor3m/SphereCeti/pull/58#issuecomment-7596286564)):
+  on `0 < (mobiusInv z).im`, `exact TauCeti.im_neg_one_div_pos hz`,
+  `simpa only [mobiusInv_apply] using …`, `rw [mobiusInv_apply]; exact …`, `change` and
+  `unfold` all fail, because `mobiusInv_apply` gives `-z⁻¹`, not `-1 / z`. The goal closes only
+  with an extra conversion, such as the record's own replacement, which adds
+  `div_eq_mul_inv, neg_mul, one_mul`. So `mobiusInv_im_pos` is the definition's API, and reuse
+  must not flag it.
 
 ## Verdict
 
