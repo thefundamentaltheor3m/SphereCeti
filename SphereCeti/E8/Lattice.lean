@@ -316,42 +316,6 @@ theorem coe_basis_apply (i : Fin 8) : (basis i : EuclideanSpace ℝ (Fin 8)) = b
 /-- Check that `simp` computes the coordinates of the vectors of `basis`. -/
 example : (basis 1 : EuclideanSpace ℝ (Fin 8)) 0 = -1 := by simp [doubledBasisMatrix]
 
-/-- The E8 lattice is discrete. -/
-instance lattice_discrete : DiscreteTopology lattice := by
-  -- A lattice vector `a / 2` of norm less than `1 / 2` has all `|a i| < 1`, so it is zero.
-  rw [discreteTopology_iff_isOpen_singleton_zero, Metric.isOpen_singleton_iff]
-  refine ⟨1 / 2, by norm_num, fun v hv => ?_⟩
-  rw [dist_zero_right] at hv
-  obtain ⟨a, hxa, -, -⟩ := v.2
-  apply Subtype.ext
-  ext i
-  have h1 : |(v : EuclideanSpace ℝ (Fin 8)) i| < 1 / 2 :=
-    lt_of_le_of_lt (PiLp.norm_apply_le (v : EuclideanSpace ℝ (Fin 8)) i) hv
-  rw [hxa, abs_div, abs_two] at h1
-  have h2 : |(a i : ℝ)| < 1 := by linarith
-  have h3 : |a i| < 1 := by exact_mod_cast h2
-  have h4 : a i = 0 := by rw [abs_lt] at h3; omega
-  simp [hxa, h4]
-
-/-- The E8 lattice is a full `ℤ`-lattice in `ℝ^8`. -/
-instance lattice_isZLattice : IsZLattice ℝ lattice where
-  span_top := by
-    -- The lattice contains `2 • eᵢ` for every `i`, whose real multiples give the standard basis.
-    set S := Submodule.span ℝ (lattice : Set (EuclideanSpace ℝ (Fin 8)))
-    rw [eq_top_iff, ← (EuclideanSpace.basisFun (Fin 8) ℝ).toBasis.span_eq, Submodule.span_le]
-    rintro _ ⟨i, rfl⟩
-    have hmem : WithLp.toLp 2 (fun j => ((Pi.single i 4 : Fin 8 → ℤ) j : ℝ) / 2) ∈ lattice :=
-      ⟨Pi.single i 4, fun j => rfl, by unfold Int.ModEq; revert i; decide, by
-        rw [Finset.sum_pi_single']; simp⟩
-    have heq : (EuclideanSpace.basisFun (Fin 8) ℝ).toBasis i =
-        (1 / 2 : ℝ) • WithLp.toLp 2 (fun j => ((Pi.single i 4 : Fin 8 → ℤ) j : ℝ) / 2) := by
-      ext j
-      by_cases hj : j = i
-      · subst hj; simp; norm_num
-      · simp [hj]
-    rw [heq]
-    exact S.smul_mem _ (Submodule.subset_span hmem)
-
 /-! ### The integral presentation -/
 
 /-- The integral presentation of the E8 lattice given by the basis `b₀, …, b₇` and its Gram
@@ -375,6 +339,29 @@ theorem integralPresentation_gram : integralPresentation.gram = gram := by
 example : integralPresentation.gram 0 7 = 1 ∧
     (integralPresentation.basis 0 : EuclideanSpace ℝ (Fin 8)) = basisVector 0 := by
   simp [gram]
+
+/-- The E8 lattice is discrete: it is integral, by its integral presentation. -/
+instance lattice_discrete : DiscreteTopology lattice :=
+  integralPresentation.isIntegral_real.discreteTopology
+
+/-- The E8 lattice is a full `ℤ`-lattice in `ℝ^8`. -/
+instance lattice_isZLattice : IsZLattice ℝ lattice where
+  span_top := by
+    -- The lattice contains `2 • eᵢ` for every `i`, whose real multiples give the standard basis.
+    set S := Submodule.span ℝ (lattice : Set (EuclideanSpace ℝ (Fin 8)))
+    rw [eq_top_iff, ← (EuclideanSpace.basisFun (Fin 8) ℝ).toBasis.span_eq, Submodule.span_le]
+    rintro _ ⟨i, rfl⟩
+    have hmem : WithLp.toLp 2 (fun j => ((Pi.single i 4 : Fin 8 → ℤ) j : ℝ) / 2) ∈ lattice :=
+      ⟨Pi.single i 4, fun j => rfl, by unfold Int.ModEq; revert i; decide, by
+        rw [Finset.sum_pi_single']; simp⟩
+    have heq : (EuclideanSpace.basisFun (Fin 8) ℝ).toBasis i =
+        (1 / 2 : ℝ) • WithLp.toLp 2 (fun j => ((Pi.single i 4 : Fin 8 → ℤ) j : ℝ) / 2) := by
+      ext j
+      by_cases hj : j = i
+      · subst hj; simp; norm_num
+      · simp [hj]
+    rw [heq]
+    exact S.smul_mem _ (Submodule.subset_span hmem)
 
 /-! ### Comparison with TauCeti's E8 root lattice -/
 
