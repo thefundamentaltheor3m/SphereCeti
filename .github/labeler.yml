@@ -1,8 +1,12 @@
-# Area labels for pull requests, applied by .github/workflows/area-labels.yml (actions/labeler).
-# The area labels are computed from each PR's current diff: on every push, reopen, retarget or edit,
-# the labeller adds the area labels whose rules match and removes the ones that no longer match
-# (sync-labels is on). Labels not defined here are never touched. A hand-added area label is
-# replaced on the PR's next event; change the rules here instead.
+# Area labels for pull requests, applied to every open PR by the trusted sweep
+# (.github/workflows/trusted-sweep.yml, `scripts/trusted_sweep.py labels`). It evaluates these
+# rules exactly as actions/labeler v7 does with sync-labels on: from each PR's current diff, it adds
+# the area labels whose rules match and removes the ones that no longer match. Labels not defined
+# here are never touched. A hand-added area label is replaced on the next sweep; change the rules
+# here instead. Only `changed-files` rules (with `any`/`all`) and plain globs (`*`, `**`, a
+# leading `!`) are supported; anything else stops the sweep's labels job. `stacked` is not defined
+# here: the sweep sets it from the PR's base branch
+# (docs/infrastructure/trusted-build.md#area-labels-and-stacked).
 
 # Changes what we intend to prove: target statements, hypotheses, conventions, dependencies.
 # UPSTREAM.md is not listed: proof PRs append upstream-candidate entries to it, which records where a
@@ -45,8 +49,3 @@ area:infrastructure:
     - 'pyproject.toml'
     - 'uv.lock'
     - 'sphereceti.toml'
-
-# A pull request whose base is not main is stacked on another, unmerged PR: it can only merge after
-# its parent does. With sync-labels on, the label goes away when the PR is retargeted to main.
-stacked:
-- base-branch: '^(?!main$)'
