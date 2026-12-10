@@ -10,8 +10,6 @@ public import SphereCeti.Analysis.Complex.Laplace.Transform
 public import SphereCeti.Analysis.Real.Sqrt
 public import Mathlib.Analysis.Asymptotics.Defs
 
-import Mathlib.Analysis.Asymptotics.Basic
-
 /-!
 # Square-root exponential decay of finite Laplace profiles
 
