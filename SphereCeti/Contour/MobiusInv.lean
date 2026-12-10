@@ -19,9 +19,9 @@ The modular matrix `S = !![0, -1; 1, 0]` acts on `ℂ` by the Möbius transforma
 requires the chain rule, so this file defines the map on all of `ℂ` (with the junk value `0` at
 `z = 0`) and computes its complex derivative: at every `z ≠ 0`, the derivative is `(z ^ 2)⁻¹`.
 
-That the map sends the upper half-plane to itself is already `TauCeti.im_neg_one_div_pos`, which
-this module imports publicly so that it reaches every consumer; together with `mobiusInv_apply`
-it gives `0 < (mobiusInv z).im` whenever `0 < z.im`, as the example below records.
+The map sends the upper half-plane to itself (`mobiusInv_im_pos`).  This is TauCeti's
+`TauCeti.im_neg_one_div_pos`, stated for `-1/z` and imported publicly here, read through
+`mobiusInv_apply`.
 
 ## Main definitions
 
@@ -32,6 +32,7 @@ it gives `0 < (mobiusInv z).im` whenever `0 < z.im`, as the example below record
 * `SphereCeti.Contour.mobiusInv_apply`: the evaluation formula `mobiusInv z = -z⁻¹`.
 * `SphereCeti.Contour.hasDerivAt_mobiusInv`: `mobiusInv` has derivative `(z ^ 2)⁻¹` at every
   nonzero `z`.
+* `SphereCeti.Contour.mobiusInv_im_pos`: `mobiusInv` maps the upper half-plane to itself.
 
 ## Provenance
 
@@ -52,8 +53,10 @@ noncomputable def mobiusInv : ℂ → ℂ := fun z => -z⁻¹
 @[simp]
 theorem mobiusInv_apply (z : ℂ) : mobiusInv z = -z⁻¹ := (rfl)
 
-/-- The inversion is an involution, by `simp` via `mobiusInv_apply`. -/
-example (z : ℂ) : mobiusInv (mobiusInv z) = z := by simp
+/-- The inversion is an involution. -/
+example (z : ℂ) : mobiusInv (mobiusInv z) = z := by
+  -- `simp` unfolds both applications with `mobiusInv_apply`.
+  simp
 
 /-- The derivative of `z ↦ -z⁻¹` at a nonzero point `z` is `(z ^ 2)⁻¹`. -/
 theorem hasDerivAt_mobiusInv {z : ℂ} (hz : z ≠ 0) :
@@ -64,9 +67,9 @@ theorem hasDerivAt_mobiusInv {z : ℂ} (hz : z ≠ 0) :
   rw [neg_neg] at h
   exact h
 
-/-- The inversion maps the upper half-plane to itself: this is `TauCeti.im_neg_one_div_pos`
-rewritten through `mobiusInv_apply`. -/
-example {z : ℂ} (hz : 0 < z.im) : 0 < (mobiusInv z).im := by
+/-- The inversion maps the upper half-plane to itself. -/
+theorem mobiusInv_im_pos {z : ℂ} (hz : 0 < z.im) : 0 < (mobiusInv z).im := by
+  -- TauCeti's statement for `-1 / z`, rewritten through `mobiusInv_apply`.
   simpa [div_eq_mul_inv] using TauCeti.im_neg_one_div_pos hz
 
 end SphereCeti.Contour
