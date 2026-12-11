@@ -22,9 +22,9 @@ construction of the magic function are segments of this kind.
 
 ## Main statements
 
-* `SphereCeti.fourier_segment_gaussian_integral`: the Fourier transform of a Gaussian segment
+* `TauCeti.fourier_segment_gaussian_integral`: the Fourier transform of a Gaussian segment
   integral, with the factor `(z(t) / i)^(-n/2)`.
-* `SphereCeti.fourier_segment_gaussian_integral_of_finrank_eq`: the same in dimension `2k`, with
+* `TauCeti.fourier_segment_gaussian_integral_of_finrank_eq`: the same in dimension `2k`, with
   the factor `(i / z(t))^k`.
 
 ## References
@@ -38,7 +38,7 @@ public section
 open Complex MeasureTheory Set
 open scoped Real FourierTransform
 
-namespace SphereCeti
+namespace TauCeti
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
   [MeasurableSpace E] [BorelSpace E]
@@ -154,4 +154,4 @@ theorem fourier_segment_gaussian_integral_of_finrank_eq {k : ℕ}
     simp [hk, neg_div, cpow_neg, ← inv_pow, inv_div, -div_I]
   simp only [fourier_segment_gaussian_integral hab hint, hpow]
 
-end SphereCeti
+end TauCeti
