@@ -15,7 +15,7 @@ For a subgroup `L` of a real inner product space and a frequency `y` in its dual
 phase `exp (2πi ⟪y, s⟫)` depends only on the class of `s` modulo `L`: two points that differ by a
 vector of `L` have the same phase.  The phase therefore descends to a function `orbitPhase L y`
 on the quotient `E ⧸ L`, which takes the value `1` at the zero class and is multiplicative in the
-class.
+class.  At the zero frequency it is `1` on every class.
 
 ## Main definitions
 
@@ -28,6 +28,7 @@ class.
 * `ZLattice.orbitPhase_mk`: the phase of the class of `s` is `exp (2πi ⟪y, s⟫)`.
 * `ZLattice.orbitPhase_zero`, `ZLattice.orbitPhase_add`: the phase of the zero class is `1`, and
   the phase of a sum of classes is the product of their phases.
+* `ZLattice.orbitPhase_zero_left`: at the zero frequency, the phase of every class is `1`.
 -/
 
 public section
@@ -78,8 +79,8 @@ example (L : Submodule ℤ E) (y : ZLattice.dual L) (s : E) (c : ℂ) :
 @[simp]
 theorem orbitPhase_zero (L : Submodule ℤ E) (y : ZLattice.dual L) :
     orbitPhase L y 0 = 1 := by
-  rw [← QuotientAddGroup.mk_zero, orbitPhase_mk, inner_zero_right, Complex.ofReal_zero, mul_zero,
-    exp_zero]
+  rw [← QuotientAddGroup.mk_zero, orbitPhase_mk]
+  simp
 
 /-- Check that `simp` evaluates the phase of the zero class. -/
 example (L : Submodule ℤ E) (y : ZLattice.dual L) (c : ℂ) : c * orbitPhase L y 0 = c := by
@@ -92,12 +93,23 @@ theorem orbitPhase_add (L : Submodule ℤ E) (y : ZLattice.dual L) (a b : E ⧸ 
     orbitPhase L y (a + b) = orbitPhase L y a * orbitPhase L y b := by
   induction a using QuotientAddGroup.induction_on with | H s => ?_
   induction b using QuotientAddGroup.induction_on with | H t => ?_
-  rw [← QuotientAddGroup.mk_add, orbitPhase_mk, orbitPhase_mk, orbitPhase_mk, inner_add_right,
-    Complex.ofReal_add, mul_add, exp_add]
+  rw [← QuotientAddGroup.mk_add, orbitPhase_mk]
+  simp [inner_add_right, mul_add, exp_add]
 
 /-- Check that `simp` splits the phase of a sum of classes. -/
 example (L : Submodule ℤ E) (y : ZLattice.dual L) (a b : E ⧸ L.toAddSubgroup) (c : ℂ) :
     c * orbitPhase L y (a + b) = c * (orbitPhase L y a * orbitPhase L y b) := by
+  simp
+
+/-- At the zero frequency, the phase of every class of `E ⧸ L` is `1`. -/
+@[simp]
+theorem orbitPhase_zero_left (L : Submodule ℤ E) (c : E ⧸ L.toAddSubgroup) :
+    orbitPhase L 0 c = 1 := by
+  induction c using QuotientAddGroup.induction_on with | H s => ?_
+  simp
+
+/-- Check that `simp` evaluates the phase of a class at the zero frequency. -/
+example (L : Submodule ℤ E) (c : E ⧸ L.toAddSubgroup) (z : ℂ) : z * orbitPhase L 0 c = z := by
   simp
 
 end ZLattice

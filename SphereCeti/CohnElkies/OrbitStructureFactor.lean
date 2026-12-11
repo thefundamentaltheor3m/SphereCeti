@@ -33,6 +33,10 @@ classes of the points.
 
 ## Main statements
 
+* `SphereCeti.CohnElkies.orbitStructureFactor_eq_zero_iff`: the orbit structure factor vanishes
+  exactly when the sum of the phases of the classes does.
+* `SphereCeti.CohnElkies.orbitStructureFactor_zero`: at the zero frequency, the orbit structure
+  factor of `Q` is the square of the number of classes in `Q`.
 * `SphereCeti.CohnElkies.structureAmplitude_eq_sum_orbitPhase`: at a dual frequency, the
   structure amplitude of a family is the sum of the phases of the classes of its points.
 * `SphereCeti.CohnElkies.structureFactor_eq_orbitStructureFactor`: the structure factor of a
@@ -71,6 +75,23 @@ theorem orbitStructureFactor_def (L : Submodule ℤ E) (y : ZLattice.dual L)
 theorem orbitStructureFactor_nonneg (L : Submodule ℤ E) (y : ZLattice.dual L)
     (Q : Finset (E ⧸ L.toAddSubgroup)) : 0 ≤ orbitStructureFactor L y Q :=
   sq_nonneg _
+
+/-- The orbit structure factor vanishes exactly when the sum of the phases of the classes does. -/
+theorem orbitStructureFactor_eq_zero_iff (L : Submodule ℤ E) (y : ZLattice.dual L)
+    (Q : Finset (E ⧸ L.toAddSubgroup)) :
+    orbitStructureFactor L y Q = 0 ↔ ∑ c ∈ Q, orbitPhase L y c = 0 := by
+  rw [orbitStructureFactor_def, sq_eq_zero_iff, norm_eq_zero]
+
+/-- At the zero frequency the orbit structure factor is the square of the number of classes. -/
+@[simp]
+theorem orbitStructureFactor_zero (L : Submodule ℤ E) (Q : Finset (E ⧸ L.toAddSubgroup)) :
+    orbitStructureFactor L 0 Q = (Q.card : ℝ) ^ 2 := by
+  simp [orbitStructureFactor_def]
+
+/-- Check that `simp` evaluates the orbit structure factor at the zero frequency. -/
+example (L : Submodule ℤ E) (Q : Finset (E ⧸ L.toAddSubgroup)) (c : ℝ) :
+    c * orbitStructureFactor L 0 Q = c * (Q.card : ℝ) ^ 2 := by
+  simp
 
 /-- At a dual frequency `y`, the structure amplitude of a family `p` is the sum of the phases of
 the classes of its points. -/
