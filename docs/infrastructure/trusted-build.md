@@ -160,8 +160,9 @@ on every push, with the annotation "GitHub restricts `pull_request_target` on pu
 by default". The proper fix is a repository Actions policy (Settings → Actions → Policies) that
 allows `pull_request_target` for exactly those two workflow files; that needs a repository admin.
 
-Until then, `trusted-sweep.yml` runs every 15 minutes (and on `workflow_dispatch`) from main, with
-the job token only:
+Until then, `trusted-sweep.yml` runs from main with the job token only: after every CI run (so
+within minutes of a push), every 15 minutes as a fallback (GitHub throttles schedules on public
+repositories to a few runs a day in practice), and on `workflow_dispatch`:
 
 - **Refresh.** `scripts/trusted_sweep.py refresh` lists open, non-draft PRs against main and
   dispatches the [dispatched refresh](#dispatched-refresh) above for each head that has no
