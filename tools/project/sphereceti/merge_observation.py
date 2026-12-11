@@ -180,7 +180,7 @@ def collect(args, project, client, *, assess_review=mathematical_scope, evidence
                     return prepare(prepared, selected, {**refs, 'head': head, 'base': base}, cache,
                                    root / 'workspace', root / 'engine')
             carried, ev['carry_attempts'] = carry_review(repo, comments, context, policy, current, approve,
-                                                         pr['user']['id'], replay)
+                                                         pr['user']['id'], replay, current_review=review)
             if carried is not None:
                 review = carried
     ev.update(context=context, review=review)
@@ -196,19 +196,33 @@ def collect(args, project, client, *, assess_review=mathematical_scope, evidence
     return ev
 
 
-def carry_review(repo, comments, context, policy, current, approve, author, replay):
+NOT_APPROVING = 'review requests changes or lacks an approval'
+
+
+def not_approving(review):
+    """Reviewers whose latest official record in this assessment does not approve."""
+    return sorted(r.split(': ', 1)[0] for r in review.get('reasons') or [] if r.endswith(': ' + NOT_APPROVING))
+
+
+def carry_review(repo, comments, context, policy, current, approve, author, replay, *, current_review):
     """A review on an older head that carries over to this head through update-branch merges only.
 
     Candidates are authorized, complete, non-advisory records on other heads, newest first. Each
     must pass carry_over's rule; its record is then assessed unchanged against the older head's
     context replayed at current main, so its own bindings, contests and verdicts still apply.
-    Returns (review or None, attempts with precise reasons).
+    Every authorized reviewer's latest official record on this head must still approve: one that
+    does not (`current_review`, this head's own assessment) blocks every carry-over. Only the
+    newest reviewed head on the update-branch chain can carry over: an older head is refused when
+    a head between it and this one has official records, and if those do not approve, nothing
+    older carries. Returns (review or None, attempts with precise reasons).
     """
     heads = {}
     for _, (_, record) in sorted(collect_records(comments, context, policy).items(), reverse=True):
         if (record['head'] != context['head'] and not record['advisory'] and record['completion'] == 'complete'
                 and record['execution_mode'] in ('commit', 'manual')):
             heads.setdefault(record['head'], []).append(record)
+    refusing = not_approving(current_review)
+    refused = 'a later record on the current head does not approve: ' + ', '.join(refusing)
     attempts, source = [], GitSource(repo)
     for older, records in heads.items():
         if has_commit(repo, older):
@@ -223,6 +237,20 @@ def carry_review(repo, comments, context, policy, current, approve, author, repl
                                 'e.g. after a force-push); its review cannot carry over'}
         attempts.append(result)
         if not result['carried']:
+            continue
+        if refusing:
+            result.update(carried=False, reason=refused)
+            continue
+        # `via` runs from this head back towards `older`; any head after the first lies in between.
+        newer = next((m['merge'] for m in result['via'][1:] if m['merge'] in heads), None)
+        if newer:
+            # Only the verdicts of its reviewers' latest records are read here; its own attempt
+            # assesses it in full.
+            against = not_approving(assess_records(comments, {**context, 'head': newer}, policy, lambda _: True,
+                                                   author))
+            result.update(carried=False, reason=(
+                f'a later record on {newer[:12]} does not approve: ' + ', '.join(against) if against else
+                f'{newer[:12]} is a newer reviewed head; only the newest reviewed head can carry over'))
             continue
         denied = []
         for base in dict.fromkeys(r['base'] for r in records):
