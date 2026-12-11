@@ -16,10 +16,17 @@ Let `μ` be an additive Haar measure on a finite-dimensional real normed space `
 ratio `((T + c) / T)ⁿ` when `T > 0` and `T + c ≥ 0`, and this ratio tends to `1` as `T → ∞`:
 enlarging a large ball by a fixed amount changes its measure by a factor close to one.
 
+Likewise, for open balls, the volume ratio `μ (ball a (R + d)) / μ (ball b R)` tends to `1` as
+`R → ∞` for any centers `a, b : E` and fixed real shift `d`, in every finite dimension (including
+dimension `0`).  This allows comparing asymptotic ball-density normalizations across different
+basepoints.
+
 ## Main statements
 
 * `MeasureTheory.Measure.tendsto_addHaar_closedBall_add_div`: the ratio
   `μ (closedBall x (T + c)) / μ (closedBall x T)` tends to `1` as `T → ∞`.
+* `MeasureTheory.Measure.tendsto_addHaar_ball_add_const_div_addHaar_ball`: the ratio
+  `μ (ball a (R + d)) / μ (ball b R)` tends to `1` as `R → ∞`.
 -/
 
 public section
@@ -53,5 +60,17 @@ theorem tendsto_addHaar_closedBall_add_div (x : E) (c : ℝ) :
   have hTc : 0 ≤ T + c := by linarith [le_max_right 0 (-c)]
   rw [addHaar_closedBall' μ x hTc, addHaar_closedBall' μ x hT0.le,
     ENNReal.mul_div_mul_right _ _ h1 h1', div_pow, ENNReal.ofReal_div_of_pos (pow_pos hT0 _)]
+
+/-- For an additive Haar measure on a finite-dimensional real normed space, the volume ratio
+`μ (ball a (R + d)) / μ (ball b R)` tends to `1` as `R → ∞`, for any centers `a, b` and fixed
+radius shift `d`. -/
+theorem tendsto_addHaar_ball_add_const_div_addHaar_ball (a b : E) (d : ℝ) :
+    Tendsto (fun R : ℝ ↦ μ (ball a (R + d)) / μ (ball b R)) atTop (𝓝 1) := by
+  refine (μ.tendsto_addHaar_closedBall_add_div a d).congr' ?_
+  filter_upwards [eventually_gt_atTop (max 0 (-d))] with R hR
+  have hR0 : 0 < R := (le_max_left 0 (-d)).trans_lt hR
+  have hRd : 0 < R + d := by linarith [(le_max_right 0 (-d)).trans_lt hR]
+  rw [μ.addHaar_closedBall a hRd.le, μ.addHaar_ball_of_pos a hRd,
+    μ.addHaar_closedBall a hR0.le, μ.addHaar_ball_of_pos b hR0]
 
 end MeasureTheory.Measure

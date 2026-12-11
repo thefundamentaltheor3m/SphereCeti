@@ -152,6 +152,36 @@ this file keeps one approved workflow ID, one status producer and one copy of th
 - **Permissions.** Workflow-level `pull-requests: read` lets both reads happen. `statuses: write`
   stays on the status job alone.
 
+## Trusted sweep (while `pull_request_target` is blocked)
+
+Since 2026-12-02, GitHub blocks `pull_request_target` workflows on public repositories unless an
+Actions policy allows them. Both `pr-build.yml` and `area-labels.yml` then end in "startup failure"
+on every push, with the annotation "GitHub restricts `pull_request_target` on public repositories
+by default". The proper fix is a repository Actions policy (Settings → Actions → Policies) that
+allows `pull_request_target` for exactly those two workflow files; that needs a repository admin.
+
+Until then, `trusted-sweep.yml` runs from main with the job token only: after every CI run (so
+within minutes of a push), every 15 minutes as a fallback (GitHub throttles schedules on public
+repositories to a few runs a day in practice), and on `workflow_dispatch`:
+
+- **Refresh.** `scripts/trusted_sweep.py refresh` lists open, non-draft PRs against main and
+  dispatches the [dispatched refresh](#dispatched-refresh) above for each head that has no
+  `trusted-build` status. It skips a head that already has a refresh run for that exact head, in
+  any state, so each head gets at most one automatic attempt. It also skips a head with a
+  `pull_request_target` run that is still going or succeeded. At most 10 dispatches per sweep; the
+  rest wait for the next. Stacked PRs are skipped, as they never get trusted runs.
+- **Labels.** The labeler from `area-labels.yml` runs on open PRs (stacked ones too) updated in the
+  last 90 minutes, with `sync-labels: true`.
+- **Trust.** Nothing here checks out or runs PR code. The refresh is the existing mechanism: it
+  runs main's workflow and tooling, resolves the PR from the API and checks the head itself, so the
+  dispatch inputs are only a request. A refresh started this way is accepted exactly as one a
+  maintainer starts.
+- **Cost of the workaround.** A trusted build starts up to about 15 minutes after a push, later if
+  GitHub delays the schedule. A failed refresh is not retried automatically; dispatch it by hand
+  (`gh workflow run pr-build.yml --ref main -f pr=N -f head=SHA`).
+- **After the policy fix.** Pushes get their trusted run directly. The head then has a run or a
+  status, so the sweep dispatches nothing; the workflow can then be removed.
+
 ## Validation and diagnosis
 
 ```bash
