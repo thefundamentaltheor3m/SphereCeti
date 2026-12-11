@@ -29,16 +29,16 @@ segment integrals.
 
 ## Main statements
 
-* `SphereCeti.integrable_segment_gaussian_integral`: integrability of a Gaussian segment integral
+* `TauCeti.integrable_segment_gaussian_integral`: integrability of a Gaussian segment integral
   on `E`.
-* `SphereCeti.fourier_segment_gaussian_integral`: the Fourier transform of a Gaussian segment
+* `TauCeti.fourier_segment_gaussian_integral`: the Fourier transform of a Gaussian segment
   integral, with the factor `(z(t) / i)^(-n/2)`.
-* `SphereCeti.fourier_segment_gaussian_integral_of_finrank_eq`: the same in dimension `2k`, with
+* `TauCeti.fourier_segment_gaussian_integral_of_finrank_eq`: the same in dimension `2k`, with
   the factor `(i / z(t))^k`.
-* `SphereCeti.fourier_add_segment_gaussian_integral`: the Fourier transform of the sum of the
+* `TauCeti.fourier_add_segment_gaussian_integral`: the Fourier transform of the sum of the
   Gaussian segment integrals along a path of two segments in the upper half-plane, with the factor
   `(z(t) / i)^(-n/2)`.
-* `SphereCeti.fourier_add_segment_gaussian_integral_of_finrank_eq`: the same in dimension `2k`,
+* `TauCeti.fourier_add_segment_gaussian_integral_of_finrank_eq`: the same in dimension `2k`,
   with the factor `(i / z(t))^k`.
 
 ## References
@@ -52,7 +52,7 @@ public section
 open Complex MeasureTheory Set
 open scoped Real FourierTransform
 
-namespace SphereCeti
+namespace TauCeti
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
   [MeasurableSpace E] [BorelSpace E]
@@ -219,7 +219,7 @@ theorem fourier_segment_gaussian_integral_of_finrank_eq {k : ℕ}
 /-- **The Fourier transform along a path of two segments.**  Let `E` be a finite-dimensional real
 inner product space of dimension `n`, and let the segments `a → b` and `b → c` lie in the upper
 half-plane for `0 < t ≤ 1`.  If the kernel `g` satisfies the integrability hypothesis of
-`SphereCeti.fourier_segment_gaussian_integral` along both segments, then the Fourier transform of
+`TauCeti.fourier_segment_gaussian_integral` along both segments, then the Fourier transform of
 the sum of the two Gaussian segment integrals is the sum of the two transported segment integrals,
 with the factor `(z(t) / i)^(-n/2)`. -/
 theorem fourier_add_segment_gaussian_integral {a b c : ℂ}
@@ -251,7 +251,7 @@ theorem fourier_add_segment_gaussian_integral {a b c : ℂ}
 /-- **The Fourier transform along a path of two segments in even dimension.**  Let `E` be a real
 inner product space of dimension `2k`, and let the segments `a → b` and `b → c` lie in the upper
 half-plane for `0 < t ≤ 1`.  If the kernel `g` satisfies the integrability hypothesis of
-`SphereCeti.fourier_segment_gaussian_integral` along both segments, then the Fourier transform of
+`TauCeti.fourier_segment_gaussian_integral` along both segments, then the Fourier transform of
 the sum of the two Gaussian segment integrals is the sum of the two transported segment integrals,
 with the factor `(i / z(t))^k`. -/
 theorem fourier_add_segment_gaussian_integral_of_finrank_eq {k : ℕ}
@@ -275,4 +275,4 @@ theorem fourier_add_segment_gaussian_integral_of_finrank_eq {k : ℕ}
   simp only [fourier_add_segment_gaussian_integral hab hbc hint₁ hint₂,
     div_I_cpow_neg_natCast_div_two hk]
 
-end SphereCeti
+end TauCeti
