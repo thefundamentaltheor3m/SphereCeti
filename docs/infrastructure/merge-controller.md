@@ -196,12 +196,17 @@ APPROVE on head H1 carries over to the current head H2 only if all of these hold
 
 In the decision, a carried record must also still be accepted: its context for H1 is replayed at
 current main and checked by the unchanged record reader, so its bindings, verdicts and contests
-apply as before. Any doubt means no carry-over, and the reason is reported: an extra commit, a
-non-main parent, a changed input, an unreadable or truncated tree listing, or an H1 that the
-fetched history of H2 no longer reaches (for a fork, after a force-push). The decision reports
-`carried_from` and the merges in `official_review` and `review_inputs`; the controller's formal
-approval reports `carried_from` and `carried_via`. Selection, the review queue and
-`review --read-records` evaluate the same rule through GET-only API reads.
+apply as before. Every authorized reviewer's latest official record on H2 must still approve: one
+that does not blocks every carry-over (`a later record on the current head does not approve`). Only
+the newest reviewed head on the update-branch chain can carry over: an older head is refused when a
+head between it and H2 has official records, and when those do not approve, nothing older carries
+(`a later record on <head> does not approve`). Any doubt means no carry-over, and the reason is
+reported: an extra commit, a non-main parent, a changed input, an unreadable or truncated tree
+listing, or an H1 that the fetched history of H2 no longer reaches (for a fork, after a
+force-push). The decision reports `carried_from` and the merges in `official_review` and
+`review_inputs`; the controller's formal approval reports `carried_from` and `carried_via`.
+Selection, the review queue and `review --read-records` evaluate the same rule through GET-only API
+reads.
 
 **GitHub's `base.sha` follows head updates, not main.** When a PR's head merges main, GitHub
 re-snapshots `base.sha` to the merged main commit. Read-only on 2026-11-24, every PR whose head is
