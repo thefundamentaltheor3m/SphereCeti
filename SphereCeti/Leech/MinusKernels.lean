@@ -324,15 +324,11 @@ example {z : ℂ} (hz : z.im ≤ 0) : minusKernelCentral z + minusKernelRay z = 
 theorem minusKernel_law_leftRight (z : ℂ) :
     (I / z) ^ 12 * minusKernelLeft z = -(z ^ 2)⁻¹ * minusKernelRight (-z⁻¹) := by
   rcases le_or_gt z.im 0 with hz | hz
-  · have hz' : (-z⁻¹).im ≤ 0 := by
-      rw [neg_im, inv_im, neg_div, neg_neg]
-      exact div_nonpos_of_nonpos_of_nonneg hz (normSq_nonneg z)
+  · have hz' : (-z⁻¹).im ≤ 0 := le_of_not_gt fun hp ↦ hz.not_gt (TauCeti.im_neg_inv_pos.mp hp)
     rw [minusKernelLeft_def, minusKernelRight_def, psiTExt_of_im_nonpos hz,
       psiTExt_of_im_nonpos hz', mul_zero, mul_zero]
   · have hz0 : z ≠ 0 := fun h0 ↦ by simp [h0] at hz
-    have hz' : 0 < (-z⁻¹).im := by
-      rw [neg_im, inv_im, neg_div, neg_neg]
-      exact div_pos hz (normSq_pos.mpr hz0)
+    have hz' : 0 < (-z⁻¹).im := TauCeti.im_neg_inv_pos.mpr hz
     -- `ψ_T ∣[-10] S = -ψ_T` at `z` reads `ψ_T(-1/z) z¹⁰ = -ψ_T(z)`
     have h := congrFun psiT_slash_S ⟨z, hz⟩
     simp only [SlashInvariantForm.slash_S_apply, Pi.neg_apply, inv_neg, neg_neg, zpow_ofNat] at h
