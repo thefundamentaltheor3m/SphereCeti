@@ -10,7 +10,10 @@ public import Mathlib.Analysis.SpecialFunctions.Gaussian.FourierTransform
 public import Mathlib.MeasureTheory.Integral.Prod
 
 /-!
-# Integrability of Gaussian ray integrals
+# The vertical ray of the magic contour
+
+The vertical ray of the magic contour runs from `i` to `i∞`.  For `Ψ : ℂ → ℂ`,
+`verticalRay Ψ = i ∫_{(1, ∞)} Ψ(it) dt` is the integral of `Ψ(z) dz` along it.
 
 For a kernel `g : ℂ → ℂ`, the Gaussian ray integral is the function
 `x ↦ ∫_{(1, ∞)} g(it) exp(πi ‖x‖² (it)) dt` on a finite-dimensional real inner product space `E`,
@@ -18,6 +21,11 @@ the integral of `g(z) exp(πi ‖x‖² z)` along the vertical ray from `i` to `
 On the ray `exp(πi ‖x‖² (it)) = exp(-π t ‖x‖²)`, a Gaussian in `x` of total mass `t^{-n/2} ≤ 1`
 in dimension `n`.  So if `‖g(it)‖` is integrable on `(1, ∞)`, the Gaussian ray integral is
 integrable on `E`.
+
+## Main definitions
+
+* `SphereCeti.Contour.verticalRay Ψ`: the integral `i ∫_{(1, ∞)} Ψ(t i) dt` along the vertical ray
+  from `i` to `i∞`.
 
 ## Main statements
 
@@ -31,6 +39,15 @@ open Complex MeasureTheory Set
 open scoped Real RealInnerProductSpace
 
 namespace SphereCeti.Contour
+
+/-- The vertical ray of the magic contour: `i ∫_{(1, ∞)} Ψ(t i) dt`, the integral of `Ψ` along the
+ray from `i` to `i∞`. -/
+noncomputable def verticalRay (Ψ : ℂ → ℂ) : ℂ :=
+  I * ∫ t in Set.Ioi (1 : ℝ), Ψ (t * I)
+
+/-- The vertical ray is `i ∫_{(1, ∞)} Ψ(t i) dt`. -/
+theorem verticalRay_def (Ψ : ℂ → ℂ) : verticalRay Ψ = I * ∫ t in Set.Ioi (1 : ℝ), Ψ (t * I) :=
+  (rfl)
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
   [MeasurableSpace E] [BorelSpace E]
