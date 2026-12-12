@@ -19,8 +19,8 @@ Let `F : ℂ → ℂ` be continuous on the upper half-plane and `O(exp(-c Im τ)
 `c > 0`.  Then `t ↦ F (t I) t ^ s` is integrable on `(a, ∞)` for every `a > 0` and every real `s`,
 and `t ↦ ‖F (i / t)‖ t ^ s` and `t ↦ ‖F (-1 / (t I)) (t I) ^ k‖ t ^ s` are integrable on `(0, 1]`
 for every real `s` and every `k : ℕ`.  Without the decay hypothesis, `t ↦ ‖F (-1 / w t) (w t) ^ k‖`
-is integrable on every `(a, b]` for every continuous `w : ℝ → ℂ` with values in the upper
-half-plane.
+is integrable on `(a, b]` for every `w : ℝ → ℂ` that is continuous on `[a, b]` with values there
+in the upper half-plane.
 
 ## Main statements
 
@@ -32,8 +32,9 @@ half-plane.
   `t ↦ ‖F (i / t)‖ t ^ s` is integrable on `(0, 1]`.
 * `UpperHalfPlane.integrableOn_norm_neg_one_div_mul_I_mul_pow_mul_rpow_Ioc_of_isBigO`: for
   `0 < c`, `t ↦ ‖F (-1 / (t I)) (t I) ^ k‖ t ^ s` is integrable on `(0, 1]`.
-* `UpperHalfPlane.integrableOn_norm_neg_one_div_mul_pow_comp_Ioc`: for continuous `w` with values
-  in the upper half-plane, `t ↦ ‖F (-1 / w t) (w t) ^ k‖` is integrable on `(a, b]`.
+* `UpperHalfPlane.integrableOn_norm_neg_one_div_mul_pow_comp_Ioc`: for `w` continuous on `[a, b]`
+  with values there in the upper half-plane, `t ↦ ‖F (-1 / w t) (w t) ^ k‖` is integrable on
+  `(a, b]`.
 -/
 
 public section
@@ -119,17 +120,16 @@ theorem integrableOn_norm_neg_one_div_mul_I_mul_pow_mul_rpow_Ioc_of_isBigO {F : 
     simp
   simp [h, Real.rpow_add ht.1, abs_of_pos ht.1, mul_assoc]
 
-/-- If `F : ℂ → ℂ` is continuous on the upper half-plane and `w : ℝ → ℂ` is continuous with values
-in the upper half-plane, then `t ↦ ‖F (-1 / w t) (w t) ^ k‖` is integrable on `(a, b]` for every
-`k : ℕ`. -/
+/-- If `F : ℂ → ℂ` is continuous on the upper half-plane and `w : ℝ → ℂ` is continuous on `[a, b]`
+with values there in the upper half-plane, then `t ↦ ‖F (-1 / w t) (w t) ^ k‖` is integrable on
+`(a, b]` for every `k : ℕ`. -/
 theorem integrableOn_norm_neg_one_div_mul_pow_comp_Ioc {F : ℂ → ℂ}
-    (hF : ContinuousOn F {z : ℂ | 0 < z.im}) (k : ℕ) {w : ℝ → ℂ} (hw : Continuous w)
-    (him : ∀ t, 0 < (w t).im) {a b : ℝ} :
+    (hF : ContinuousOn F {z : ℂ | 0 < z.im}) (k : ℕ) {w : ℝ → ℂ} {a b : ℝ}
+    (hw : ContinuousOn w (Set.Icc a b)) (him : ∀ t ∈ Set.Icc a b, 0 < (w t).im) :
     IntegrableOn (fun t : ℝ ↦ ‖F (-1 / w t) * w t ^ k‖) (Set.Ioc a b) := by
-  have hne (t : ℝ) : w t ≠ 0 := fun h ↦ by simpa [h] using him t
-  have hcont : Continuous fun t : ℝ ↦ F (-1 / w t) * w t ^ k :=
-    (hF.comp_continuous (continuous_const.div hw hne)
-      fun t ↦ TauCeti.im_neg_one_div_pos (him t)).mul (hw.pow k)
-  exact hcont.norm.integrableOn_Ioc
+  have hcont : ContinuousOn (fun t : ℝ ↦ F (-1 / w t) * w t ^ k) (Set.Icc a b) :=
+    (hF.comp (continuousOn_const.div hw fun t ht h ↦ by simpa [h] using him t ht)
+      fun t ht ↦ TauCeti.im_neg_one_div_pos (him t ht)).mul (hw.pow k)
+  exact hcont.norm.integrableOn_Icc.mono_set Set.Ioc_subset_Icc_self
 
 end UpperHalfPlane
