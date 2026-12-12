@@ -40,14 +40,12 @@ the vertical ray is `SphereCeti.Contour.verticalRay`.
 
 * M. Viazovska, *The sphere packing problem in dimension 8*, Annals of Mathematics 185 (2017),
   991–1015, Section 4, where the eigenfunctions are integrals over the six pieces of this contour.
-* The definitions `expKernel`, `centralLeg`, `verticalRay` and `sixPieceComponent` and the
-  assembly `fourier_sixPieceComponent` follow the declarations of the same names in the `Contour`
-  section of `SphereCetiRoadmap/Suggested.lean` at commit `5c0a883`.  Their formal and informal
-  sources, the six-piece assemblies of Sphere-Packing-Lean
-  (`SpherePacking/MagicFunction/a/Eigenfunction.lean` and
+* The same decomposition appears in the six-piece assemblies of Sphere-Packing-Lean
+  (`thefundamentaltheor3m/Sphere-Packing-Lean`, files
+  `SpherePacking/MagicFunction/a/Eigenfunction.lean` and
   `SpherePacking/MagicFunction/b/Eigenfunction.lean` at commit
-  `01f23eccf963c50250c9e48dd103e8cc88c36f85`), its blueprint and S. Hariharan's M4R thesis, are
-  recorded in `PROVENANCE.md` §4.  No proof text is copied from them.
+  `01f23eccf963c50250c9e48dd103e8cc88c36f85`), in its blueprint and in S. Hariharan's M4R thesis;
+  `PROVENANCE.md` §4 records the commits of these sources.
 * The assembly specializes `MeasureTheory.Integrable.fourier_add_add_add_eq_smul_add` of
   `SphereCeti/Analysis/Fourier/Exchange.lean` to the four pieces.
 -/
