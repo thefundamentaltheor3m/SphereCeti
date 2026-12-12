@@ -195,9 +195,9 @@ theorem tendsto_ncard_closedBall_inter_iUnion_vadd_div_volume (L : Submodule ℤ
         rw [sub_eq_sub_iff_add_eq_add, ← hxx', add_comm]
       rw [this]
       exact L.sub_mem hx' hx
-    rw [Set.inter_iUnion,
-      Set.ncard_iUnion_of_finite (fun q ↦ finite_closedBall_inter_vadd L (p q) R) hdisj,
-      finsum_eq_sum_of_fintype, Nat.cast_sum]
+    rw [Set.inter_iUnion, Set.ncard_iUnion_of_finite ?_ hdisj, finsum_eq_sum_of_fintype,
+      Nat.cast_sum]
+    exact fun q ↦ L.toAddSubgroup.finite_inter_vadd (p q) isBounded_closedBall
   simp_rw [hcount, Finset.sum_div]
   have hsum := tendsto_finsetSum Finset.univ fun q _ ↦
     tendsto_ncard_closedBall_inter_vadd_div_volume L (p q) μ
