@@ -11,6 +11,7 @@ public import Mathlib.Analysis.Asymptotics.Defs
 public import Mathlib.Analysis.SpecialFunctions.Exp
 
 import Mathlib.Analysis.Asymptotics.Basic
+import SphereCeti.Analysis.SpecialFunctions.Exp
 
 /-!
 # Schwartz functions from exponential derivative bounds
@@ -19,8 +20,9 @@ A smooth function is Schwartz if every iterated derivative has exponential decay
 compact sets. Each derivative may have its own positive decay rate. The construction works
 on any real normed space, without a finite-dimensionality assumption.
 
-The proof uses Mathlib's exponential-series bound to dominate all polynomial weights, then
-`SchwartzMap.mkOfCocompact` to extend the resulting bounds across the compact exceptions.
+Since an exponential bound dominates every polynomial weight at once, a single exponential
+estimate for each derivative suffices to package a smooth function as a Schwartz map; no
+separate bound for each polynomial weight needs to be supplied.
 -/
 
 public section
@@ -30,29 +32,11 @@ open scoped ContDiff SchwartzMap
 
 namespace SchwartzMap
 
-private theorem pow_mul_exp_neg_le {b : ℝ} (hb : 0 < b) (k : ℕ) {r : ℝ} (hr : 0 ≤ r) :
-    r ^ k * Real.exp (-b * r) ≤ (k.factorial : ℝ) / b ^ k := by
-  have hk : 0 < (k.factorial : ℝ) := by positivity
-  have hp : (b * r) ^ k ≤ (k.factorial : ℝ) * Real.exp (b * r) := by
-    simpa only [mul_comm (Real.exp (b * r))] using
-      (div_le_iff₀ hk).mp (Real.pow_div_factorial_le_exp (x := b * r) (mul_nonneg hb.le hr) k)
-  apply (le_div_iff₀ (pow_pos hb k)).mpr
-  calc
-    r ^ k * Real.exp (-b * r) * b ^ k = (b * r) ^ k * Real.exp (-b * r) := by
-      rw [mul_pow]
-      ring
-    _ ≤ (k.factorial : ℝ) * Real.exp (b * r) * Real.exp (-b * r) :=
-      mul_le_mul_of_nonneg_right hp (Real.exp_nonneg _)
-    _ = (k.factorial : ℝ) := by
-      rw [mul_assoc, ← Real.exp_add, show b * r + -b * r = 0 by ring,
-        Real.exp_zero, mul_one]
-
 variable {E F : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
   [NormedAddCommGroup F] [NormedSpace ℝ F]
 
 /-- Construct a Schwartz function from exponential cocompact bounds on every derivative.
 The positive exponential rate is allowed to depend on the derivative order. -/
-@[expose]
 noncomputable def mkOfExponentialDecay (f : E → F) (smooth : ContDiff ℝ ∞ f)
     (decay : ∀ n : ℕ, ∃ b : ℝ, 0 < b ∧
       (iteratedFDeriv ℝ n f) =O[cocompact E] (fun x => Real.exp (-b * ‖x‖))) : 𝓢(E, F) :=
@@ -67,7 +51,8 @@ noncomputable def mkOfExponentialDecay (f : E → F) (smooth : ContDiff ℝ ∞ 
         mul_le_mul_of_nonneg_left hx (pow_nonneg (norm_nonneg x) k)
       _ = C * (‖x‖ ^ k * Real.exp (-b * ‖x‖)) := by ring
       _ ≤ C * ((k.factorial : ℝ) / b ^ k) :=
-        mul_le_mul_of_nonneg_left (pow_mul_exp_neg_le hb k (norm_nonneg x)) hC
+        mul_le_mul_of_nonneg_left
+          (Real.pow_mul_exp_neg_mul_le_factorial_div_pow hb (norm_nonneg x) k) hC
 
 /-- Evaluation of a Schwartz function constructed from exponential derivative bounds. -/
 @[simp]
