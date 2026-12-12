@@ -123,7 +123,9 @@ theorem fourier_sixPieceComponent {s : ℂ} {gL gR gC gRay : ℂ → ℂ}
       = fun ξ ↦ s * centralLeg (expKernel gC (‖ξ‖ ^ 2))) :
     𝓕 (sixPieceComponent (E := E) gL gR gC gRay)
       = fun ξ ↦ s * sixPieceComponent gL gR gC gRay ξ := by
-  have h := hintL.fourier_add_add_add_eq_smul_add hintR hintC hintRay hLR hRL hCRay hRayC
-  exact h.trans (funext fun ξ ↦ smul_eq_mul _ _)
+  -- Rewrite the component as the sum of its four pieces, then apply the generic assembly.
+  rw [funext (sixPieceComponent_def (E := E) gL gR gC gRay)]
+  exact (hintL.fourier_add_add_add_eq_smul_add hintR hintC hintRay hLR hRL hCRay hRayC).trans
+    (funext fun ξ ↦ smul_eq_mul _ _)
 
 end SphereCeti.Contour
