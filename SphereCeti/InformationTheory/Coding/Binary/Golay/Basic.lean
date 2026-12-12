@@ -48,7 +48,11 @@ theorem mem_code_iff_append {x : Fin 24 → ZMod 2} :
     · exact (congrArg (generator i) (Fin.natAdd_eq_addNat 12 j)).trans (generator_addNat i j)
   rw [code_def, hgen, Matrix.generatedBy_submatrix_equiv, Submodule.mem_map_equiv,
     LinearEquiv.funCongrLeft_symm, Equiv.symm_symm, LinearEquiv.funCongrLeft_apply]
-  change x ∘ finSumFinEquiv (m := 12) (n := 12) ∈ _ ↔ _
+  -- `LinearMap.funLeft` reindexes a word by precomposition.
+  have hx : LinearMap.funLeft (ZMod 2) (ZMod 2) (finSumFinEquiv (m := 12) (n := 12)) x =
+      x ∘ finSumFinEquiv :=
+    funext fun _ => LinearMap.funLeft_apply _ _ _ _ _
+  rw [hx]
   -- Apply the general criterion, then undo the rearrangement of coordinates.
   rw [Matrix.mem_generatedBy_one_fromCols_iff, ← Fin.append_comp_sumElim,
     ← finSumFinEquiv.surjective.injective_comp_right.eq_iff]
