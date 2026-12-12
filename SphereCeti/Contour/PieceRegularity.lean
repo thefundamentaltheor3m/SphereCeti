@@ -8,10 +8,9 @@ module
 
 public import SphereCeti.Contour.SixPiece
 
+import SphereCeti.Analysis.SpecialFunctions.Gaussian.FourierTransform
 import SphereCeti.Contour.Components
-import SphereCeti.Contour.Segment
-import SphereCeti.Contour.SegmentContinuity
-import SphereCeti.Contour.VerticalRay
+import SphereCeti.Contour.Segment.Continuity
 
 /-!
 # Integrability and continuity of the magic contour pieces
@@ -66,8 +65,8 @@ theorem continuous_leftLegs_expKernel
     Continuous fun x : E ↦ leftLegs (expKernel g (‖x‖ ^ 2)) := by
   simp only [leftLegs_expKernel_eq]
   exact (continuous_segment_gaussian_integral (a := -1) (b := -1 + I)
-    (fun t ht ↦ by simpa using ht.1.le) (hg (-1, -1 + I) (mem_insert _ _))).add
-    (continuous_segment_gaussian_integral (a := -1 + I) (b := I) (fun t _ ↦ by simp)
+    (hg (-1, -1 + I) (mem_insert _ _))).add
+    (continuous_segment_gaussian_integral (a := -1 + I) (b := I)
       (hg (-1 + I, I) (mem_insert_of_mem _ (mem_singleton _))))
 
 /-- If `‖g(it)‖` is integrable on `(0, 1]`, then `x ↦ centralLeg (expKernel g ‖x‖²)` is
@@ -76,7 +75,7 @@ theorem continuous_centralLeg_expKernel (hg : IntegrableOn (fun t : ℝ ↦ ‖g
     Continuous fun x : E ↦ centralLeg (expKernel g (‖x‖ ^ 2)) := by
   simp only [centralLeg_expKernel_eq]
   simpa using continuous_segment_gaussian_integral (E := E) (a := 0) (b := I) (g := g)
-    (fun t ht ↦ by simpa using ht.1.le) (by simpa using hg)
+    (by simpa using hg)
 
 end Continuity
 
@@ -93,9 +92,9 @@ theorem integrable_leftLegs_expKernel
         (volume.prod (volume.restrict (Ioc (0 : ℝ) 1)))) :
     Integrable fun x : E ↦ leftLegs (expKernel g (‖x‖ ^ 2)) := by
   simp only [leftLegs_expKernel_eq]
-  exact (integrable_segment_gaussian_integral (a := -1) (b := -1 + I)
+  exact (TauCeti.integrable_segment_gaussian_integral (a := -1) (b := -1 + I)
     (hint (-1, -1 + I) (mem_insert _ _))).fun_add
-    (integrable_segment_gaussian_integral (a := -1 + I) (b := I)
+    (TauCeti.integrable_segment_gaussian_integral (a := -1 + I) (b := I)
       (hint (-1 + I, I) (mem_insert_of_mem _ (mem_singleton _))))
 
 /-- If `‖g(z(t))‖ exp(-π ‖x‖² Im z(t))` is integrable on `E × (0, 1]` along both right legs
@@ -108,9 +107,9 @@ theorem integrable_rightLegs_expKernel
         (volume.prod (volume.restrict (Ioc (0 : ℝ) 1)))) :
     Integrable fun x : E ↦ rightLegs (expKernel g (‖x‖ ^ 2)) := by
   simp only [rightLegs_expKernel_eq]
-  exact (integrable_segment_gaussian_integral (a := 1) (b := 1 + I)
+  exact (TauCeti.integrable_segment_gaussian_integral (a := 1) (b := 1 + I)
     (hint (1, 1 + I) (mem_insert _ _))).fun_add
-    (integrable_segment_gaussian_integral (a := 1 + I) (b := I)
+    (TauCeti.integrable_segment_gaussian_integral (a := 1 + I) (b := I)
       (hint (1 + I, I) (mem_insert_of_mem _ (mem_singleton _))))
 
 /-- If `‖g(it)‖ exp(-π ‖x‖² t)` is integrable on `E × (0, 1]`, then
@@ -120,7 +119,7 @@ theorem integrable_centralLeg_expKernel
       (volume.prod (volume.restrict (Ioc (0 : ℝ) 1)))) :
     Integrable fun x : E ↦ centralLeg (expKernel g (‖x‖ ^ 2)) := by
   simp only [centralLeg_expKernel_eq]
-  simpa using integrable_segment_gaussian_integral (E := E) (a := 0) (b := I) (g := g)
+  simpa using TauCeti.integrable_segment_gaussian_integral (E := E) (a := 0) (b := I) (g := g)
     (by simpa using hint)
 
 /-- If `‖g(it)‖` is integrable on `(1, ∞)`, then `x ↦ verticalRay (expKernel g ‖x‖²)` is
