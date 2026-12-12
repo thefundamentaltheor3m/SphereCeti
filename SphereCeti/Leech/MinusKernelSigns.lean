@@ -9,7 +9,6 @@ module
 public import SphereCeti.Leech.MinusKernels
 public import SphereCeti.NumberTheory.ModularForms.JacobiTheta.Discriminant
 public import SphereCeti.NumberTheory.ModularForms.JacobiTheta.ImaginaryAxis
-public import Mathlib.Analysis.Complex.Order
 
 import SphereCeti.Analysis.RCLike.Order
 
