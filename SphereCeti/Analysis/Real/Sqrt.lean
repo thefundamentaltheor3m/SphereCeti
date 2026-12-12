@@ -23,10 +23,7 @@ namespace Real
 theorem two_mul_sqrt_mul_sqrt_le_div_add_mul {a b t : ℝ}
     (ha : 0 ≤ a) (hb : 0 ≤ b) (ht : 0 < t) :
     2 * sqrt a * sqrt b ≤ a / t + b * t := by
-  have hs : (sqrt b * t) ^ 2 = b * t ^ 2 := by
-    rw [mul_pow, sq_sqrt hb]
-  have h := sq_nonneg (sqrt a - sqrt b * t)
-  apply (mul_le_mul_iff_right₀ ht).mp
-  nlinarith [sq_sqrt ha, div_mul_cancel₀ a ht.ne']
+  have h := two_mul_le_add_mul_sq (a := sqrt a) (b := sqrt b) (inv_pos.mpr ht)
+  rwa [sq_sqrt ha, sq_sqrt hb, inv_inv, ← div_eq_inv_mul, mul_comm t] at h
 
 end Real

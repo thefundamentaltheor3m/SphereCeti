@@ -29,9 +29,9 @@ open scoped Topology Complex
 
 namespace TauCeti
 
-/-- An explicit square-root exponential bound for a finite Laplace integral with cusp decay.
-The coefficient `c` may have an imaginary part. -/
-theorem norm_integral_Ioc_mul_cexp_neg_mul_le_sqrt {f : ℝ → ℂ} {a T M : ℝ}
+/-- A finite Laplace integral with cusp decay is bounded by the square-root exponential
+`M T exp(-2 √a √(Re c) √r)`. The coefficient `c` may have an imaginary part. -/
+theorem norm_integral_Ioc_mul_cexp_neg_mul_le_mul_exp_neg_mul_sqrt {f : ℝ → ℂ} {a T M : ℝ}
     (ha : 0 ≤ a) (hT : 0 < T)
     (hbound : ∀ t ∈ Ioc 0 T, ‖f t‖ ≤ M * Real.exp (-a / t))
     (c : ℂ) (hc : 0 ≤ c.re) {r : ℝ} (hr : 0 ≤ r) :
@@ -65,9 +65,9 @@ theorem norm_integral_Ioc_mul_cexp_neg_mul_le_sqrt {f : ℝ → ℂ} {a T M : �
       rw [Real.volume_real_Ioc_of_le hT.le, sub_zero]
       ring
 
-/-- Cusp decay of the kernel gives square-root exponential decay of its finite Laplace
-transform, with the explicit rate `2 √a √(Re c)`. -/
-theorem isBigO_integral_Ioc_mul_cexp_neg_mul_sqrt {f : ℝ → ℂ} {a T M : ℝ}
+/-- Cusp decay of the kernel makes its finite Laplace transform `O(exp(-2 √a √(Re c) √r))` as
+`r → ∞`: square-root exponential decay with the explicit rate `2 √a √(Re c)`. -/
+theorem isBigO_integral_Ioc_mul_cexp_neg_mul_exp_neg_mul_sqrt {f : ℝ → ℂ} {a T M : ℝ}
     (ha : 0 ≤ a) (hT : 0 < T)
     (hbound : ∀ t ∈ Ioc 0 T, ‖f t‖ ≤ M * Real.exp (-a / t))
     (c : ℂ) (hc : 0 ≤ c.re) :
@@ -76,11 +76,12 @@ theorem isBigO_integral_Ioc_mul_cexp_neg_mul_sqrt {f : ℝ → ℂ} {a T M : ℝ
   refine Asymptotics.IsBigO.of_bound (M * T) ?_
   filter_upwards [eventually_ge_atTop (0 : ℝ)] with r hr
   simpa only [Real.norm_of_nonneg (Real.exp_nonneg _)] using
-    norm_integral_Ioc_mul_cexp_neg_mul_le_sqrt ha hT hbound c hc hr
+    norm_integral_Ioc_mul_cexp_neg_mul_le_mul_exp_neg_mul_sqrt ha hT hbound c hc hr
 
-/-- Every real derivative of a finite Laplace profile has the same square-root exponential
-rate as the profile itself. No differentiability of the kernel is needed. -/
-theorem isBigO_iteratedDeriv_integral_Ioc_mul_cexp_neg_mul_sqrt
+/-- Every real derivative of a finite Laplace profile is `O(exp(-2 √a √(Re c) √r))` as
+`r → ∞`, the same square-root exponential rate as the profile itself. No differentiability of
+the kernel is needed. -/
+theorem isBigO_iteratedDeriv_integral_Ioc_mul_cexp_neg_mul_exp_neg_mul_sqrt
     {f : ℝ → ℂ} {a T M : ℝ} (ha : 0 ≤ a) (hT : 0 < T)
     (hf : IntegrableOn f (Ioc 0 T))
     (hbound : ∀ t ∈ Ioc 0 T, ‖f t‖ ≤ M * Real.exp (-a / t))
@@ -100,7 +101,7 @@ theorem isBigO_iteratedDeriv_integral_Ioc_mul_cexp_neg_mul_sqrt
         gcongr
         exacts [mul_nonneg (norm_nonneg c) ht.1.le, ht.2, hbound t ht]
       _ = _ := by ring
-  have h := isBigO_integral_Ioc_mul_cexp_neg_mul_sqrt ha hT hn c hc
+  have h := isBigO_integral_Ioc_mul_cexp_neg_mul_exp_neg_mul_sqrt ha hT hn c hc
   convert h using 1
   funext r
   have hi := (intervalIntegrable_iff_integrableOn_Ioc_of_le hT.le).mpr hf
