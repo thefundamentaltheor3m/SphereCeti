@@ -30,8 +30,6 @@ Fourier eigenfunction with eigenvalue `-1`.
 
 ## Main statements
 
-* `SphereCeti.E8.integrableOn_norm_minusKernelRay_mul_I`: `t ↦ ‖g_Ray(it)‖` is integrable on
-  `(1, ∞)`.
 * `SphereCeti.E8.integrable_leftLegs_minusKernelLeft`,
   `SphereCeti.E8.integrable_rightLegs_minusKernelRight`,
   `SphereCeti.E8.integrable_centralLeg_minusKernelCentral`,
@@ -48,6 +46,19 @@ Fourier eigenfunction with eigenvalue `-1`.
 
 * M. Viazovska, *The sphere packing problem in dimension 8*, Annals of Mathematics 185 (2017),
   991–1015, Section 4.
+
+## Provenance
+
+The module is adapted from `thefundamentaltheor3m/SphereCeti` at commit
+`e8f414c1296226cded667bf43ab736b3e437f380`, file `SphereCeti/E8/PlusEigen.lean`, where the same
+statements and proofs are given for the `+1` E8 kernels.  Here the kernels are the `-1` ones from
+`SphereCeti/E8/MinusKernel/` in place of `SphereCeti/E8/PlusKernel/`, so `φ₀(-1/(z ± 1)) (z ± 1)²`,
+`-2 φ₀(-1/z) z²` and `2 φ₀(z)` become `ψ_T(z)`, `-2 ψ_I(z)` and `-2 ψ_S(z)`, and the sign `s := 1`
+of `fourier_sixPieceComponent_of_laws` becomes `s := -1`.  The same adaptation is made for the
+Leech `-1` kernels in `SphereCeti/Leech/MinusEigen.lean` at commit
+`5ea1edc1e9700c869e64748531bf06ba67c9df52` (pull request #230), whose statements and proofs are
+those here with the namespace `SphereCeti.Leech`, the dimension `24` and `k := 12`; this module
+follows it.
 -/
 
 public section
@@ -95,14 +106,6 @@ theorem closedOneFormOn_expKernel_minusKernelRight (r : ℝ) :
     Set.ext fun _ ↦ mem_wedgeSet.symm
   rw [hk, ← hw]
   exact ClosedOneFormOn.of_diffContOnCl (diffContOnCl_minusKernelRight_mul_cexp r)
-
-/-- The norm `t ↦ ‖g_Ray(it)‖` of the ray kernel on the imaginary axis is integrable on
-`(1, ∞)`. -/
-theorem integrableOn_norm_minusKernelRay_mul_I :
-    IntegrableOn (fun t : ℝ ↦ ‖minusKernelRay (t * I)‖) (Ioi 1) := by
-  refine IntegrableOn.congr_fun (integrableOn_psiSExt_mul_I.norm.const_mul 2) (fun t _ ↦ ?_)
-    measurableSet_Ioi
-  rw [minusKernelRay_def, norm_mul, norm_neg, Complex.norm_two]
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
   [MeasurableSpace E] [BorelSpace E]
