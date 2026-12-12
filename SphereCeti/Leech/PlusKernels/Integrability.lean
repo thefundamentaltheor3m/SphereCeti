@@ -25,6 +25,15 @@ ray above `i`.
   absolute integrability of the left-leg and right-leg kernels along both legs of each pair.
 * `SphereCeti.Leech.integrable_plusKernelCentral`: absolute integrability of the central-leg
   kernel.
+
+## Provenance
+
+The private decay lemma and the three leg theorems are adapted from
+`thefundamentaltheor3m/SphereCeti` at commit `920e532be4802dfe8ae30ffd3324fd3758dfa1f7`, file
+`SphereCeti/E8/PlusKernel/Integrability.lean`, where they are stated for the E8 form `φ₀`.  Here the
+form is the Leech `φ` (`phi0Ext`, `isBigO_phi0` and `continuousOn_phi0Ext` become `varphiExt`,
+`isBigO_varphi` and `continuousOn_varphiExt`), and the leg weight `2` becomes `10`, so the kernels
+carry `(z ± 1)¹⁰` and `z¹⁰` in place of `(z ± 1)²` and `z²`.
 -/
 
 public section
