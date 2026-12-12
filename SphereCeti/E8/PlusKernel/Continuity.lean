@@ -7,8 +7,8 @@ Authors: SphereCeti contributors
 module
 
 public import Mathlib.NumberTheory.ModularForms.Petersson
-public import SphereCeti.Contour.KernelContinuity
-public import SphereCeti.E8.PlusKernels
+public import SphereCeti.Contour.Kernel.Continuity
+public import SphereCeti.E8.PlusKernel.Basic
 
 /-!
 # Continuity of the `+1` E8 kernels at the cusps of the contour
