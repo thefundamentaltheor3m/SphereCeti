@@ -10,8 +10,6 @@ public import SphereCeti.Leech.MinusKernels
 public import SphereCeti.NumberTheory.ModularForms.JacobiTheta.Discriminant
 public import SphereCeti.NumberTheory.ModularForms.JacobiTheta.ImaginaryAxis
 
-import SphereCeti.Analysis.RCLike.Order
-
 /-!
 # Strict imaginary-axis signs of the Leech minus modular functions
 
@@ -32,7 +30,7 @@ namespace SphereCeti.Leech
 private theorem discriminant_pos (τ : ℍ) (hτ : τ.re = 0) :
     0 < _root_.ModularForm.discriminant τ := by
   rw [discriminant_eq_theta_product]
-  apply RCLike.div_pos_of_pos
+  apply div_pos
   · exact pow_pos (mul_pos (mul_pos (H₂_pos_of_re_eq_zero τ hτ)
       (H₃_pos_of_re_eq_zero τ hτ)) (H₄_pos_of_re_eq_zero τ hτ)) 2
   · norm_num [Complex.lt_def]
@@ -45,7 +43,7 @@ theorem psiI_pos_of_re_eq_zero (τ : ℍ) (hτ : τ.re = 0) : 0 < psiI τ := by
   rw [psiI_def]
   simp only [Pi.div_apply, Pi.add_apply, Pi.smul_apply, Pi.mul_apply, Pi.pow_apply,
     smul_eq_mul, CuspForm.coe_discriminant]
-  apply RCLike.div_pos_of_pos
+  apply div_pos
   · positivity
   · exact pow_pos hd 2
 
@@ -58,7 +56,7 @@ theorem psiS_neg_of_re_eq_zero (τ : ℍ) (hτ : τ.re = 0) : psiS τ < 0 := by
   simp only [Pi.neg_apply, Pi.div_apply, Pi.add_apply, Pi.smul_apply, Pi.mul_apply,
     Pi.pow_apply, smul_eq_mul, CuspForm.coe_discriminant]
   apply neg_lt_zero.mpr
-  apply RCLike.div_pos_of_pos
+  apply div_pos
   · positivity
   · exact pow_pos hd 2
 
@@ -80,11 +78,11 @@ theorem psiT_pos_of_re_eq_zero (τ : ℍ) (hτ : τ.re = 0) : 0 < psiT τ := by
   have hs : (0 : ℂ) ≤ (H₂ τ - H₃ τ / 2) ^ 2 :=
     Complex.sq_nonneg_iff.mpr (by simp [hia, hic])
   rw [psiT_factor]
-  apply RCLike.div_pos_of_pos
+  apply div_pos
   · apply mul_pos (pow_pos hc 5)
     exact add_pos_of_nonneg_of_pos
       (mul_nonneg (by norm_num [Complex.le_def]) hs)
-      (RCLike.div_pos_of_pos (pow_pos hc 2) (by norm_num [Complex.lt_def]))
+      (div_pos (pow_pos hc 2) (by norm_num [Complex.lt_def]))
   · exact pow_pos hd 2
 
 -- The corrected factor `−2 ψ_S` makes the ray kernel strictly positive on the imaginary axis.
