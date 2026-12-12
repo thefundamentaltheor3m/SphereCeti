@@ -10,7 +10,7 @@ public import SphereCeti.Analysis.Distribution.SchwartzSpace.FourierPositivity
 public import SphereCeti.CohnElkies.PeriodicBound
 public import SphereCeti.MeasureTheory.Measure.Haar.BoxAveraging
 public import SphereCeti.MeasureTheory.Measure.Haar.NormedSpace
-public import SphereCeti.ZLattice.PeriodicRepetition
+public import SphereCeti.ZLattice.Covolume.Scaling
 
 /-!
 # The Cohn–Elkies bound for separated sets
