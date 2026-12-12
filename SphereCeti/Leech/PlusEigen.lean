@@ -7,12 +7,12 @@ Authors: SphereCeti contributors
 module
 
 public import SphereCeti.Contour.SixPiece
-public import SphereCeti.Leech.PlusKernels
+public import SphereCeti.Leech.PlusKernels.Basic
 
 import SphereCeti.Contour.Eigenfunction
 import SphereCeti.Contour.PieceRegularity
-import SphereCeti.Leech.PlusKernelContinuity
-import SphereCeti.Leech.PlusKernelIntegrability
+import SphereCeti.Leech.PlusKernels.Continuity
+import SphereCeti.Leech.PlusKernels.Integrability
 
 /-!
 # The `+1` eigencomponent of the Leech magic function is a Fourier eigenfunction
