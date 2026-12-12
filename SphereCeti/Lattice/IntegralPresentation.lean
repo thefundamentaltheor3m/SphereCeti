@@ -55,6 +55,8 @@ isometry of `ℝ^d` carrying one lattice onto the other, by TauCeti's Gram rigid
 
 ## Main statements
 
+* `SphereCeti.EuclideanLattice.IntegralPresentation.nonempty_of_isIntegral`: every integral full
+  lattice in `ℝ^d` has an integral presentation.
 * `SphereCeti.EuclideanLattice.IntegralPresentation.isIntegral_real`: a presented lattice is
   integral.
 * `SphereCeti.EuclideanLattice.IntegralPresentation.ratModelIsometry_single`: the isometry sends
@@ -75,12 +77,17 @@ isometry of `ℝ^d` carrying one lattice onto the other, by TauCeti's Gram rigid
 * `SphereCeti.EuclideanLattice.IntegralPresentation.mem_dual_iff_exists_dualCarrier_coordinates`:
   the real dual lattice consists of the combinations of the basis with coordinates in the dual
   carrier.
-* `SphereCeti.EuclideanLattice.IntegralPresentation.mem_shell_iff_carrierEquiv_mem`: a vector of
-  `Λ` lies in the shell of squared length `n` exactly when its coordinate vector has norm `n` in
-  Gram coordinates.
+* `SphereCeti.EuclideanLattice.IntegralPresentation.mem_shell_iff_carrierEquiv_mem`,
+  `SphereCeti.EuclideanLattice.IntegralPresentation.carrierEquiv_mem_vectorsOfNorm_iff`: a vector
+  of `Λ` lies in the shell of squared length `n` exactly when its coordinate vector has norm `n` in
+  Gram coordinates; the second form is a simp lemma.
 * `SphereCeti.EuclideanLattice.IntegralPresentation.isRootless_iff_shell_two_eq_empty`: the lattice
   in Gram coordinates is rootless (`TauCeti.IntegralLattice.IsRootless`) exactly when `Λ` has no
   vector of squared length two.
+* `SphereCeti.EuclideanLattice.IntegralPresentation.representationNumber_eq_ncard_vectorsOfNorm`,
+  `SphereCeti.EuclideanLattice.IntegralPresentation.isRootless_iff_representationNumber_eq_zero`:
+  the representation numbers of `Λ` count the vectors of each norm in Gram coordinates, and the
+  presentation is rootless exactly when the representation number of `2` vanishes.
 * `SphereCeti.EuclideanLattice.IntegralPresentation.discreteTopology`,
   `SphereCeti.EuclideanLattice.IntegralPresentation.isZLattice`: a presented lattice is a discrete
   full lattice.
@@ -214,16 +221,20 @@ example (P : IntegralPresentation Λ) (i : Fin d) :
     (P.carrierEquiv (P.basis i) : Fin d → ℚ) i = 1 := by
   simp
 
-variable [DiscreteTopology Λ] [IsZLattice ℝ Λ]
-
 /-- Every integral full lattice in `ℝ^d` has an integral presentation: a `ℤ`-basis indexed by
-`Fin d`, together with the integer matrix of the inner products of its vectors. -/
-theorem nonempty_of_isIntegral (h : ZLattice.IsIntegral Λ) : Nonempty (IntegralPresentation Λ) := by
+`Fin d`, together with the integer matrix of the inner products of its vectors.  An integral
+lattice is discrete (`ZLattice.IsIntegral.discreteTopology`), so fullness is stated for that
+topology and no separate discreteness hypothesis is needed. -/
+theorem nonempty_of_isIntegral (h : ZLattice.IsIntegral Λ)
+    [haveI := h.discreteTopology; IsZLattice ℝ Λ] : Nonempty (IntegralPresentation Λ) := by
+  have := h.discreteTopology
   have := ZLattice.module_free ℝ Λ
   have := ZLattice.module_finite ℝ Λ
   let b : Basis (Fin d) ℤ Λ :=
     Module.finBasisOfFinrankEq ℤ Λ ((ZLattice.rank ℝ Λ).trans finrank_euclideanSpace_fin)
   exact ⟨ofBasis b (fun i j ↦ h.integralForm (b i) (b j)) fun i j ↦ h.integralForm_cast _ _⟩
+
+variable [DiscreteTopology Λ] [IsZLattice ℝ Λ]
 
 /-- The presentation basis, carried into the rational model, has Gram matrix `P.gram`. -/
 private theorem gramMatrix_ratModel (P : IntegralPresentation Λ) :
@@ -382,6 +393,15 @@ theorem mem_shell_iff_carrierEquiv_mem (P : IntegralPresentation Λ) (n : ℕ) (
   refine ⟨fun ⟨y, hy, hyx⟩ ↦ ?_, fun h ↦ ⟨_, h, hx⟩⟩
   rwa [Subtype.ext (ZLattice.ratModelMap_injective (hyx.trans hx.symm))] at hy
 
+/-- The coordinate vector of `x ∈ Λ` has norm `n` in Gram coordinates exactly when `x` lies in the
+shell of squared length `n`.  It is a pre-simp lemma (`↓`): otherwise `mem_vectorsOfNorm` unfolds
+the left side first. -/
+@[simp ↓]
+theorem carrierEquiv_mem_vectorsOfNorm_iff (P : IntegralPresentation Λ) (n : ℕ) (x : Λ) :
+    P.carrierEquiv x ∈ P.toIntegralLattice.vectorsOfNorm n ↔
+      (x : EuclideanSpace ℝ (Fin d)) ∈ ZLattice.shell Λ n :=
+  (P.mem_shell_iff_carrierEquiv_mem n x).symm
+
 /-- The coordinate identification restricted to shells: the vectors of `Λ` of squared length `n`
 correspond to the vectors of norm `n` of the lattice in Gram coordinates. -/
 noncomputable def shellEquiv (P : IntegralPresentation Λ) (n : ℕ) :
@@ -389,7 +409,7 @@ noncomputable def shellEquiv (P : IntegralPresentation Λ) (n : ℕ) :
   toFun v := ⟨P.carrierEquiv ⟨v, (ZLattice.mem_shell.mp v.2).1⟩,
     (P.mem_shell_iff_carrierEquiv_mem n _).mp v.2⟩
   invFun w := ⟨P.carrierEquiv.symm w,
-    (P.mem_shell_iff_carrierEquiv_mem n _).mpr (by simp)⟩
+    (P.mem_shell_iff_carrierEquiv_mem n _).mpr (by rw [P.carrierEquiv.apply_symm_apply]; exact w.2)⟩
   left_inv v := by simp
   right_inv w := by simp
 
@@ -426,6 +446,19 @@ theorem isRootless_iff_shell_two_eq_empty (P : IntegralPresentation Λ) :
     P.toIntegralLattice.IsRootless ↔ ZLattice.shell Λ 2 = ∅ := by
   rw [TauCeti.IntegralLattice.isRootless_iff, ← Set.isEmpty_coe_sort, ← Set.isEmpty_coe_sort]
   exact_mod_cast (P.shellEquiv 2).isEmpty_congr.symm
+
+/-- The representation number of `n` by `Λ`, the number of vectors of squared length `n`, is the
+number of vectors of norm `n` of the lattice in Gram coordinates. -/
+theorem representationNumber_eq_ncard_vectorsOfNorm (P : IntegralPresentation Λ) (n : ℕ) :
+    ZLattice.representationNumber Λ n = (P.toIntegralLattice.vectorsOfNorm n).ncard := by
+  rw [ZLattice.representationNumber_def, ← Nat.card_coe_set_eq, ← Nat.card_coe_set_eq]
+  exact Nat.card_congr (P.shellEquiv n)
+
+/-- A presentation is rootless exactly when `Λ` has no root, that is when its representation number
+of `2` vanishes. -/
+theorem isRootless_iff_representationNumber_eq_zero (P : IntegralPresentation Λ) :
+    P.toIntegralLattice.IsRootless ↔ ZLattice.representationNumber Λ 2 = 0 := by
+  rw [ZLattice.representationNumber_eq_zero_iff, isRootless_iff_shell_two_eq_empty]
 
 end IntegralPresentation
 
@@ -472,27 +505,34 @@ private theorem toReal_single (P : IntegralPresentation Λ) (i : Fin d) :
     P.toReal (Pi.single i 1) = P.basis i := by
   rw [toReal, Fintype.linearCombination_apply_single, one_smul]
 
+/-- `toReal` is `ratModelIsometry` followed by TauCeti's map `ZLattice.ratModelMap`. -/
+-- The section assumes no discreteness or full-rank instance: the proofs below install
+-- `P.discreteTopology` and `P.isZLattice` to transport through the rational model.
+private theorem toReal_eq_ratModelMap (P : IntegralPresentation Λ) [DiscreteTopology Λ]
+    [IsZLattice ℝ Λ] (q : Fin d → ℚ) :
+    P.toReal q = ZLattice.ratModelMap Λ (P.ratModelIsometry q) := by
+  rw [toReal_apply, ratModelMap_ratModelIsometry]
+
 private theorem toReal_carrierEquiv (P : IntegralPresentation Λ) (x : Λ) :
     P.toReal (P.carrierEquiv x) = x := by
-  simp only [toReal_apply, coe_carrierEquiv_apply, Rat.cast_intCast, Int.cast_smul_eq_zsmul]
-  conv_rhs => rw [← P.basis.sum_repr x]
-  simp only [Submodule.coe_sum, Submodule.coe_smul_of_tower]
+  have := P.discreteTopology
+  have := P.isZLattice
+  rw [toReal_eq_ratModelMap, ratModelMap_ratModelIsometry_carrierEquiv]
 
 private theorem toReal_mem (P : IntegralPresentation Λ) (c : P.toIntegralLattice) :
     P.toReal c ∈ Λ := by
-  have h := P.toReal_carrierEquiv (P.carrierEquiv.symm c)
-  rw [LinearEquiv.apply_symm_apply] at h
-  exact h ▸ (P.carrierEquiv.symm c).2
+  have := P.discreteTopology
+  have := P.isZLattice
+  rw [toReal_eq_ratModelMap, ← ZLattice.mem_ratModel_carrier_iff P.isIntegral_real,
+    P.ratModelIsometry.apply_mem_carrier_iff]
+  exact c.2
 
 private theorem inner_toReal (P : IntegralPresentation Λ) (x y : Fin d → ℚ) :
     ⟪P.toReal x, P.toReal y⟫_ℝ = (P.toIntegralLattice.form x y : ℝ) := by
-  simp only [toReal_apply, sum_inner, inner_sum, real_inner_smul_left, real_inner_smul_right,
-    ← P.gram_spec, toIntegralLattice_def, TauCeti.IntegralLattice.ofGramMatrix_form,
-    Matrix.toBilin_apply, Pi.basisFun_repr, Matrix.map_apply, eq_intCast, Rat.cast_sum,
-    Rat.cast_mul, Rat.cast_intCast]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun i _ ↦ Finset.sum_congr rfl fun j _ ↦ ?_
-  ring
+  have := P.discreteTopology
+  have := P.isZLattice
+  rw [toReal_eq_ratModelMap, toReal_eq_ratModelMap,
+    ← ZLattice.ratModel_form_cast P.isIntegral_real, P.ratModelIsometry.map_app]
 
 /-- The vectors with coordinates `e eᵢ` in the basis of `Q` have the inner products of the basis
 of `P`. -/
