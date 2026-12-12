@@ -118,9 +118,15 @@ theorem fourier_leftLegs_expKernel {k : ℕ} (hk : Module.finrank ℝ E = 2 * k)
   funext ξ
   -- The Fourier transform of the two Gaussian segment integrals along the left legs.
   simp only [leftLegs_expKernel_eq]
-  rw [fourier_add_segment_gaussian_integral (a := -1) (b := -1 + I) (c := I) hk
-    (fun t ht ↦ by simpa using ht.1) (fun t _ ↦ by simp) (hint (-1, -1 + I) (mem_insert _ _))
-    (hint (-1 + I, I) (mem_insert_of_mem _ (mem_singleton _)))]
+  refine (congrFun ((TauCeti.integrable_segment_gaussian_integral (a := -1) (b := -1 + I)
+    (hint (-1, -1 + I) (mem_insert _ _))).fourier_add
+    (TauCeti.integrable_segment_gaussian_integral (a := -1 + I) (b := I)
+      (hint (-1 + I, I) (mem_insert_of_mem _ (mem_singleton _))))) ξ).trans ?_
+  rw [Pi.add_apply,
+    TauCeti.fourier_segment_gaussian_integral_of_finrank_eq (a := -1) (b := -1 + I) hk
+      (fun t ht ↦ by simpa using ht.1) (hint (-1, -1 + I) (mem_insert _ _)),
+    TauCeti.fourier_segment_gaussian_integral_of_finrank_eq (a := -1 + I) (b := I) hk
+      (fun t _ ↦ by simp) (hint (-1 + I, I) (mem_insert_of_mem _ (mem_singleton _)))]
   -- The result is the left legs of `z ↦ (i/z)^k g(z) exp(πi ‖ξ‖² (-1/z))`, which the signed
   -- inversion law relates to the right legs of `expKernel g' ‖ξ‖²`.
   rw [← perm_leftLegs_eq_smul_rightLegs
@@ -143,6 +149,6 @@ theorem fourier_centralLeg_expKernel {k : ℕ} (hk : Module.finrank ℝ E = 2 * 
     𝓕 (fun x : E ↦ centralLeg (expKernel g (‖x‖ ^ 2))) =
       fun ξ ↦ s * verticalRay (expKernel g' (‖ξ‖ ^ 2)) := by
   simp only [centralLeg_expKernel_eq, verticalRay_expKernel_eq]
-  exact fourier_centralComponent hk s hint hlaw
+  exact fourier_centralComponent hk s hint fun t ht ↦ hlaw t ht.1
 
 end SphereCeti.Contour
