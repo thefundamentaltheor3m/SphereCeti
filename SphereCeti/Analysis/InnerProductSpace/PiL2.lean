@@ -8,6 +8,7 @@ module
 
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import SphereCeti.Algebra.Group.Subgroup.Pointwise
+public import SphereCeti.Algebra.Group.Submonoid.Pointwise
 
 /-!
 # Periodic repetition of a set in Euclidean space
@@ -19,9 +20,10 @@ the `ℤ`-submodule `c ℤ^ι = c • span ℤ (Set.range (EuclideanSpace.basisF
 The periodic repetition `S.periodicRepetition c` of a set `S` is the pointwise sum `S + c ℤ^ι`:
 the points `s + c z` with `s ∈ S` and `z : ι → ℤ`.  It is the least set that contains `S` and is
 invariant under translation by the vectors of `c ℤ^ι`.  These algebraic facts hold for the sum
-`S + H` of a set and any additive subgroup `H` of an additive commutative group; they are proved in
-that generality in `SphereCeti.Algebra.Group.Subgroup.Pointwise` and specialized here to
-`H = c ℤ^ι`.
+`S + H` of a set and any additive subgroup `H` of an additive commutative group, and are specialized
+here to `H = c ℤ^ι`: the invariance is proved in `SphereCeti.Algebra.Group.Subgroup.Pointwise`, and
+the least-superset characterization, which needs no inverses, for any additive submonoid in
+`SphereCeti.Algebra.Group.Submonoid.Pointwise`.
 
 ## Main definitions
 
@@ -168,7 +170,7 @@ translation by `c ℤ^ι` if and only if `S` is. -/
 theorem periodicRepetition_subset_iff {S T : Set (EuclideanSpace ℝ ι)} {c : ℝ}
     (hT : ∀ v ∈ c • span ℤ (Set.range (EuclideanSpace.basisFun ι ℝ).toBasis), ∀ x ∈ T, v + x ∈ T) :
     S.periodicRepetition c ⊆ T ↔ S ⊆ T :=
-  add_addSubgroup_subset_iff hT
+  add_addSubmonoid_subset_iff hT
 
 /-- The periodic repetition of `S` along `c ℤ^ι` is the least set that contains `S` and is
 invariant under translation by `c ℤ^ι`. -/
@@ -176,6 +178,6 @@ theorem isLeast_periodicRepetition (S : Set (EuclideanSpace ℝ ι)) (c : ℝ) :
     IsLeast {T | S ⊆ T ∧
         ∀ v ∈ c • span ℤ (Set.range (EuclideanSpace.basisFun ι ℝ).toBasis), ∀ x ∈ T, v + x ∈ T}
       (S.periodicRepetition c) :=
-  isLeast_add_addSubgroup S _
+  isLeast_add_addSubmonoid S _
 
 end Set
