@@ -35,8 +35,6 @@ closure.
 * `SphereCeti.Leech.integrable_minusKernelLeft`, `SphereCeti.Leech.integrable_minusKernelRight`,
   `SphereCeti.Leech.integrable_minusKernelCentral`: absolute integrability of the left-leg,
   right-leg and central-leg kernels.
-* `SphereCeti.Leech.tendsto_psiSExt_neg_one_div_mul_pow`: `ψ_S(-1/w) w¹⁰ → 0` as `w → 0` in the
-  cone `|Re w| ≤ Im w`.
 * `SphereCeti.Leech.continuousOn_minusKernelLeft_transport`: the transported left kernel is
   continuous on the left legs.
 * `SphereCeti.Leech.diffContOnCl_minusKernelRight_mul_cexp`: the right kernel times `exp(πirz)` is
@@ -51,7 +49,7 @@ closure.
 
 public section
 
-open Complex Filter Asymptotics MeasureTheory Set Topology ModularForm TauCeti.ModularForm
+open Complex Filter Asymptotics MeasureTheory Set ModularForm TauCeti.ModularForm
 open UpperHalfPlane hiding I
 open scoped Real
 
@@ -138,11 +136,6 @@ theorem integrable_minusKernelCentral :
   ring
 
 /-! ### Continuity at the cusps of the contour -/
-
-/-- `ψ_S(-1/w) w¹⁰ → 0` as `w → 0` within the cone `|Re w| ≤ Im w`. -/
-theorem tendsto_psiSExt_neg_one_div_mul_pow :
-    Tendsto (fun w : ℂ ↦ psiSExt (-1 / w) * w ^ 10) (𝓝[{w : ℂ | |w.re| ≤ w.im}] 0) (𝓝 0) :=
-  isBoundedAtImInfty_psiSExt.tendsto_neg_one_div_mul_pow (by norm_num)
 
 /-- The transported left kernel `(i/z)¹² g_L(z) exp(πir (-1/z))` is continuous on the left legs
 `-1 → -1 + i → i`, for every `r`. -/
