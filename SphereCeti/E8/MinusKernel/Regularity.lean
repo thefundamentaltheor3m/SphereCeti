@@ -25,14 +25,17 @@ Since `ψ_S` is holomorphic on the upper half-plane and `ψ_S = O(exp(-π Im τ)
 regularity the contour identities ask for.  Let `E` be a finite-dimensional real inner product
 space.  The kernels satisfy the absolute integrability of `g(z(t)) exp(-π ‖x‖² Im z(t))` on
 `E × (0, 1]` along the two left legs `-1 → -1 + i → i`, the two right legs `1 → 1 + i → i` and
-the central leg `0 → i` of the magic contour, and `t ↦ ψ_S(it)` is integrable on `(1, ∞)`.  For
-every `r`, the transported left kernel `(i/z)⁴ g_L(z) exp(πir (-1/z))` is continuous on the left
-legs, and the right kernel times `exp(πirz)` is holomorphic on the wedge
-`{0 < Im z, |Re z - 1| < Im z}` and continuous on its closure.
+the central leg `0 → i` of the magic contour, and `t ↦ ψ_S(it)`, hence the norm `‖g_Ray(it)‖` of
+the ray kernel, is integrable on `(1, ∞)`.  For every `r`, the transported left kernel
+`(i/z)⁴ g_L(z) exp(πir (-1/z))` is continuous on the left legs, and the right kernel times
+`exp(πirz)` is holomorphic on the wedge `{0 < Im z, |Re z - 1| < Im z}` and continuous on its
+closure.
 
 ## Main statements
 
 * `SphereCeti.E8.integrableOn_psiSExt_mul_I`: `t ↦ ψ_S(it)` is integrable on `(1, ∞)`.
+* `SphereCeti.E8.integrableOn_norm_minusKernelRay_mul_I`: `t ↦ ‖g_Ray(it)‖` is integrable on
+  `(1, ∞)`.
 * `SphereCeti.E8.integrable_minusKernelLeft`, `SphereCeti.E8.integrable_minusKernelRight`,
   `SphereCeti.E8.integrable_minusKernelCentral`: absolute integrability of the left-leg,
   right-leg and central-leg kernels.
@@ -62,6 +65,13 @@ expressing the kernels through `ψ_S`, on which these proofs rest, are adapted i
 `SphereCeti/E8/MinusKernel/Basic.lean`.  Its cone limit `tendsto_psiSExt_neg_one_div_mul_pow` is
 not restated: for the E8 `ψ_S` it is
 `SphereCeti.E8.isBoundedAtImInfty_psiSExt.tendsto_neg_one_div_mul_pow two_ne_zero`.
+
+The ray theorem `integrableOn_norm_minusKernelRay_mul_I` is adapted from its `+1` namesake in
+`SphereCeti/E8/PlusKernel/Integrability.lean` at commit `e8f414c1296226cded667bf43ab736b3e437f380`,
+with `plusKernelRay` and `integrableOn_phi0Ext_mul_I` replaced by `minusKernelRay` and
+`integrableOn_psiSExt_mul_I`, and `norm_neg` absorbing the sign of `g_Ray = -2 ψ_S`.  Its Leech
+twin is in `SphereCeti/Leech/MinusEigen.lean` at commit `5ea1edc1e9700c869e64748531bf06ba67c9df52`
+(pull request #230).
 -/
 
 public section
@@ -78,6 +88,14 @@ namespace SphereCeti.E8
 theorem integrableOn_psiSExt_mul_I : IntegrableOn (fun t : ℝ ↦ psiSExt (t * I)) (Ioi 1) :=
   UpperHalfPlane.integrableOn_mul_I_Ioi_of_isBigO one_pos Real.pi_pos continuousOn_psiSExt
     isBigO_psiSExt
+
+/-- The norm `t ↦ ‖g_Ray(it)‖` of the ray kernel `g_Ray = -2 ψ_S` on the imaginary axis is
+integrable on `(1, ∞)`. -/
+theorem integrableOn_norm_minusKernelRay_mul_I :
+    IntegrableOn (fun t : ℝ ↦ ‖minusKernelRay (t * I)‖) (Ioi 1) := by
+  refine IntegrableOn.congr_fun (integrableOn_psiSExt_mul_I.norm.const_mul 2) (fun t _ ↦ ?_)
+    measurableSet_Ioi
+  rw [minusKernelRay_def, norm_mul, norm_neg, Complex.norm_two]
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
   [MeasurableSpace E] [BorelSpace E]
