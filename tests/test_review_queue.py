@@ -345,12 +345,16 @@ class BatchTest(unittest.TestCase):
         self.assertTrue(result['stopped'].startswith('#2: publication unconfirmed'))
         self.assertEqual((result['untouched'], result['items'][0]['outcome']), ([3, 4], 'publication unconfirmed'))
 
-    def test_default_limit_is_one_and_the_cap_is_ten(self):
+    def test_default_limit_is_one_and_the_cap_is_fifty(self):
         api = SurveyAPI([pr(2), pr(3)])
         run = FakeRun(api)
         self.assertEqual(self.batch(api, run, new=True)['reviewed'], 1)
-        with self.assertRaises(ReviewError):
-            self.batch(api, run, new=True, limit=11)
+        for bad in (0, 51):
+            with self.assertRaises(ReviewError):
+                self.batch(api, run, new=True, limit=bad)
+        api = SurveyAPI([pr(n) for n in range(2, 14)])
+        run = FakeRun(api)
+        self.assertEqual(self.batch(api, run, new=True, limit=50)['reviewed'], 12)  # beyond the old cap of 10
 
     def test_provider_failure_stops_with_no_further_calls(self):
         api = SurveyAPI([pr(2, ago=timedelta(hours=3)), pr(3)])
@@ -449,7 +453,14 @@ class QueueCliTest(unittest.TestCase):
         self.assertEqual((report['schema'], report['actor']), (SCHEMA, ME))
         self.assertEqual([e['pr'] for e in report['sections']['new']], [47])
         text = self.run_cli('reviews')
-        self.assertIn('New to you (1):', text.stdout)
+        self.assertEqual(text.stdout, 'Queue: 0 ready to merge · 0 revised · 1 new\nNew to you:\n  #47 bob  Change 47\n'
+                                      'Next: sphereceti review --new --limit 1\n')
+        self.assertRegex(text.stderr, r'^Reading 1 open PRs… done in \d+s\n$')  # one line, off a terminal
+        full = self.run_cli('reviews', '--all')
+        self.assertIn('New to you (1):', full.stdout)
+        verbose = self.run_cli('reviews', '-v')
+        self.assertEqual(verbose.stdout, full.stdout.replace(full.stdout.split('\n')[0], verbose.stdout.split('\n')[0]))
+        self.assertIn('Surveying open PRs… (1 open)', verbose.stderr)
         del self.table['pr list']
         (self.fixture.bin / 'gh.json').write_text(json.dumps(self.table))
         failed = self.run_cli('reviews')
