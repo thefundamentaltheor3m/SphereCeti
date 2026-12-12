@@ -65,6 +65,16 @@ transformation laws under `z ↦ -1/z` in dimension `24`, for every `z ∈ ℂ`:
   dimension 24*, Annals of Mathematics 185 (2017), 1017–1033, Section 3: `ψ_I` is (3.1), `ψ_S` is
   (3.2), `ψ_T` is the formula following it, and the contour presentation of the `-1`
   eigenfunction `b` is in the proof of Lemma 3.1.
+
+## Provenance
+
+The proofs of `psiT_slash_S`, `psiS_slash_T` and `minusKernel_law_leftRight` are adapted from those
+of `SphereCeti.E8.psiT_slash_S`, `SphereCeti.E8.psiS_slash_T` and
+`SphereCeti.E8.minusKernel_law_leftRight` in `thefundamentaltheor3m/SphereCeti` at commit
+`bc254fc65ac374b709699a6229f4703c9cd4c0b2`, file `SphereCeti/E8/MinusKernels.lean`.  Here the
+weight `-2` becomes `-10` and the factor `(i/z)⁴` becomes `(i/z)¹²`; the identity
+`ψ_I = ψ_T + ψ_S` on which the two slash relations rest is proved here from Jacobi's identity
+`H₂ + H₄ = H₃` instead.
 -/
 
 public section
