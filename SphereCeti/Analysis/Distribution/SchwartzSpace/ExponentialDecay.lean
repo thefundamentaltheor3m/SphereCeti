@@ -7,10 +7,7 @@ Authors: Bakhyt Momunov
 module
 
 public import SphereCeti.Analysis.Distribution.SchwartzSpace.Basic
-public import Mathlib.Analysis.Asymptotics.Defs
-public import Mathlib.Analysis.SpecialFunctions.Exp
 
-import Mathlib.Analysis.Asymptotics.Basic
 import SphereCeti.Analysis.SpecialFunctions.Exp
 
 /-!
