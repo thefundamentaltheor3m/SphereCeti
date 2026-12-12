@@ -9,7 +9,6 @@ module
 public import SphereCeti.E8.MinusKernel.Holomorphic
 public import SphereCeti.NumberTheory.ModularForms.JacobiTheta.Estimates
 
-import Mathlib.Analysis.Asymptotics.Ring
 import Mathlib.NumberTheory.ModularForms.Petersson
 
 /-!
