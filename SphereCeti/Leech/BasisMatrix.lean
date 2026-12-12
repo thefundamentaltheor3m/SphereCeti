@@ -115,6 +115,7 @@ theorem isLowerTriangular_basisCoordinateMatrix : basisCoordinateMatrix.IsLowerT
 /-- The determinant of `basisCoordinateMatrix` is `8 ^ 12`: it is the product of the diagonal
 `8, 4, 4, 4, 4, 4, 4, 2, 4, 4, 4, 2, 4, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 1` of this lower-triangular
 matrix. -/
+@[simp]
 theorem basisCoordinateMatrix_det : basisCoordinateMatrix.det = 8 ^ 12 := by
   rw [Matrix.det_of_isLowerTriangular _ isLowerTriangular_basisCoordinateMatrix]
   decide
@@ -125,6 +126,11 @@ example : basisCoordinateMatrix 23 0 = -3 := by
   simp
 
 example : basisCoordinateMatrix 7 3 = 2 := by
+  simp
+
+-- `simp` evaluates the determinant after `Matrix.det_transpose` exposes it.
+open Matrix in
+example : basisCoordinateMatrixᵀ.det = 8 ^ 12 := by
   simp
 
 end SphereCeti.Leech
