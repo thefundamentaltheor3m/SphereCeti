@@ -10,7 +10,7 @@ public import Mathlib.NumberTheory.ModularForms.Discriminant
 public import SphereCeti.NumberTheory.ModularForms.JacobiTheta.SlashActions
 import SphereCeti.NumberTheory.ModularForms.JacobiTheta.JacobiIdentity
 import TauCeti.Analysis.Complex.UpperHalfPlane.Topology
-import TauCeti.NumberTheory.ModularForms.Basic
+import TauCeti.NumberTheory.ModularForms.Cusps.Basic
 
 /-!
 # The kernels of the `-1` eigencomponent of the Leech magic function
@@ -31,7 +31,10 @@ The `-1` eigencomponent of the Leech magic function is a six-piece contour integ
 built from these functions, extended by `0` to `ℂ`: `ψ_T(z)` on the left legs and on the right
 legs, `-2 ψ_I(z)` on the central leg and `-2 ψ_S(z)` on the vertical ray. They satisfy the signed
 transformation laws under `z ↦ -1/z` in dimension `24`, for every `z ∈ ℂ`:
-`(i/z)¹² g_L(z) = -z⁻² g_R(-1/z)` and `(i/z)¹² g_C(z) = z⁻² g_Ray(-1/z)`.
+`(i/z)¹² g_L(z) = -z⁻² g_R(-1/z)` and `(i/z)¹² g_C(z) = z⁻² g_Ray(-1/z)`. For the extensions,
+`ψ_I(z) = ψ_S(-1/z) z¹⁰` and `ψ_T(z) = ψ_I(z + 1) = ψ_I(z - 1)` for every `z ∈ ℂ`, so the left,
+right and central kernels are `ψ_S(-1/(z+1)) (z+1)¹⁰`, `ψ_S(-1/(z-1)) (z-1)¹⁰` and
+`-2 ψ_S(-1/z) z¹⁰`.
 
 ## Main definitions
 
@@ -57,6 +60,12 @@ transformation laws under `z ↦ -1/z` in dimension `24`, for every `z ∈ ℂ`:
   continuity on the upper half-plane.
 * `SphereCeti.Leech.minusKernel_law_leftRight`, `SphereCeti.Leech.minusKernel_law_centralRay`:
   the signed transformation laws of the kernels.
+* `SphereCeti.Leech.psiIExt_eq_psiSExt`, `SphereCeti.Leech.psiTExt_eq_psiIExt_add_one`,
+  `SphereCeti.Leech.psiTExt_eq_psiIExt_sub_one`: `ψ_I(z) = ψ_S(-1/z) z¹⁰` and
+  `ψ_T(z) = ψ_I(z + 1) = ψ_I(z - 1)`.
+* `SphereCeti.Leech.minusKernelLeft_eq_psiSExt`, `SphereCeti.Leech.minusKernelRight_eq_psiSExt`,
+  `SphereCeti.Leech.minusKernelCentral_eq_psiSExt`: the left, right and central kernels through
+  `ψ_S`.
 
 ## References
 
@@ -367,5 +376,63 @@ theorem minusKernel_law_centralRay (z : ℂ) :
     rw [div_pow, (by norm_num [pow_mul, I_pow_four] : I ^ 12 = 1)]
     field_simp
     linear_combination h
+
+/-! ### The kernels through `ψ_S` -/
+
+/-- `ψ_I(z) = ψ_S(-1/z) z¹⁰` for every `z ∈ ℂ`, for the extensions by `0`. -/
+theorem psiIExt_eq_psiSExt (z : ℂ) : psiIExt z = psiSExt (-1 / z) * z ^ 10 := by
+  rw [neg_div, one_div]
+  rcases le_or_gt z.im 0 with hz | hz
+  · have hz' : (-z⁻¹).im ≤ 0 := by
+      rw [neg_im, inv_im, neg_div, neg_neg]
+      exact div_nonpos_of_nonpos_of_nonneg hz (normSq_nonneg z)
+    rw [psiIExt_of_im_nonpos hz, psiSExt_of_im_nonpos hz', zero_mul]
+  · have hz0 : z ≠ 0 := fun h0 ↦ by simp [h0] at hz
+    have hz' : 0 < (-z⁻¹).im := by
+      rw [neg_im, inv_im, neg_div, neg_neg]
+      exact div_pos hz (normSq_pos.mpr hz0)
+    -- `ψ_S ∣[-10] S = ψ_I` at `z` reads `ψ_S(-1/z) z¹⁰ = ψ_I(z)`
+    have h := congrFun psiS_slash_S ⟨z, hz⟩
+    simp only [SlashInvariantForm.slash_S_apply, inv_neg, neg_neg, zpow_ofNat] at h
+    rw [psiIExt_of_im_pos hz, psiSExt_of_im_pos hz', ← h]
+
+/-- `ψ_T(z) = ψ_I(z + 1)` for every `z ∈ ℂ`, for the extensions by `0`. -/
+theorem psiTExt_eq_psiIExt_add_one (z : ℂ) : psiTExt z = psiIExt (z + 1) := by
+  rcases le_or_gt z.im 0 with hz | hz
+  · rw [psiTExt_of_im_nonpos hz, psiIExt_of_im_nonpos (by simpa using hz)]
+  · have hz' : 0 < (z + 1).im := by simpa using hz
+    rw [psiTExt_of_im_pos hz, psiIExt_of_im_pos hz', psiT_def, ← zpow_one T,
+      slash_T_zpow_apply]
+    congr 1
+    ext
+    simp [add_comm]
+
+/-- `ψ_T(z) = ψ_I(z - 1)` for every `z ∈ ℂ`, for the extensions by `0`. -/
+theorem psiTExt_eq_psiIExt_sub_one (z : ℂ) : psiTExt z = psiIExt (z - 1) := by
+  rcases le_or_gt z.im 0 with hz | hz
+  · rw [psiTExt_of_im_nonpos hz, psiIExt_of_im_nonpos (by simpa using hz)]
+  · have hz' : 0 < (z - 1).im := by simpa using hz
+    -- `ψ_T ∣[-10] T = ψ_I` at `z - 1` reads `ψ_T(z) = ψ_I(z - 1)`
+    have h := congrFun psiT_slash_T ⟨z - 1, hz'⟩
+    rw [← zpow_one T, slash_T_zpow_apply] at h
+    rw [psiTExt_of_im_pos hz, psiIExt_of_im_pos hz', ← h]
+    congr 1
+    ext
+    simp
+
+/-- The left-leg kernel is `ψ_S(-1/(z+1)) (z+1)¹⁰`. -/
+theorem minusKernelLeft_eq_psiSExt (z : ℂ) :
+    minusKernelLeft z = psiSExt (-1 / (z + 1)) * (z + 1) ^ 10 := by
+  rw [minusKernelLeft_def, psiTExt_eq_psiIExt_add_one, psiIExt_eq_psiSExt]
+
+/-- The right-leg kernel is `ψ_S(-1/(z-1)) (z-1)¹⁰`. -/
+theorem minusKernelRight_eq_psiSExt (z : ℂ) :
+    minusKernelRight z = psiSExt (-1 / (z - 1)) * (z - 1) ^ 10 := by
+  rw [minusKernelRight_def, psiTExt_eq_psiIExt_sub_one, psiIExt_eq_psiSExt]
+
+/-- The central-leg kernel is `-2 ψ_S(-1/z) z¹⁰`. -/
+theorem minusKernelCentral_eq_psiSExt (z : ℂ) :
+    minusKernelCentral z = -2 * (psiSExt (-1 / z) * z ^ 10) := by
+  rw [minusKernelCentral_def, psiIExt_eq_psiSExt]
 
 end SphereCeti.Leech

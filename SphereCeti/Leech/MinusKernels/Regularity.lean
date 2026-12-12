@@ -10,18 +10,15 @@ public import SphereCeti.Contour.Kernel.Continuity
 public import SphereCeti.Contour.Kernel.Integrability
 public import SphereCeti.Leech.MinusKernels.Basic
 public import SphereCeti.NumberTheory.ModularForms.JacobiTheta.Estimates
-import Mathlib.NumberTheory.ModularForms.Identities
 import Mathlib.NumberTheory.ModularForms.Petersson
-import TauCeti.NumberTheory.ModularForms.Cusps.Basic
 
 /-!
 # Regularity of the `-1` Leech kernels
 
-The kernels of the `-1` eigencomponent of the Leech magic function are all built from `ψ_S`. With
-`ψ_I`, `ψ_T`, `ψ_S` extended by `0` to `ℂ`, for every `z ∈ ℂ`, `ψ_I(z) = ψ_S(-1/z) z¹⁰` and
-`ψ_T(z) = ψ_I(z + 1) = ψ_I(z - 1)`. So the left, right and central kernels are
-`ψ_S(-1/(z+1)) (z+1)¹⁰`, `ψ_S(-1/(z-1)) (z-1)¹⁰` and `-2 ψ_S(-1/z) z¹⁰`, and the ray kernel is
-`-2 ψ_S(z)`. Moreover `ψ_S = O(exp(-π Im τ))` at `i∞`.
+The kernels of the `-1` eigencomponent of the Leech magic function are all built from `ψ_S`,
+extended by `0` to `ℂ`: the left, right and central kernels are `ψ_S(-1/(z+1)) (z+1)¹⁰`,
+`ψ_S(-1/(z-1)) (z-1)¹⁰` and `-2 ψ_S(-1/z) z¹⁰` (`SphereCeti.Leech.minusKernelLeft_eq_psiSExt` and
+its siblings), and the ray kernel is `-2 ψ_S(z)`. Moreover `ψ_S = O(exp(-π Im τ))` at `i∞`.
 
 Let `E` be a finite-dimensional real inner product space. The kernels satisfy the absolute
 integrability of `g(z(t)) exp(-π ‖x‖² Im z(t))` on `E × (0, 1]` along the two left legs
@@ -33,11 +30,6 @@ closure.
 
 ## Main statements
 
-* `SphereCeti.Leech.psiIExt_eq_psiSExt`, `SphereCeti.Leech.psiTExt_eq_psiIExt_add_one`,
-  `SphereCeti.Leech.psiTExt_eq_psiIExt_sub_one`: `ψ_I(z) = ψ_S(-1/z) z¹⁰` and
-  `ψ_T(z) = ψ_I(z + 1) = ψ_I(z - 1)`.
-* `SphereCeti.Leech.minusKernelLeft_eq_psiSExt`, `SphereCeti.Leech.minusKernelRight_eq_psiSExt`,
-  `SphereCeti.Leech.minusKernelCentral_eq_psiSExt`: the kernels through `ψ_S`.
 * `SphereCeti.Leech.isBigO_psiS`: `ψ_S = O(exp(-π Im τ))` at `i∞`.
 * `SphereCeti.Leech.integrableOn_psiSExt_mul_I`: `t ↦ ψ_S(it)` is integrable on `(1, ∞)`.
 * `SphereCeti.Leech.integrable_minusKernelLeft`, `SphereCeti.Leech.integrable_minusKernelRight`,
@@ -59,70 +51,11 @@ closure.
 
 public section
 
-open Complex Filter Asymptotics MeasureTheory Set Topology ModularForm ModularGroup
-  TauCeti.ModularForm
+open Complex Filter Asymptotics MeasureTheory Set Topology ModularForm TauCeti.ModularForm
 open UpperHalfPlane hiding I
 open scoped Real
 
 namespace SphereCeti.Leech
-
-/-! ### The kernels through `ψ_S` -/
-
-/-- `ψ_I(z) = ψ_S(-1/z) z¹⁰` for every `z ∈ ℂ`, for the extensions by `0`. -/
-theorem psiIExt_eq_psiSExt (z : ℂ) : psiIExt z = psiSExt (-1 / z) * z ^ 10 := by
-  rw [neg_div, one_div]
-  rcases le_or_gt z.im 0 with hz | hz
-  · have hz' : (-z⁻¹).im ≤ 0 := by
-      rw [neg_im, inv_im, neg_div, neg_neg]
-      exact div_nonpos_of_nonpos_of_nonneg hz (normSq_nonneg z)
-    rw [psiIExt_of_im_nonpos hz, psiSExt_of_im_nonpos hz', zero_mul]
-  · have hz0 : z ≠ 0 := fun h0 ↦ by simp [h0] at hz
-    have hz' : 0 < (-z⁻¹).im := by
-      rw [neg_im, inv_im, neg_div, neg_neg]
-      exact div_pos hz (normSq_pos.mpr hz0)
-    -- `ψ_S ∣[-10] S = ψ_I` at `z` reads `ψ_S(-1/z) z¹⁰ = ψ_I(z)`
-    have h := congrFun psiS_slash_S ⟨z, hz⟩
-    simp only [SlashInvariantForm.slash_S_apply, inv_neg, neg_neg, zpow_ofNat] at h
-    rw [psiIExt_of_im_pos hz, psiSExt_of_im_pos hz', ← h]
-
-/-- `ψ_T(z) = ψ_I(z + 1)` for every `z ∈ ℂ`, for the extensions by `0`. -/
-theorem psiTExt_eq_psiIExt_add_one (z : ℂ) : psiTExt z = psiIExt (z + 1) := by
-  rcases le_or_gt z.im 0 with hz | hz
-  · rw [psiTExt_of_im_nonpos hz, psiIExt_of_im_nonpos (by simpa using hz)]
-  · have hz' : 0 < (z + 1).im := by simpa using hz
-    rw [psiTExt_of_im_pos hz, psiIExt_of_im_pos hz', psiT_def, ← zpow_one T,
-      slash_T_zpow_apply]
-    congr 1
-    ext
-    simp [add_comm]
-
-/-- `ψ_T(z) = ψ_I(z - 1)` for every `z ∈ ℂ`, for the extensions by `0`. -/
-theorem psiTExt_eq_psiIExt_sub_one (z : ℂ) : psiTExt z = psiIExt (z - 1) := by
-  rcases le_or_gt z.im 0 with hz | hz
-  · rw [psiTExt_of_im_nonpos hz, psiIExt_of_im_nonpos (by simpa using hz)]
-  · have hz' : 0 < (z - 1).im := by simpa using hz
-    -- `ψ_T ∣[-10] T = ψ_I` at `z - 1` reads `ψ_T(z) = ψ_I(z - 1)`
-    have h := congrFun psiT_slash_T ⟨z - 1, hz'⟩
-    rw [← zpow_one T, slash_T_zpow_apply] at h
-    rw [psiTExt_of_im_pos hz, psiIExt_of_im_pos hz', ← h]
-    congr 1
-    ext
-    simp
-
-/-- The left-leg kernel is `ψ_S(-1/(z+1)) (z+1)¹⁰`. -/
-theorem minusKernelLeft_eq_psiSExt (z : ℂ) :
-    minusKernelLeft z = psiSExt (-1 / (z + 1)) * (z + 1) ^ 10 := by
-  rw [minusKernelLeft_def, psiTExt_eq_psiIExt_add_one, psiIExt_eq_psiSExt]
-
-/-- The right-leg kernel is `ψ_S(-1/(z-1)) (z-1)¹⁰`. -/
-theorem minusKernelRight_eq_psiSExt (z : ℂ) :
-    minusKernelRight z = psiSExt (-1 / (z - 1)) * (z - 1) ^ 10 := by
-  rw [minusKernelRight_def, psiTExt_eq_psiIExt_sub_one, psiIExt_eq_psiSExt]
-
-/-- The central-leg kernel is `-2 ψ_S(-1/z) z¹⁰`. -/
-theorem minusKernelCentral_eq_psiSExt (z : ℂ) :
-    minusKernelCentral z = -2 * (psiSExt (-1 / z) * z ^ 10) := by
-  rw [minusKernelCentral_def, psiIExt_eq_psiSExt]
 
 /-! ### Decay of `ψ_S` at `i∞` -/
 
