@@ -148,9 +148,12 @@ The refresh attestation is refused on a `pull_request_target` run, and the build
 a dispatched run. A dispatched run's `head_repository` is the base repository, so the exact head
 SHA, not a repository, binds its candidate. GitHub does not expose a fork head's push time. The
 run's own race guard stands in for "created after the head's latest push": the workflow read
-the PR at start and again before publishing, and found this head and base both times. The latest run
-must use the exact current tooling revision; unrelated main advancement conservatively requires
-fresh base/build validation even if #11 can reuse unchanged review context.
+the PR at start and again before publishing, and found this head and base both times. A refresh
+that main or a newer head overtook publishes nothing and ends successfully with a notice
+([superseded](trusted-build.md#dispatched-refresh)); with no status naming it, its success is
+never read as evidence. The latest run must use the exact current tooling revision; unrelated
+main advancement conservatively requires fresh base/build validation even if #11 can reuse
+unchanged review context.
 
 These fields come from GitHub's [commit-status API](https://docs.github.com/en/rest/commits/statuses),
 [workflow-run API](https://docs.github.com/en/rest/actions/workflow-runs), and

@@ -149,11 +149,25 @@ dispatches one for each new head, and the merge controller or a maintainer can d
   `workflow_dispatch`.
 - **Publish.** The status job re-reads the PR and main before publishing; this is the race guard.
   If the PR is no longer open, or its head, its base or main changed since the start, it
-  publishes nothing, fails, and says why. Otherwise it posts both statuses on the head commit.
+  publishes nothing and says why. Otherwise it posts the statuses on the head commit.
   `trusted-build` attests
   `Approved tooling refresh: <result>; tooling <workflow_sha>; pr <N>; base <sha>`.
-- **Length.** An explicit 140-character guard runs before publishing. An over-long description
-  (for example a 9-digit PR number with a `cancelled` result) publishes nothing and fails.
+- **Superseded.** When the PR is still open into main and only main or the head moved during the
+  run, the refresh is superseded: the status job ends successfully with a notice such as
+  `refresh superseded: main moved from <old> to <new> during the run; nothing published; the
+  trusted sweep will dispatch a new refresh`. This happens on busy days, and a failure would only
+  send a "Run failed" notification. The sweep dispatches the new head, or the same head again on
+  the new main (see [the sweep](#the-sweep)). A failed or cancelled candidate job still decides
+  the run's conclusion. Every other refusal (a closed or retargeted PR, a changed `base.sha` alone,
+  an unreadable answer) fails the run, as do the length guard and the start refusals.
+- **No evidence without statuses.** Every reader of trusted evidence (`assess_checks`, through
+  the merge controller's observation, auto-approval and the worker) starts from the statuses on
+  the head and follows their run-attempt link; it reads a run's conclusion only for the attempt
+  those statuses name. A superseded run publishes none, so its success is never evidence. The
+  only other reader of a refresh run's conclusion is the sweep's coverage check.
+- **Length.** An explicit 140-character guard runs before the race guard. An over-long description
+  (for example a 9-digit PR number with a `cancelled` result) publishes nothing and fails, even if
+  the run was also superseded.
 - **Concurrency.** The group is per PR (`inputs.pr`), so a newer refresh of the same PR supersedes
   an in-progress one.
 - **Permissions.** Workflow-level `pull-requests: read` lets both reads happen. `statuses: write`
@@ -187,11 +201,13 @@ few runs a day in practice), and on `workflow_dispatch`:
 
 - **Refresh.** `scripts/trusted_sweep.py refresh` lists open, non-draft PRs against main and
   dispatches the [dispatched refresh](#dispatched-refresh) above for each head that has no
-  `trusted-build` status. It skips a head that already has a refresh run for that exact head, in
-  any state, so each head gets at most one automatic attempt. It also skips a head with an
-  earlier `pull_request_target` run (from before that trigger was removed) that is still going or
-  succeeded. At most 10 dispatches per sweep; the rest wait for the next. Stacked PRs are skipped,
-  as they never get trusted runs.
+  `trusted-build` status. It skips a head that already has a refresh run for that exact head
+  that is queued, running, failed or cancelled, so each head gets one automatic attempt. A refresh
+  that succeeded covers its head only through the `trusted-build` status it published: a
+  [superseded](#dispatched-refresh) one published nothing, so the head is dispatched again on the
+  new main. It also skips a head with an earlier `pull_request_target` run (from before that
+  trigger was removed) that is still going or succeeded. At most 10 dispatches per sweep; the
+  rest wait for the next. Stacked PRs are skipped, as they never get trusted runs.
 - **Labels.** The labeler from `area-labels.yml` runs on open PRs (stacked ones too) updated in the
   last 90 minutes, with `sync-labels: true`.
 - **Trust.** Nothing here checks out or runs PR code. The refresh is the existing mechanism: it
@@ -199,7 +215,8 @@ few runs a day in practice), and on `workflow_dispatch`:
   dispatch inputs are only a request. A refresh started this way is accepted exactly as one a
   maintainer starts.
 - **Latency.** A trusted build starts up to about 15 minutes after a push, later if GitHub delays
-  the schedule. A failed refresh is not retried automatically; dispatch it by hand
+  the schedule. A failed or cancelled refresh is not retried automatically (a superseded one whose
+  candidate job failed included); dispatch it by hand
   (`gh workflow run pr-build.yml --ref main -f pr=N -f head=SHA`).
 - **Permanent.** The sweep is the only automatic source of trusted runs, so it stays even if an
   Actions policy later allows `pull_request_target` again.

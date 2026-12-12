@@ -4,8 +4,9 @@
 # longer declares that trigger (its blocked runs only produced startup-failure notifications). This
 # sweep runs from the default branch after each CI run and on a schedule, with the job token only:
 # - `refresh` dispatches pr-build.yml's refresh mode, its only trigger, for each open PR against
-#   main whose head has no trusted build, at most once per head (scripts/trusted_sweep.py). The
-#   refresh runs main's own workflow and tooling and resolves and checks the PR itself.
+#   main whose head has no trusted build, once per head, and again only after a refresh that main
+#   overtook (scripts/trusted_sweep.py). The refresh runs main's own workflow and tooling and
+#   resolves and checks the PR itself.
 # - `labels` runs the same labeler as area-labels.yml on PRs updated in the last 90 minutes
 #   (scheduled runs can be late; relabelling is idempotent).
 # Nothing here checks out or runs pull-request code. See docs/infrastructure/trusted-build.md.

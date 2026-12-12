@@ -179,19 +179,7 @@ jobs:
           [[ "$PR_NUMBER" =~ ^[1-9][0-9]{0,8}$ ]]
           [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$BUILD_RESULT" =~ ^[a-z_]+$ ]]
-          if [ "$EVENT" = workflow_dispatch ]; then
-            # Race guard: publish only if the PR still has the exact head and base resolved at the
-            # start, and main has not moved; otherwise nothing is published and the run fails.
-            IFS=$'\t' read -r state head base base_ref < <(gh api "repos/$GH_REPO/pulls/$PR_NUMBER" \
-              --jq '[.state, .head.sha, .base.sha, .base.ref] | @tsv')
-            main=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
-            if [ "$state" != open ] || [ "$head" != "$HEAD_SHA" ] || [ "$base" != "$BASE_SHA" ] ||
-                [ "$base_ref" != main ] || [ "$main" != "$TOOLING_SHA" ]; then
-              echo "::error::refresh not published: PR #$PR_NUMBER is now $state, head $head, base $base, main $main;" \
-                "the run built head $HEAD_SHA on base $BASE_SHA with tooling $TOOLING_SHA"
-              exit 1
-            fi
-          else
+          if [ "$EVENT" != workflow_dispatch ]; then
             echo "::error::the trusted candidate publishes only for a dispatched refresh, not on $EVENT"; exit 1
           fi
           # The head is bound by the status's own commit; GitHub caps a description at 140 characters.
@@ -214,6 +202,36 @@ jobs:
               exit 1
             fi
           done
+          # Race guard: publish only if the PR is still open into main with the exact head and base
+          # resolved at the start, and main has not moved; otherwise nothing is published. A run that
+          # only main or a newer head overtook is superseded and ends with a notice: the trusted sweep
+          # dispatches a new refresh (a successful run covers its head only through the trusted-build
+          # status it publishes), so a failure would only send a notification. Any other mismatch
+          # (closed, retargeted, another base snapshot, an unreadable answer) fails the run.
+          IFS=$'\t' read -r state head base base_ref < <(gh api "repos/$GH_REPO/pulls/$PR_NUMBER" \
+            --jq '[.state, .head.sha, .base.sha, .base.ref] | @tsv')
+          main=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
+          if [ "$state" != open ] || [ "$head" != "$HEAD_SHA" ] || [ "$base" != "$BASE_SHA" ] ||
+              [ "$base_ref" != main ] || [ "$main" != "$TOOLING_SHA" ]; then
+            moved=()
+            [ "$main" = "$TOOLING_SHA" ] || moved+=("main moved from $TOOLING_SHA to $main")
+            [ "$head" = "$HEAD_SHA" ] || moved+=("PR #$PR_NUMBER head moved from $HEAD_SHA to $head")
+            if [ "$state" = open ] && [ "$base_ref" = main ] && (( ${#moved[@]} > 0 )) &&
+                [[ "$main" =~ ^[0-9a-f]{40}$ ]] && [[ "$head" =~ ^[0-9a-f]{40}$ ]]; then
+              what=${moved[0]}
+              (( ${#moved[@]} == 1 )) || what+=" and ${moved[1]}"
+              if [ "$BUILD_RESULT" = success ]; then
+                next="the trusted sweep will dispatch a new refresh"
+              else
+                next="the run's conclusion still follows the candidate job ($BUILD_RESULT)"
+              fi
+              echo "::notice::refresh superseded: $what during the run; nothing published; $next"
+              exit 0
+            fi
+            echo "::error::refresh not published: PR #$PR_NUMBER is now $state, head $head, base $base, main $main;" \
+              "the run built head $HEAD_SHA on base $BASE_SHA with tooling $TOOLING_SHA"
+            exit 1
+          fi
           gh api "repos/$GH_REPO/statuses/$HEAD_SHA" -f state="$build_state" \
             -f context=trusted-build -f target_url="$RUN_URL" \
             -f description="$build_description"
