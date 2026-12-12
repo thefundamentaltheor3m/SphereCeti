@@ -174,13 +174,25 @@ theorem coordPerm_symm_basisVector (i : Fin 24) :
   ext l
   simp
 
+-- `coordPerm_symm_basisVector_mem_lattice` has `high` priority so that `simp` closes the
+-- membership of a permuted basis vector before the general `mem_lattice_iff` unfolds it.  It is
+-- stated with `coordPerm basisCoordPerm.symm`, the simp-normal form of
+-- `(coordPerm basisCoordPerm).symm` under `coordPerm_symm`, so it applies to both spellings.
+
 /-- Each published basis vector, moved to TauCeti's coordinates, lies in the Euclidean Leech
 lattice. -/
+@[simp high]
 theorem coordPerm_symm_basisVector_mem_lattice (i : Fin 24) :
-    (coordPerm basisCoordPerm).symm (basisVector i) ∈ lattice := by
-  rw [coordPerm_symm_basisVector, mem_lattice_iff]
+    coordPerm basisCoordPerm.symm (basisVector i) ∈ lattice := by
+  rw [← coordPerm_symm, coordPerm_symm_basisVector, mem_lattice_iff]
   exact ⟨_, (intCast_div_two_mem_leechLattice_carrier_iff _).mpr
     (isLeechIntegralCoordinate_row i), rfl⟩
+
+example (i : Fin 24) : coordPerm basisCoordPerm.symm (basisVector i) ∈ lattice := by
+  simp
+
+example (i : Fin 24) : (coordPerm basisCoordPerm).symm (basisVector i) ∈ lattice := by
+  simp
 
 /-! ### The inverse Gram certificate -/
 
@@ -235,10 +247,15 @@ private theorem sum_inner_basisVector (z : EuclideanSpace ℝ (Fin 24)) :
     have h := congrArg (Int.castRingHom ℝ).mapMatrix transpose_mul_gramCertificate_mul
     simp only [map_mul, RingHom.mapMatrix_apply, Matrix.transpose_map, map_ofNat,
       Int.coe_castRingHom, ← hN] at h
-    rw [hB, Matrix.transpose_smul, Matrix.smul_mul, Matrix.mul_smul, Matrix.smul_mul, h,
-      smul_smul, ← mul_inv, Real.mul_self_sqrt (by norm_num)]
+    -- Pull the scalars `(√8)⁻¹` out of `Bᵀ * N * B`, then apply the certificate.
+    simp only [hB, Matrix.transpose_smul, Matrix.smul_mul, Matrix.mul_smul, smul_smul]
+    rw [h]
+    -- It remains to normalize the scalar: `(√8)⁻¹ * (√8)⁻¹ * 8 = 1`.
+    have h8 : (Real.sqrt 8)⁻¹ * (Real.sqrt 8)⁻¹ * 8 = 1 := by
+      rw [← mul_inv, Real.mul_self_sqrt (by norm_num)]
+      norm_num
     ext i j
-    simp [Matrix.ofNat_apply, Matrix.one_apply]
+    simp [Matrix.ofNat_apply, Matrix.one_apply, h8]
   have hrow (i : Fin 24) : (basisVector i).ofLp = B i := by
     ext j
     simp [hB, div_eq_inv_mul, -basisCoordinateMatrix_apply]
@@ -298,7 +315,7 @@ theorem mem_lattice_iff_coordPerm_mem_span (x : EuclideanSpace ℝ (Fin 24)) :
   · intro hx
     -- Every vector of the span is carried into the lattice by the inverse permutation.
     have key := (Submodule.image_span_subset
-      ((coordPerm basisCoordPerm).symm.toLinearEquiv.toLinearMap.restrictScalars ℤ)
+      ((coordPerm basisCoordPerm.symm).toLinearEquiv.toLinearMap.restrictScalars ℤ)
       (Set.range basisVector) lattice).2
         (Set.forall_mem_range.2 coordPerm_symm_basisVector_mem_lattice)
     simpa using key ⟨_, hx, rfl⟩
