@@ -6,8 +6,8 @@ Authors: SphereCeti contributors
 
 module
 
-public import SphereCeti.Contour.KernelIntegrability
-public import SphereCeti.E8.PlusKernels
+public import SphereCeti.Contour.Kernel.Integrability
+public import SphereCeti.E8.PlusKernel.Basic
 
 /-!
 # Absolute integrability of the `+1` E8 kernels

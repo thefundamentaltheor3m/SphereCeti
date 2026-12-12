@@ -7,7 +7,7 @@ Authors: SphereCeti contributors
 module
 
 public import Mathlib.NumberTheory.ModularForms.Petersson
-public import SphereCeti.Contour.KernelContinuity
+public import SphereCeti.Contour.Kernel.Continuity
 public import SphereCeti.Leech.PlusKernels.Basic
 
 /-!
@@ -31,7 +31,8 @@ continuous on its closure, for every `r`.
 
 The boundedness lemma and the two theorems are adapted from `thefundamentaltheor3m/SphereCeti`
 at commit `9952ecf4b0d2e3224f656b79d23e60caa406eb78`, file
-`SphereCeti/E8/PlusKernelContinuity.lean`, where they are stated for the E8 form `φ₀`.  Here the
+`SphereCeti/E8/PlusKernelContinuity.lean` (since moved to
+`SphereCeti/E8/PlusKernel/Continuity.lean`), where they are stated for the E8 form `φ₀`.  Here the
 form is the Leech `φ`, the cusp factor `w²` becomes `w¹⁰`, and the transport factor `(i/z)⁴`
 becomes `(i/z)¹²`.
 -/
