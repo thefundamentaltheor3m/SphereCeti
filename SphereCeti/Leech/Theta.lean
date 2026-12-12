@@ -14,11 +14,9 @@ public import SphereCeti.Leech.Shells
 # The theta series of the Euclidean Leech lattice
 
 The even unimodular presentation and the absence of norm-two vectors identify the theta
-series of the actual Euclidean Leech lattice with `E₄³ - 720 Δ`. This is the concrete
-Layer 5 Leech theta target (MIGRATION G3), using TauCeti's modular forms directly.
+series of the actual Euclidean Leech lattice with `E₄³ - 720 Δ`, stated with TauCeti's theta
+series and modular forms directly.
 
-This independently written specialization follows the target in
-`SphereCetiRoadmap/Suggested.lean` at `4ce30e4e79aa0e810e81ea38371b3fb41c2a5f6e`.
 The general identity comes from `TauCetiProject/TauCeti` at
 `83769e442d55cda9d85b3927a93b286831c595ff`,
 `TauCeti/NumberTheory/ModularForms/ThetaSeries/RankTwentyFour.lean`.
