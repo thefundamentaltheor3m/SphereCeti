@@ -9,7 +9,6 @@ module
 public import SphereCeti.E8.MinusKernel.Holomorphic
 public import SphereCeti.NumberTheory.ModularForms.JacobiTheta.ImaginaryAxis
 public import SphereCeti.NumberTheory.ModularForms.JacobiTheta.JacobiIdentity
-public import Mathlib.Analysis.Complex.Order
 
 import SphereCeti.Analysis.RCLike.Order
 
