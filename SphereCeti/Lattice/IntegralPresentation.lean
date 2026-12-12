@@ -504,27 +504,34 @@ private theorem toReal_single (P : IntegralPresentation Λ) (i : Fin d) :
     P.toReal (Pi.single i 1) = P.basis i := by
   rw [toReal, Fintype.linearCombination_apply_single, one_smul]
 
+/-- `toReal` is `ratModelIsometry` followed by TauCeti's map `ZLattice.ratModelMap`. -/
+-- The section assumes no discreteness or full-rank instance: the proofs below install
+-- `P.discreteTopology` and `P.isZLattice` to transport through the rational model.
+private theorem toReal_eq_ratModelMap (P : IntegralPresentation Λ) [DiscreteTopology Λ]
+    [IsZLattice ℝ Λ] (q : Fin d → ℚ) :
+    P.toReal q = ZLattice.ratModelMap Λ (P.ratModelIsometry q) := by
+  rw [toReal_apply, ratModelMap_ratModelIsometry]
+
 private theorem toReal_carrierEquiv (P : IntegralPresentation Λ) (x : Λ) :
     P.toReal (P.carrierEquiv x) = x := by
-  simp only [toReal_apply, coe_carrierEquiv_apply, Rat.cast_intCast, Int.cast_smul_eq_zsmul]
-  conv_rhs => rw [← P.basis.sum_repr x]
-  simp only [Submodule.coe_sum, Submodule.coe_smul_of_tower]
+  have := P.discreteTopology
+  have := P.isZLattice
+  rw [toReal_eq_ratModelMap, ratModelMap_ratModelIsometry_carrierEquiv]
 
 private theorem toReal_mem (P : IntegralPresentation Λ) (c : P.toIntegralLattice) :
     P.toReal c ∈ Λ := by
-  have h := P.toReal_carrierEquiv (P.carrierEquiv.symm c)
-  rw [LinearEquiv.apply_symm_apply] at h
-  exact h ▸ (P.carrierEquiv.symm c).2
+  have := P.discreteTopology
+  have := P.isZLattice
+  rw [toReal_eq_ratModelMap, ← ZLattice.mem_ratModel_carrier_iff P.isIntegral_real,
+    P.ratModelIsometry.apply_mem_carrier_iff]
+  exact c.2
 
 private theorem inner_toReal (P : IntegralPresentation Λ) (x y : Fin d → ℚ) :
     ⟪P.toReal x, P.toReal y⟫_ℝ = (P.toIntegralLattice.form x y : ℝ) := by
-  simp only [toReal_apply, sum_inner, inner_sum, real_inner_smul_left, real_inner_smul_right,
-    ← P.gram_spec, toIntegralLattice_def, TauCeti.IntegralLattice.ofGramMatrix_form,
-    Matrix.toBilin_apply, Pi.basisFun_repr, Matrix.map_apply, eq_intCast, Rat.cast_sum,
-    Rat.cast_mul, Rat.cast_intCast]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun i _ ↦ Finset.sum_congr rfl fun j _ ↦ ?_
-  ring
+  have := P.discreteTopology
+  have := P.isZLattice
+  rw [toReal_eq_ratModelMap, toReal_eq_ratModelMap,
+    ← ZLattice.ratModel_form_cast P.isIntegral_real, P.ratModelIsometry.map_app]
 
 /-- The vectors with coordinates `e eᵢ` in the basis of `Q` have the inner products of the basis
 of `P`. -/
