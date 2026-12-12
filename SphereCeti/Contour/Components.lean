@@ -30,8 +30,9 @@ kernel.  This file computes the Fourier transforms of the left-leg and central-l
   `expKernel g' r dz` be closed on the wedge for every `r ≥ 0`.  Then the Fourier transform of
   `x ↦ leftLegs (expKernel g ‖x‖²)` is `ξ ↦ s * rightLegs (expKernel g' ‖ξ‖²)`.
 * Central leg.  Let `‖g(it)‖ exp(-π ‖x‖² t)` be integrable on `E × (0, 1]`, and let
-  `(i/z)^k g(z) = -s z⁻² g'(-1/z)` for every `z = it` with `t > 0`.  Then the Fourier transform of
-  `x ↦ centralLeg (expKernel g ‖x‖²)` is `ξ ↦ s * verticalRay (expKernel g' ‖ξ‖²)`.
+  `(i/z)^k g(z) = -s z⁻² g'(-1/z)` at the points `z = it`, `0 < t ≤ 1`, of the central leg.  Then
+  the Fourier transform of `x ↦ centralLeg (expKernel g ‖x‖²)` is
+  `ξ ↦ s * verticalRay (expKernel g' ‖ξ‖²)`.
 
 Both identities hold for every `k`, including `k = 0`.  They are the left-to-right and
 central-to-ray identities that the six-piece assembly `SphereCeti.Contour.fourier_sixPieceComponent`
@@ -138,17 +139,17 @@ theorem fourier_leftLegs_expKernel {k : ℕ} (hk : Module.finrank ℝ E = 2 * k)
 /-- **The Fourier transform of the central-leg component.**  Let `E` be a real inner product space
 of dimension `2k` and let `s ∈ ℂ`.  Let `‖g(it)‖ exp(-π ‖x‖² t)` be integrable on `E × (0, 1]`,
 and let the kernels `g` and `g'` satisfy the signed inversion law `(i/z)^k g(z) = -s z⁻² g'(-1/z)`
-for every `z = it` with `t > 0`.  Then the Fourier transform of `x ↦ centralLeg (expKernel g ‖x‖²)`
-is `ξ ↦ s * verticalRay (expKernel g' ‖ξ‖²)`. -/
+at the points `z = it`, `0 < t ≤ 1`, of the central leg.  Then the Fourier transform of
+`x ↦ centralLeg (expKernel g ‖x‖²)` is `ξ ↦ s * verticalRay (expKernel g' ‖ξ‖²)`. -/
 theorem fourier_centralLeg_expKernel {k : ℕ} (hk : Module.finrank ℝ E = 2 * k) {s : ℂ}
     {g g' : ℂ → ℂ}
     (hint : Integrable (fun q : E × ℝ ↦ ‖g (q.2 * I)‖ * Real.exp (-π * ‖q.1‖ ^ 2 * q.2))
       (volume.prod (volume.restrict (Ioc (0 : ℝ) 1))))
-    (hlaw : ∀ t : ℝ, 0 < t →
+    (hlaw : ∀ t ∈ Ioc (0 : ℝ) 1,
       (I / (t * I)) ^ k * g (t * I) = -s * ((t * I) ^ 2)⁻¹ * g' (-(t * I)⁻¹)) :
     𝓕 (fun x : E ↦ centralLeg (expKernel g (‖x‖ ^ 2))) =
       fun ξ ↦ s * verticalRay (expKernel g' (‖ξ‖ ^ 2)) := by
   simp only [centralLeg_expKernel_eq, verticalRay_expKernel_eq]
-  exact fourier_centralComponent hk s hint fun t ht ↦ hlaw t ht.1
+  exact fourier_centralComponent hk s hint hlaw
 
 end SphereCeti.Contour
