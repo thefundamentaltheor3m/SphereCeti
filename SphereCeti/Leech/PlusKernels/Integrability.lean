@@ -25,6 +25,8 @@ ray above `i`.
   absolute integrability of the left-leg and right-leg kernels along both legs of each pair.
 * `SphereCeti.Leech.integrable_plusKernelCentral`: absolute integrability of the central-leg
   kernel.
+* `SphereCeti.Leech.integrableOn_norm_plusKernelRay_mul_I`: `t ↦ ‖g_Ray(it)‖` is integrable on
+  `(1, ∞)`.
 
 ## Provenance
 
@@ -33,7 +35,10 @@ The private decay lemma and the three leg theorems are adapted from
 `SphereCeti/E8/PlusKernel/Integrability.lean`, where they are stated for the E8 form `φ₀`.  Here the
 form is the Leech `φ` (`phi0Ext`, `isBigO_phi0` and `continuousOn_phi0Ext` become `varphiExt`,
 `isBigO_varphi` and `continuousOn_varphiExt`), and the leg weight `2` becomes `10`, so the kernels
-carry `(z ± 1)¹⁰` and `z¹⁰` in place of `(z ± 1)²` and `z²`.
+carry `(z ± 1)¹⁰` and `z¹⁰` in place of `(z ± 1)²` and `z²`.  The ray theorem
+`integrableOn_norm_plusKernelRay_mul_I` is adapted from its E8 namesake in the same file at
+commit `e8f414c1296226cded667bf43ab736b3e437f380`, with `integrableOn_phi0Ext_mul_I` replaced by
+`integrableOn_varphiExt_mul_I`.
 -/
 
 public section
@@ -91,5 +96,13 @@ theorem integrable_plusKernelCentral :
     isBigO_varphiExt 10).const_mul 2).congr (ae_of_all _ fun q ↦ ?_)
   simp only [plusKernelCentral_def, norm_mul, norm_neg, Complex.norm_two]
   ring
+
+/-- The norm `t ↦ ‖g_Ray(it)‖` of the ray kernel on the imaginary axis is integrable on
+`(1, ∞)`. -/
+theorem integrableOn_norm_plusKernelRay_mul_I :
+    IntegrableOn (fun t : ℝ ↦ ‖plusKernelRay (t * I)‖) (Ioi 1) := by
+  refine IntegrableOn.congr_fun (integrableOn_varphiExt_mul_I.norm.const_mul 2) (fun t _ ↦ ?_)
+    measurableSet_Ioi
+  rw [plusKernelRay_def, norm_mul, Complex.norm_two]
 
 end SphereCeti.Leech
