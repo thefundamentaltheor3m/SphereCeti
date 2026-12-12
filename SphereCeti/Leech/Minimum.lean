@@ -18,8 +18,7 @@ Euclidean norm. Thus its lower bound of four transports to the Euclidean lattice
 embedded odd shift attains that bound. The resulting minimum gives the separation two used by
 the canonical unit-ball packing, independently of a choice of integral presentation.
 
-This implements the Layer 6 `Leech.hasMinNormSq` target (MIGRATION I1). The rational lower bound
-and the odd-shift witness are from `TauCetiProject/TauCeti` at
+The rational lower bound and the odd-shift witness are from `TauCetiProject/TauCeti` at
 `83769e442d55cda9d85b3927a93b286831c595ff`,
 `TauCeti/LinearAlgebra/IntegralLattice/Rank24/Leech/Minimum.lean` and `Basic.lean`.
 -/
@@ -29,6 +28,7 @@ public section
 namespace SphereCeti.Leech
 
 /-- Every nonzero vector of the Euclidean Leech lattice has squared norm at least four. -/
+@[grind =>]
 theorem four_le_norm_sq_of_mem_lattice {v : EuclideanSpace ℝ (Fin 24)} (hv : v ∈ lattice)
     (hv0 : v ≠ 0) : 4 ≤ ‖v‖ ^ 2 := by
   obtain ⟨y, hy, rfl⟩ := (mem_lattice_iff v).mp hv
@@ -55,6 +55,7 @@ theorem hasMinNormSq : EuclideanLattice.HasMinNormSq lattice 4 := by
     norm_num
 
 /-- Separation two is valid for the centers of the canonical Leech packing. -/
+@[grind =>]
 theorem two_le_norm_of_mem_lattice {v : EuclideanSpace ℝ (Fin 24)} (hv : v ∈ lattice)
     (hv0 : v ≠ 0) : 2 ≤ ‖v‖ := by
   have h := four_le_norm_sq_of_mem_lattice hv hv0
@@ -62,5 +63,15 @@ theorem two_le_norm_of_mem_lattice {v : EuclideanSpace ℝ (Fin 24)} (hv : v ∈
 
 example (x : lattice) (hx : x ≠ 0) : 2 ≤ ‖(x : EuclideanSpace ℝ (Fin 24))‖ :=
   two_le_norm_of_mem_lattice x.property (by simpa using hx)
+
+/-- Check that `grind` applies the squared-norm bound to a nonzero Leech lattice vector. -/
+example {v : EuclideanSpace ℝ (Fin 24)} (hv : v ∈ lattice) (hv0 : v ≠ 0)
+    (hsmall : ‖v‖ ^ 2 < 4) : False := by
+  grind
+
+/-- Check that `grind` applies the separation bound to a nonzero Leech lattice vector. -/
+example {v : EuclideanSpace ℝ (Fin 24)} (hv : v ∈ lattice) (hv0 : v ≠ 0) (hsmall : ‖v‖ < 2) :
+    False := by
+  grind
 
 end SphereCeti.Leech
