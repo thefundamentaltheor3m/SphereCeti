@@ -36,7 +36,8 @@ PROVIDERS = {"claude": "claude", "sonnet": "claude", "codex": "codex", "kiro": "
 DOCUMENTS = ("README.md", "CONVENTIONS.md", "MIGRATION.md", "PROVENANCE.md", "UPSTREAM.md",
              "VALIDATION.md", "INFRASTRUCTURE-PLAN.md")
 UPSTREAM = "afb424eda89e8ac96d9eb69f6a88972055a4cd1b"
-RUN_TIMEOUT = 1800       # seconds for the whole engine run, every rubric and attempt
+RUN_TIMEOUT = 1800       # default seconds for the whole engine run, every rubric and attempt
+MIN_RUN_TIMEOUT, MAX_RUN_TIMEOUT = 60, 7200  # --run-timeout / SPHERECETI_RUN_TIMEOUT bounds
 ATTEMPT_TIMEOUT = 600    # default seconds for one provider attempt and its process group
 MAX_ATTEMPT_TIMEOUT = 1800
 BUDGET_STOP_NOTE = "daily review budget reached (run saved locally)"
@@ -55,7 +56,7 @@ def add_parser(commands):
     batch.add_argument("--new", action="store_true", help="batch: review PRs new to you, in queue order (needs no PR number)")
     batch.add_argument("--revised", action="store_true", help="batch: review PRs revised since your review first")
     batch.add_argument("--all", action="store_true", help="batch: revised, then new")
-    p.add_argument("--limit", type=int, help="batch size with --new/--revised/--all (default 1, at most 10)")
+    p.add_argument("--limit", type=int, help="batch size with --new/--revised/--all (default 1, at most 50)")
     posting = p.add_mutually_exclusive_group()
     posting.add_argument("--post", action="store_true",
                          help="publish the review record (the default for a live GitHub review); fail if policy forbids it")
@@ -76,10 +77,18 @@ def add_parser(commands):
     p.add_argument("--description-file", type=Path, help="untrusted proposed PR description, for local-source mode")
     p.add_argument("--output", type=Path, help="new directory for evidence.json, result.json, and advisory.md")
     p.add_argument("--keep-workspace", action="store_true", help="retain the verified source snapshots")
+    p.add_argument("--allow-advisory", action="store_true",
+                   help="do not ask before an advisory review when the installed sphereceti is not approved main")
+    p.add_argument("--quiet", action="store_true", help="no progress lines on stderr")
+    p.add_argument("--no-cache", action="store_true",
+                   help="bare review and batches: ignore the operator store's queue cache")
     p.add_argument("--provider", help="comma-separated explicit providers; otherwise use operator preferences")
     p.add_argument("--auth", choices=("subscription", "api"), default="subscription")
     p.add_argument("--budget-usd", type=float, help="daily estimate threshold (defaults to the operator preference)")
     p.add_argument("--max-call-cost", type=float, default=1.0, help="estimated allowance to reserve before each rubric (default: $1)")
+    p.add_argument("--run-timeout", type=int, metavar="SECONDS",
+                   help=f"seconds for the whole review run, {MIN_RUN_TIMEOUT}-{MAX_RUN_TIMEOUT} (default: "
+                        f"SPHERECETI_RUN_TIMEOUT, else {RUN_TIMEOUT}); the review-in-progress claim lasts as long")
     p.add_argument("--attempt-timeout", type=int, default=ATTEMPT_TIMEOUT,
                    help=f"seconds before one provider attempt is stopped (1-{MAX_ATTEMPT_TIMEOUT})")
     p.add_argument("--rubrics", default=",".join(RUBRICS))
@@ -91,8 +100,17 @@ def add_parser(commands):
     p.add_argument("--shadow", metavar="LABEL", help="fresh advisory arm; preserves the normal case files")
     p.add_argument("--claude-model")
     p.add_argument("--codex-model", default="gpt-6.1-sol", help="exact Codex review model (default: %(default)s)")
+    p.add_argument("--codex-effort", choices=CODEX_EFFORTS, default="high",
+                   help="Codex reasoning effort, passed explicitly so personal Codex configuration "
+                        "never changes a review (default: %(default)s)")
     p.add_argument("--kiro-model")
     return p
+
+
+# Reasoning efforts that codex-cli 0.171.0's bundled catalog lists for the Sol models
+# (`supported_reasoning_levels`), excluding `max`, and `ultra`, which delegates to sub-agents that
+# reviews withhold. `minimal` is not offered for these models.
+CODEX_EFFORTS = ("low", "medium", "high", "xhigh")
 
 
 def resolve_posting(args) -> None:
@@ -221,17 +239,70 @@ def object_source(local: Path | None, cache: Path, url: str, commits, local_only
         subprocess.run(["git", "init", "--bare", "--quiet", str(cache)], check=True,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=git_environment())
     for commit in commits:
-        try:
-            exact_commit(cache, commit)
-        except GateError:
-            command = ["git", "-c", "credential.helper=", "-c", "core.hooksPath=/dev/null",
-                       "-C", str(cache), "fetch", "--quiet", "--no-tags", "--no-recurse-submodules"]
-            if shallow:
-                command.append("--depth=1")
-            subprocess.run([*command, url, commit], check=True, timeout=300,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=git_environment())
+        if not has_commit(cache, commit):
+            fetch(cache, url, commit, shallow=shallow)
             exact_commit(cache, commit)
     return cache
+
+
+def fetch(repo: Path, url: str, source: str, *, shallow=False):
+    """One explicit fetch of an exact commit or one refspec, without credential helpers, hooks,
+    tags or submodules. Reads afterwards never fetch lazily (git_environment)."""
+    command = ["git", "-c", "credential.helper=", "-c", "core.hooksPath=/dev/null",
+               "-C", str(repo), "fetch", "--quiet", "--no-tags", "--no-recurse-submodules"]
+    if shallow:
+        command.append("--depth=1")
+    subprocess.run([*command, url, source], check=True, timeout=300,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=git_environment())
+
+
+def has_commit(repo: Path, commit: str) -> bool:
+    try:
+        exact_commit(repo, commit)
+    except GateError:
+        return False
+    return True
+
+
+def pull_source(local: Path | None, cache: Path, url: str, number: int, refs: dict) -> Path:
+    """The Git store holding PR `number`'s exact tooling, base and head commits.
+
+    A fork PR's head is in the base repository only under refs/pull/N/head, which a branch fetch
+    (such as the merge controller's checkout of main) never copies. An explicit local store is only
+    read: when it has the tooling and base but not the head, the source cache serves the PR instead,
+    and the head is fetched into it through that ref (pull_head).
+    """
+    tooling, head, base = (refs[k] for k in ("tooling", "head", "base"))
+    if local is not None:
+        object_source(local, cache, url, [tooling, base], False)
+        if has_commit(local, head):
+            return local
+    store = object_source(None, cache, url, [tooling, base], False)
+    pull_head(store, url, number, head)
+    return store
+
+
+def pull_head(cache: Path, url: str, number: int, head: str):
+    """Make PR `number`'s exact `head` present in the source cache through refs/pull/N/head.
+
+    For a fork's PR that is the only ref of the base repository that reaches the head. It is
+    fetched into the same ref of the cache and must name exactly `head`: a PR that moved after
+    GitHub reported `head` is an error, never another commit.
+    """
+    if type(number) is not int or number <= 0 or not isinstance(head, str) or not SHA.fullmatch(head):
+        raise ReviewError("a PR head needs a positive PR number and an exact full commit")
+    if has_commit(cache, head):
+        return
+    ref = f"refs/pull/{number}/head"
+    try:
+        fetch(cache, url, f"+{ref}:{ref}")
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+        raise ReviewError(f"could not fetch {ref} for the PR head {head[:12]}") from error
+    fetched = git(cache, "rev-parse", "--verify", f"{ref}^{{commit}}").decode().strip()
+    if fetched != head:
+        raise ReviewError(f"{ref} is {fetched[:12]}, not the PR head {head[:12]} that GitHub reported; "
+                          "the PR changed during the observation, so run it again")
+    exact_commit(cache, head)
 
 
 def materialize(repo: Path, entries: dict, destination: Path, remaining: list[int]):
@@ -422,18 +493,36 @@ def engine_environment(providers, auth):
     return env
 
 
-def invoke_bridge(request: Path, env: dict, lock_fd: int, heartbeat=None) -> int:
+def run_timeout(args) -> int:
+    """Seconds for the whole engine run: --run-timeout, else SPHERECETI_RUN_TIMEOUT, else 1800.
+    The review-in-progress claim lasts exactly this long."""
+    value, source = getattr(args, "run_timeout", None), "--run-timeout"
+    if value is None:
+        text = os.environ.get("SPHERECETI_RUN_TIMEOUT", "").strip()
+        if not text:
+            return RUN_TIMEOUT
+        source = "SPHERECETI_RUN_TIMEOUT"
+        try:
+            value = int(text)
+        except ValueError:
+            value = None
+    if type(value) is not int or not MIN_RUN_TIMEOUT <= value <= MAX_RUN_TIMEOUT:
+        raise ReviewError(f"{source} must be whole seconds from {MIN_RUN_TIMEOUT} to {MAX_RUN_TIMEOUT}")
+    return value
+
+
+def invoke_bridge(request: Path, env: dict, lock_fd: int, heartbeat=None, timeout=RUN_TIMEOUT) -> int:
     if heartbeat:
         heartbeat()
     process = subprocess.Popen([sys.executable, "-I", str(Path(__file__).with_name("review_bridge.py")),
                                 str(request)], env=env, start_new_session=True, pass_fds=(lock_fd,),
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        deadline = time.monotonic() + RUN_TIMEOUT
+        deadline = time.monotonic() + timeout
         while True:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                raise subprocess.TimeoutExpired(process.args, RUN_TIMEOUT)
+                raise subprocess.TimeoutExpired(process.args, timeout)
             try:
                 return process.wait(timeout=min(30, remaining) if heartbeat else remaining)
             except subprocess.TimeoutExpired:
@@ -505,8 +594,8 @@ def execute(args, prefs, report, workspace: Path, engine: Path, store: Path, out
                # Local engine adaptation: bounded attempts, no Codex sub-agents, unknown-usage stop.
                "--attempt-timeout", str(args.attempt_timeout), "--codex-single-agent",
                "--usage-stop-file", str(output / "usage-stop.json")]
-    for name in ("claude_model", "codex_model", "kiro_model", "reply_rubric", "reply_file", "replies_json",
-                 "carried_contests"):
+    for name in ("claude_model", "codex_model", "codex_effort", "kiro_model", "reply_rubric", "reply_file",
+                 "replies_json", "carried_contests"):
         value = getattr(args, name, None)
         if value:
             command += ["--" + name.replace("_", "-"), str(value)]
@@ -526,9 +615,13 @@ def execute(args, prefs, report, workspace: Path, engine: Path, store: Path, out
                          "shared_budget_ledger": str(ledger_file) if args.shadow else None,
                          "shadow_budget_usd": args.shadow_budget_usd if args.shadow else None})
     interrupted = None
+    from .feedback import RubricWatch, current as progress
+    watch = RubricWatch(progress(), run_store / "ledger.json", pr_key, report["head"], args.rubrics.split(","),
+                        providers, codex_effort=getattr(args, "codex_effort", None) if "codex" in providers else None)
     try:
         bridge_args = (request, engine_environment(providers, args.auth), lock_fd)
-        code = invoke_bridge(*bridge_args, heartbeat=heartbeat) if heartbeat else invoke_bridge(*bridge_args)
+        with watch:
+            code = invoke_bridge(*bridge_args, heartbeat=heartbeat, timeout=run_timeout(args))
     except subprocess.TimeoutExpired:
         code = 124
     except (Exception, KeyboardInterrupt) as error:
@@ -566,6 +659,9 @@ def execute(args, prefs, report, workspace: Path, engine: Path, store: Path, out
     complete = (not stop_reason and len(finished) == len(RUBRICS) and args.rubrics == ",".join(RUBRICS)
                 and args.mode != "reply" and not report["diff_prompt_truncated"] and not args.shadow)
     result = {**report, "completion": "error" if code else "complete" if complete else "partial",
+              # The durable archive's request facts are a fixed schema; the run's own receipt
+              # (result.json) records the whole-run timeout beside them.
+              "run_timeout_s": run_timeout(args),
               "evaluation_request": {"auth": args.auth, "shadow": args.shadow or None,
                                      "rubrics": args.rubrics.split(","),
                                      "daily_budget_usd": budget,
@@ -573,6 +669,7 @@ def execute(args, prefs, report, workspace: Path, engine: Path, store: Path, out
                                      "context": "fresh_shadow" if args.shadow else "prior_case_possible"},
               "execution_id": uuid.uuid4().hex, "finished_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
               "engine_exit_code": code, "execution_mode": "shadow" if args.shadow else args.mode,
+              "codex_effort": getattr(args, "codex_effort", None) if "codex" in providers else None,
               "requested_rubrics": args.rubrics.split(","), "finished_rubrics": finished,
               "stop_reason": stop_reason,
               "usage_unknown_rubrics": usage_stop["unknown_rubrics"] if usage_stop else [],
@@ -581,6 +678,11 @@ def execute(args, prefs, report, workspace: Path, engine: Path, store: Path, out
                                                                     "contest_responses")}
                           for r in RUBRICS},
               "advisory": True, "merge_eligible": False}
+    if stop_reason:
+        progress().line(f"stopped early: {stop_reason.replace('_', ' ')} "
+                        f"({len(finished)} of {len(args.rubrics.split(','))} rubrics finished)")
+    elif code:
+        progress().line(f"engine stopped with exit code {code}")
     scoreboard = output / "upstream-scoreboard.md"
     body = scoreboard.read_text() if scoreboard.exists() and not code else "No complete review was produced.\n"
     # The public-facing local artifact cannot be mistaken for an upstream marked scoreboard.
@@ -612,6 +714,7 @@ def persist_review(result, output, archive):
 
 
 def run_review(args, project, prefs, *, guard=None) -> dict:
+    run_timeout(args)  # a bad --run-timeout or SPHERECETI_RUN_TIMEOUT stops before any work
     if args.shadow and (args.post or args.read_records or args.replies_json):
         raise ReviewError("fresh shadow execution cannot post, inspect live records, or use prior contest inputs")
     if args.post and (args.dry_run or args.read_records or args.local_sources):
@@ -659,7 +762,11 @@ def run_review(args, project, prefs, *, guard=None) -> dict:
             workspace = scratch / "workspace"
             workspace.mkdir()
             engine = scratch / "engine"
-            report = prepare(args, project, refs, storage / "git", workspace, engine)
+            from .feedback import current as progress
+            with progress().phase(f"Preparing evidence for #{args.pr} at {refs['head'][:7]} "
+                                  "(fetching pinned sources…)", f"Evidence for #{args.pr} ready",
+                                  f"Evidence for #{args.pr} failed"):
+                report = prepare(args, project, refs, storage / "git", workspace, engine)
             report["workspace_retained"] = args.keep_workspace
             report["output"] = str(output)
             write_json(output / "evidence.json", report)
@@ -781,12 +888,18 @@ def run_review(args, project, prefs, *, guard=None) -> dict:
                             final_refs = revisions(fresh_args, project)
                             if any(final_refs[k] != fresh_refs[k] for k in ("tooling", "head", "base")):
                                 raise ReviewError("PR or approved context advanced during publication checks")
+                        progress().line("Posting record…")
                         try:
                             result["publication"] = publish(client, rendered, record, selected_policy, revalidate)
                         except (RecordError, ReviewError) as error:
                             result["publication"] = {"state": "unconfirmed", "reason": str(error), "merge_eligible": False}
                             write_json(output / "result.json", result)
+                            progress().line(f"record not posted: {error}")
                             raise
+                        progress().line(f"posted https://github.com/{project.repository}/pull/{args.pr}"
+                                        f"#issuecomment-{result['publication']['comment_id']}"
+                                        + (" (an identical record was already there)"
+                                           if result["publication"].get("adopted") else ""))
             if not_posted:
                 result["not_posted"] = not_posted
             if args.keep_workspace:

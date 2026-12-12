@@ -7,12 +7,12 @@ Authors: SphereCeti contributors
 module
 
 public import SphereCeti.Contour.SixPiece
-public import SphereCeti.E8.PlusKernels
+public import SphereCeti.E8.PlusKernel.Basic
 
 import SphereCeti.Contour.Eigenfunction
 import SphereCeti.Contour.PieceRegularity
-import SphereCeti.E8.PlusKernelContinuity
-import SphereCeti.E8.PlusKernelIntegrability
+import SphereCeti.E8.PlusKernel.Continuity
+import SphereCeti.E8.PlusKernel.Integrability
 
 /-!
 # The `+1` eigencomponent of the E8 magic function is a Fourier eigenfunction

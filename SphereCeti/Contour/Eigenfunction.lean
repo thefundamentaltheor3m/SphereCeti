@@ -10,7 +10,7 @@ public import SphereCeti.Contour.SixPiece
 
 import SphereCeti.Contour.Components
 import SphereCeti.Contour.PieceRegularity
-import SphereCeti.Contour.SegmentContinuity
+import SphereCeti.Contour.Segment.Continuity
 
 /-!
 # Six-piece contour components that are Fourier eigenfunctions
@@ -96,7 +96,7 @@ theorem fourier_sixPieceComponent_of_laws {k : ℕ} (hk : Module.finrank ℝ E =
   have hsmul (G : E → ℂ) : (fun ξ ↦ s * G ξ) = s • G :=
     funext fun ξ ↦ by rw [Pi.smul_apply, smul_eq_mul]
   have hLR := fourier_leftLegs_expKernel hk hintL hlawLR hclosed
-  have hCRay := fourier_centralLeg_expKernel hk hintC hlawCRay
+  have hCRay := fourier_centralLeg_expKernel hk hintC fun t ht ↦ hlawCRay t ht.1
   have hRL := hL.fourier_reverse hR hLc (fun x ↦ by simp only [norm_neg]) hs
     (hLR.trans (hsmul _))
   have hRayC := hC.fourier_reverse hRay hCc (fun x ↦ by simp only [norm_neg]) hs
