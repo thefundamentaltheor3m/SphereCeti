@@ -7,7 +7,7 @@ Authors: SphereCeti contributors
 module
 
 public import SphereCeti.Analysis.Complex.UpperHalfPlane.Integral
-public import SphereCeti.Contour.SegmentContinuity
+public import SphereCeti.Contour.Segment.Continuity
 public import TauCeti.Analysis.Complex.UpperHalfPlane.MoebiusAction
 
 /-!
