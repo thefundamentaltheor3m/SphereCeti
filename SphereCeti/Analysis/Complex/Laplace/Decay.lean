@@ -13,8 +13,8 @@ public import SphereCeti.Analysis.Real.Sqrt
 # Square-root exponential decay of finite Laplace profiles
 
 A cusp bound `‖f(t)‖ ≤ M exp(-a/t)` on `(0,T]` gives the estimate
-`‖∫ f(t) exp(-c r t) dt‖ ≤ M T exp(-2 √a √(Re c) √r)` for `r ≥ 0`, `a > 0`, and
-`Re c > 0`. The elementary inequality `a/t + Re(c) r t ≥ 2 √a √(Re c) √r` balances
+`‖∫ f(t) exp(-c r t) dt‖ ≤ M T exp(-2 √a √(Re c) √r)` for `r ≥ 0`, `a ≥ 0`, and
+`Re c ≥ 0`. The elementary inequality `a/t + Re(c) r t ≥ 2 √a √(Re c) √r` balances
 the cusp decay against the Laplace exponential.
 
 Every derivative satisfies the same decay rate: differentiating inserts `(-ct)^n`, which is
@@ -32,9 +32,9 @@ namespace TauCeti
 /-- An explicit square-root exponential bound for a finite Laplace integral with cusp decay.
 The coefficient `c` may have an imaginary part. -/
 theorem norm_integral_Ioc_mul_cexp_neg_mul_le_sqrt {f : ℝ → ℂ} {a T M : ℝ}
-    (ha : 0 < a) (hT : 0 < T)
+    (ha : 0 ≤ a) (hT : 0 < T)
     (hbound : ∀ t ∈ Ioc 0 T, ‖f t‖ ≤ M * Real.exp (-a / t))
-    (c : ℂ) (hc : 0 < c.re) {r : ℝ} (hr : 0 ≤ r) :
+    (c : ℂ) (hc : 0 ≤ c.re) {r : ℝ} (hr : 0 ≤ r) :
     ‖∫ (t : ℝ) in Ioc 0 T, f t * cexp (-(c * (r : ℂ)) * t)‖ ≤
       M * T * Real.exp (-(2 * Real.sqrt a * Real.sqrt c.re) * Real.sqrt r) := by
   have hM : 0 ≤ M := nonneg_of_mul_nonneg_left
@@ -53,9 +53,9 @@ theorem norm_integral_Ioc_mul_cexp_neg_mul_le_sqrt {f : ℝ → ℂ} {a T M : �
         ring
       _ ≤ M * Real.exp (-(2 * Real.sqrt a * Real.sqrt c.re) * Real.sqrt r) := by
         gcongr
-        have h := Real.two_mul_sqrt_mul_sqrt_le_div_add_mul ha.le
-          (mul_nonneg hc.le hr) ht.1
-        rw [Real.sqrt_mul hc.le] at h
+        have h := Real.two_mul_sqrt_mul_sqrt_le_div_add_mul ha
+          (mul_nonneg hc hr) ht.1
+        rw [Real.sqrt_mul hc] at h
         nlinarith
   calc
     _ ≤ M * Real.exp (-(2 * Real.sqrt a * Real.sqrt c.re) * Real.sqrt r) *
@@ -68,9 +68,9 @@ theorem norm_integral_Ioc_mul_cexp_neg_mul_le_sqrt {f : ℝ → ℂ} {a T M : �
 /-- Cusp decay of the kernel gives square-root exponential decay of its finite Laplace
 transform, with the explicit rate `2 √a √(Re c)`. -/
 theorem isBigO_integral_Ioc_mul_cexp_neg_mul_sqrt {f : ℝ → ℂ} {a T M : ℝ}
-    (ha : 0 < a) (hT : 0 < T)
+    (ha : 0 ≤ a) (hT : 0 < T)
     (hbound : ∀ t ∈ Ioc 0 T, ‖f t‖ ≤ M * Real.exp (-a / t))
-    (c : ℂ) (hc : 0 < c.re) :
+    (c : ℂ) (hc : 0 ≤ c.re) :
     (fun r : ℝ ↦ ∫ (t : ℝ) in Ioc 0 T, f t * cexp (-(c * (r : ℂ)) * t))
       =O[atTop] (fun r ↦ Real.exp (-(2 * Real.sqrt a * Real.sqrt c.re) * Real.sqrt r)) := by
   refine Asymptotics.IsBigO.of_bound (M * T) ?_
@@ -81,10 +81,10 @@ theorem isBigO_integral_Ioc_mul_cexp_neg_mul_sqrt {f : ℝ → ℂ} {a T M : ℝ
 /-- Every real derivative of a finite Laplace profile has the same square-root exponential
 rate as the profile itself. No differentiability of the kernel is needed. -/
 theorem isBigO_iteratedDeriv_integral_Ioc_mul_cexp_neg_mul_sqrt
-    {f : ℝ → ℂ} {a T M : ℝ} (ha : 0 < a) (hT : 0 < T)
+    {f : ℝ → ℂ} {a T M : ℝ} (ha : 0 ≤ a) (hT : 0 < T)
     (hf : IntegrableOn f (Ioc 0 T))
     (hbound : ∀ t ∈ Ioc 0 T, ‖f t‖ ≤ M * Real.exp (-a / t))
-    (c : ℂ) (hc : 0 < c.re) (n : ℕ) :
+    (c : ℂ) (hc : 0 ≤ c.re) (n : ℕ) :
     iteratedDeriv n (fun r : ℝ ↦ ∫ (t : ℝ) in Ioc 0 T,
         f t * cexp (-(c * (r : ℂ)) * t))
       =O[atTop] (fun r ↦ Real.exp (-(2 * Real.sqrt a * Real.sqrt c.re) * Real.sqrt r)) := by
