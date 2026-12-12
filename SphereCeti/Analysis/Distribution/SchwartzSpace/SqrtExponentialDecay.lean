@@ -20,6 +20,17 @@ have its own positive rate, and the domain need not be finite dimensional.
 These bounds arise for Laplace profiles with a cusp factor `exp (-a/t)`: balancing it against
 `exp (-r t)` produces decay in `√r`. The statement assumes smoothness of the function, not of
 the square-root majorant at the origin.
+
+## Provenance
+
+The definition `mkOfSqrtExponentialDecay`, its evaluation lemma `mkOfSqrtExponentialDecay_apply`
+and the closing example are adapted from `SchwartzMap.mkOfExponentialDecay`,
+`SchwartzMap.mkOfExponentialDecay_apply` and the example after it in
+`thefundamentaltheor3m/SphereCeti` at commit `fdaf74e25f88f473b1c130163955687325769928`, file
+`SphereCeti/Analysis/Distribution/SchwartzSpace/ExponentialDecay.lean`.  Here the majorant
+`exp (-b ‖x‖)` becomes `exp (-b √‖x‖)`, so the polynomial weight `‖x‖ ^ k` is absorbed by
+`Real.pow_mul_exp_neg_mul_sqrt_le_factorial_div_pow`, with constant `(2 * k) ! / b ^ (2 * k)` in
+place of `k ! / b ^ k`.
 -/
 
 public section
