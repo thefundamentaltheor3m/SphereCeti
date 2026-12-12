@@ -1,0 +1,43 @@
+# Advisory stack check (CONTRIBUTING.md, "Stacked PRs"): keeps one comment on each open PR that
+# appears to carry another open PR's commits, as a bundle into main (not allowed) or a stack on
+# several open parents (discouraged), and adds the `stacked` label to a stacked PR that lacks it.
+# Runs from the default branch with the job token only, like trusted-sweep.yml, because GitHub
+# blocks pull_request_target on public repositories by default. It fetches commits only (no trees
+# or files) from this repository's branches and refs/pull/*/head into a temporary bare store, and
+# never checks out or runs pull-request code, reads PR descriptions, or closes anything.
+# See docs/infrastructure/stack-check.md.
+name: Stack check
+
+on:
+  # As in trusted-sweep.yml: CI runs on every push to a PR and to main, and workflow_run always runs
+  # this file from the default branch. The check ignores the event payload and lists open PRs itself.
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  schedule:
+    - cron: "41 * * * *"
+  workflow_dispatch: {}
+
+permissions: {}
+
+concurrency:
+  group: stack-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read        # the sparse checkout of main's script
+      pull-requests: write  # the comment on each affected PR, and the `stacked` label
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/stack_check.py
+          sparse-checkout-cone-mode: false
+      - name: Comment on PRs that appear to carry another open PR's commits
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/stack_check.py --apply
