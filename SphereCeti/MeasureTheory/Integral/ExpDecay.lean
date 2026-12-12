@@ -30,7 +30,7 @@ open Set
 
 namespace MeasureTheory
 
-variable {E : Type*} [NormedAddCommGroup E] {f : ℝ → E} {a σ b : ℝ} {μ : Measure ℝ}
+variable {E : Type*} [SeminormedAddCommGroup E] {f : ℝ → E} {a σ b : ℝ} {μ : Measure ℝ}
 
 /-- If `‖f t‖ * exp (-σ * t)` is `μ`-integrable on `(a, ∞)` with `0 ≤ a`, then every polynomial
 moment `t ^ n * ‖f t‖ * exp (-b * t)` with `σ < b` is `μ`-integrable there. -/
