@@ -141,9 +141,8 @@ with the wrong upstream lemma, and was then deleted as a duplicate.
   `S.subset_periodicRepetition c s.2` fails with the same message when replaced by
   `Set.subset_add_left S (zero_mem _) s.2`. So the three lemmas are the definition's API, and
   reuse must not flag them.
-- **#58, `SphereCeti/Contour/MobiusInv.lean` (moved to
-  `SphereCeti/Analysis/Complex/UpperHalfPlane/MoebiusAction.lean` in 3ffaff2 and back in 36c1f85): `mobiusInv_im_pos` is a
-  duplicate.** An api-design round asked to turn an `example` into
+- **#58, `mobiusInv_im_pos` is a duplicate** (the module moved several times in review and
+  landed as `SphereCeti/Analysis/Complex/MobiusInv.lean`, with the API in root `Complex`). An api-design round asked to turn an `example` into
   `theorem mobiusInv_im_pos {z : ℂ} (hz : 0 < z.im) : 0 < (mobiusInv z).im`
   ([record](https://github.com/thefundamentaltheor3m/SphereCeti/pull/58#issuecomment-7246822814)).
   A later reuse round blocked it as a duplicate of `TauCeti.im_neg_one_div_pos`
