@@ -7,7 +7,6 @@ Authors: Bakhyt Momunov
 module
 
 public import Mathlib.Analysis.Complex.Exponential
-public import Mathlib.Analysis.Real.Sqrt
 
 import SphereCeti.Analysis.SpecialFunctions.Exp
 
