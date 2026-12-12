@@ -10,6 +10,7 @@ public import Mathlib.NumberTheory.ModularForms.Discriminant
 public import SphereCeti.NumberTheory.ModularForms.JacobiTheta.SlashActions
 import Mathlib.NumberTheory.ModularForms.Identities
 import SphereCeti.NumberTheory.ModularForms.JacobiTheta.JacobiIdentity
+import TauCeti.Analysis.Complex.UpperHalfPlane.Topology
 import TauCeti.NumberTheory.ModularForms.Basic
 
 /-!
@@ -118,16 +119,8 @@ private theorem psiI_slash (A : SL(2, ℤ)) :
   have hdiv := div_slash_SL2 14 24 A
     ((7 : ℂ) • (H₄ ^ 5 * H₂ ^ 2) + (7 : ℂ) • (H₄ ^ 6 * H₂) + (2 : ℂ) • H₄ ^ 7)
     (⇑CuspForm.discriminant ^ 2)
-  rw [(by norm_num : ((2 : ℕ) : ℤ) * 12 = 24)] at hΔ
-  rw [(by norm_num : ((2 : ℕ) : ℤ) * 2 = 4)] at h₂
-  rw [(by norm_num : ((5 : ℕ) : ℤ) * 2 = 10)] at h₅
-  rw [(by norm_num : ((6 : ℕ) : ℤ) * 2 = 12)] at h₆
-  rw [(by norm_num : ((7 : ℕ) : ℤ) * 2 = 14)] at h₇
-  rw [(by norm_num : (10 : ℤ) + 4 = 14)] at m₁
-  rw [(by norm_num : (12 : ℤ) + 2 = 14)] at m₂
-  rw [(by norm_num : (14 : ℤ) - 24 = -10)] at hdiv
-  rw [psiI_def, hdiv, SlashAction.add_slash, SlashAction.add_slash, SL_smul_slash, SL_smul_slash,
-    SL_smul_slash, m₁, m₂, h₅, h₂, h₆, h₇, hΔ]
+  norm_num only at hΔ h₂ h₅ h₆ h₇ m₁ m₂ hdiv
+  simp only [psiI_def, hdiv, SlashAction.add_slash, SL_smul_slash, m₁, m₂, h₂, h₅, h₆, h₇, hΔ]
 
 /-! ### Explicit formulas -/
 
@@ -354,15 +347,11 @@ theorem minusKernel_law_leftRight (z : ℂ) :
 theorem minusKernel_law_centralRay (z : ℂ) :
     (I / z) ^ 12 * minusKernelCentral z = (z ^ 2)⁻¹ * minusKernelRay (-z⁻¹) := by
   rcases le_or_gt z.im 0 with hz | hz
-  · have hz' : (-z⁻¹).im ≤ 0 := by
-      rw [neg_im, inv_im, neg_div, neg_neg]
-      exact div_nonpos_of_nonpos_of_nonneg hz (normSq_nonneg z)
+  · have hz' : (-z⁻¹).im ≤ 0 := le_of_not_gt fun hp ↦ hz.not_gt (TauCeti.im_neg_inv_pos.mp hp)
     rw [minusKernelCentral_def, minusKernelRay_def, psiIExt_of_im_nonpos hz,
       psiSExt_of_im_nonpos hz', mul_zero, mul_zero, mul_zero]
   · have hz0 : z ≠ 0 := fun h0 ↦ by simp [h0] at hz
-    have hz' : 0 < (-z⁻¹).im := by
-      rw [neg_im, inv_im, neg_div, neg_neg]
-      exact div_pos hz (normSq_pos.mpr hz0)
+    have hz' : 0 < (-z⁻¹).im := TauCeti.im_neg_inv_pos.mpr hz
     -- `ψ_S ∣[-10] S = ψ_I` at `z` reads `ψ_S(-1/z) z¹⁰ = ψ_I(z)`
     have h := congrFun psiS_slash_S ⟨z, hz⟩
     simp only [SlashInvariantForm.slash_S_apply, inv_neg, neg_neg, zpow_ofNat] at h
