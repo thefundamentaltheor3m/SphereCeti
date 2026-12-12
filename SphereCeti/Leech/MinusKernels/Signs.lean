@@ -44,7 +44,8 @@ The explanation of the two imaginary-axis contour pieces and the kernel-sign the
 `minusKernelCentral_neg_of_re_eq_zero` and `minusKernelRay_pos_of_re_eq_zero` are adapted from
 `thefundamentaltheor3m/SphereCeti` at commit `e8f414c1296226cded667bf43ab736b3e437f380`, file
 `SphereCeti/E8/MinusKernel/Signs.lean` (Apache-2.0), where they are stated for the E8 functions.
-Here the functions and kernels are the Leech ones; the statements and proofs are otherwise unchanged.
+Here the functions and kernels are the Leech ones; the statements and proofs are otherwise
+unchanged.
 -/
 
 public section
