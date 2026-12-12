@@ -6,7 +6,7 @@ Authors: Bakhyt Momunov
 
 module
 
-public import Mathlib.NumberTheory.ModularForms.JacobiTheta.OneVariable
+public import Mathlib.NumberTheory.ModularForms.JacobiTheta.TwoVariable
 
 /-!
 # Reality of the Jacobi theta function on the imaginary axis
