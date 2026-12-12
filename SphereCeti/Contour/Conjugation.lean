@@ -15,8 +15,7 @@ public import Mathlib.MeasureTheory.Integral.Bochner.ContinuousLinearMap
 
 Reflection in the imaginary axis reverses the conjugated tangent vector. Consequently,
 the integrals of conjugate kernels on reflected segments have cancelling real parts.
-A real kernel integrated vertically also has zero real part. These are common contour
-ingredients for the Layer 9 reality proofs of the E8 and Leech auxiliary functions.
+These are common contour ingredients for the reality of the E8 and Leech auxiliary functions.
 
 The proofs are independent consequences of Mathlib's segment parametrization and
 conjugation of Bochner integrals, at Mathlib commit
@@ -42,8 +41,8 @@ theorem conj_curveIntegral_segment (F : ℂ → ℂ) (a b : ℂ) :
   rw [← integral_conj, ← integral_neg]
   apply integral_congr_ae
   filter_upwards [] with t
-  simp only [AffineMap.lineMap_apply, vsub_eq_sub, vadd_eq_add, Complex.real_smul, map_add, map_mul, map_sub,
-    map_neg, conj_ofReal, conj_conj]
+  simp only [AffineMap.lineMap_apply, vsub_eq_sub, vadd_eq_add, Complex.real_smul, map_add,
+    map_mul, map_sub, map_neg, conj_ofReal, conj_conj]
   have hp : -((t : ℂ) * (-b - -a) + -a) =
       (t : ℂ) * (b - a) + a := by ring
   rw [hp]
@@ -61,16 +60,5 @@ theorem re_curveIntegral_segment_add_reflected
   rw [hG]
   simp only [Complex.add_re, conj_re, neg_re] at *
   linarith
-
-/-- Multiplication by the vertical tangent makes an integral of real values imaginary. -/
-theorem re_I_mul_integral_eq_zero {α : Type*} [MeasurableSpace α]
-    {μ : Measure α} {f : α → ℂ} (hf : Integrable f μ)
-    (hreal : ∀ᵐ t ∂μ, (f t).im = 0) :
-    (I * ∫ t, f t ∂μ).re = 0 := by
-  have hi : (∫ t, f t ∂μ).im = 0 := by
-    change RCLike.im (∫ t, f t ∂μ) = 0
-    rw [← integral_im hf]
-    exact integral_eq_zero_of_ae hreal
-  simp [mul_re, hi]
 
 end SphereCeti.Contour
