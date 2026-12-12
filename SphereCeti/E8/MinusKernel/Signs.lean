@@ -10,8 +10,6 @@ public import SphereCeti.E8.MinusKernel.Holomorphic
 public import SphereCeti.NumberTheory.ModularForms.JacobiTheta.ImaginaryAxis
 public import SphereCeti.NumberTheory.ModularForms.JacobiTheta.JacobiIdentity
 
-import SphereCeti.Analysis.RCLike.Order
-
 /-!
 # Strict imaginary-axis signs of the E8 minus modular functions
 
@@ -61,7 +59,7 @@ theorem psiI_pos_of_re_eq_zero (τ : ℍ) (hτ : τ.re = 0) : 0 < psiI τ := by
   have hb := H₄_pos_of_re_eq_zero τ hτ
   have hc := H₃_pos_of_re_eq_zero τ hτ
   rw [psiI_factor]
-  apply RCLike.div_pos_of_pos
+  apply div_pos
   · positivity
   · exact mul_pos (pow_pos ha 2) (pow_pos hc 2)
 
@@ -72,7 +70,7 @@ theorem psiS_neg_of_re_eq_zero (τ : ℍ) (hτ : τ.re = 0) : psiS τ < 0 := by
   have hc := H₃_pos_of_re_eq_zero τ hτ
   rw [psiS_factor]
   apply neg_lt_zero.mpr
-  apply RCLike.div_pos_of_pos
+  apply div_pos
   · positivity
   · exact mul_pos (pow_pos hc 2) (pow_pos hb 2)
 
@@ -84,8 +82,8 @@ theorem psiT_pos_of_re_eq_zero (τ : ℍ) (hτ : τ.re = 0) : 0 < psiT τ := by
   rw [psiT_eq]
   simp only [Pi.smul_apply, Pi.add_apply, Pi.div_apply, Pi.pow_apply, smul_eq_mul]
   apply mul_pos (by norm_num [Complex.lt_def] : (0 : ℂ) < 128)
-  exact add_pos (RCLike.div_pos_of_pos (add_pos hc hb) (pow_pos ha 2))
-    (RCLike.div_pos_of_pos (add_pos ha hc) (pow_pos hb 2))
+  exact add_pos (div_pos (add_pos hc hb) (pow_pos ha 2))
+    (div_pos (add_pos ha hc) (pow_pos hb 2))
 
 -- The corrected factor `−2 ψ_S` gives a strictly positive ray kernel on the imaginary axis.
 example (τ : ℍ) (hτ : τ.re = 0) : 0 < minusKernelRay τ := by
