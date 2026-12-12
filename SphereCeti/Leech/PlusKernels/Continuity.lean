@@ -8,7 +8,7 @@ module
 
 public import Mathlib.NumberTheory.ModularForms.Petersson
 public import SphereCeti.Contour.KernelContinuity
-public import SphereCeti.Leech.PlusKernels
+public import SphereCeti.Leech.PlusKernels.Basic
 
 /-!
 # Continuity of the `+1` Leech kernels at the cusps of the contour
