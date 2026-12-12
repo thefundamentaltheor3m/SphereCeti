@@ -7,8 +7,6 @@ Authors: SphereCeti contributors
 module
 
 public import Mathlib.NumberTheory.ModularForms.Discriminant
-public import Mathlib.NumberTheory.ModularForms.EisensteinSeries.E2.MDifferentiable
-public import Mathlib.NumberTheory.ModularForms.LevelOne.Basic
 public import SphereCeti.Analysis.Complex.UpperHalfPlane.Integral
 public import SphereCeti.NumberTheory.ModularForms.RamanujanFormula
 public import TauCeti.Analysis.Complex.UpperHalfPlane.Topology
