@@ -8,7 +8,7 @@ module
 
 public import Mathlib.Analysis.Calculus.Deriv.Add
 public import Mathlib.Analysis.Calculus.Deriv.Inv
-public import TauCeti.Analysis.Complex.UpperHalfPlane.Topology
+public import Mathlib.Analysis.Complex.Basic
 
 /-!
 # The inversion `z ↦ -1/z`
@@ -17,10 +17,6 @@ The modular matrix `S = !![0, -1; 1, 0]` acts on `ℂ` by the Möbius transforma
 `z ↦ -1/z = -z⁻¹`.  Comparing contour integrals over a path and over its image under this map
 requires the chain rule, so this file defines the map on all of `ℂ` (with the junk value `0` at
 `z = 0`) and computes its complex derivative: at every `z ≠ 0`, the derivative is `(z ^ 2)⁻¹`.
-
-The map sends the upper half-plane to itself (`mobiusInv_im_pos`).  This is the forward
-direction of TauCeti's `TauCeti.im_neg_inv_pos`, `0 < (-w⁻¹).im ↔ 0 < w.im`, imported publicly
-here.
 
 ## Main definitions
 
@@ -31,7 +27,6 @@ here.
 * `SphereCeti.Contour.mobiusInv_apply`: the evaluation formula `mobiusInv z = -z⁻¹`.
 * `SphereCeti.Contour.hasDerivAt_mobiusInv`: `mobiusInv` has derivative `(z ^ 2)⁻¹` at every
   nonzero `z`.
-* `SphereCeti.Contour.mobiusInv_im_pos`: `mobiusInv` maps the upper half-plane to itself.
 
 ## Provenance
 
@@ -65,10 +60,5 @@ theorem hasDerivAt_mobiusInv {z : ℂ} (hz : z ≠ 0) :
   have h := (hasDerivAt_inv hz).neg
   rw [neg_neg] at h
   exact h
-
-/-- The inversion maps the upper half-plane to itself. -/
-theorem mobiusInv_im_pos {z : ℂ} (hz : 0 < z.im) : 0 < (mobiusInv z).im :=
-  -- `mobiusInv z` is `-z⁻¹` by definition, the form of TauCeti's statement.
-  TauCeti.im_neg_inv_pos.mpr hz
 
 end SphereCeti.Contour
