@@ -8,7 +8,8 @@ module
 
 public import Mathlib.NumberTheory.ModularForms.Discriminant
 public import SphereCeti.NumberTheory.ModularForms.JacobiTheta.SlashActions
-import Mathlib.NumberTheory.ModularForms.Identities
+import SphereCeti.NumberTheory.ModularForms.JacobiTheta.JacobiIdentity
+import TauCeti.Analysis.Complex.UpperHalfPlane.Topology
 import TauCeti.NumberTheory.ModularForms.Basic
 
 /-!
@@ -22,14 +23,15 @@ discriminant `Δ`, Cohn, Kumar, Miller, Radchenko and Viazovska build the functi
 * `ψ_S = -(7 H₂⁵ H₄² + 7 H₂⁶ H₄ + 2 H₂⁷) / Δ²`,
 * `ψ_T = (7 H₃⁵ H₂² - 7 H₃⁶ H₂ + 2 H₃⁷) / Δ²`,
 
-and in weight `-10` they satisfy `ψ_T ∣ T = ψ_I`, `ψ_S ∣ S = ψ_I` and `ψ_S ∣ (S T) = ψ_T`. All three
-are holomorphic on the upper half-plane.
+so that `ψ_I = ψ_T + ψ_S`, and in weight `-10` they satisfy `ψ_T ∣ T = ψ_I`, `ψ_S ∣ S = ψ_I`,
+`ψ_S ∣ (S T) = ψ_T`, `ψ_T ∣ S = -ψ_T` and `ψ_S ∣ T = -ψ_S`. All three are holomorphic on the upper
+half-plane.
 
 The `-1` eigencomponent of the Leech magic function is a six-piece contour integral of four kernels
 built from these functions, extended by `0` to `ℂ`: `ψ_T(z)` on the left legs and on the right
-legs, `-2 ψ_I(z)` on the central leg and `-2 ψ_S(z)` on the vertical ray. The central and ray
-kernels satisfy the signed transformation law under `z ↦ -1/z` in dimension `24`, for every
-`z ∈ ℂ`: `(i/z)¹² g_C(z) = z⁻² g_Ray(-1/z)`.
+legs, `-2 ψ_I(z)` on the central leg and `-2 ψ_S(z)` on the vertical ray. They satisfy the signed
+transformation laws under `z ↦ -1/z` in dimension `24`, for every `z ∈ ℂ`:
+`(i/z)¹² g_L(z) = -z⁻² g_R(-1/z)` and `(i/z)¹² g_C(z) = z⁻² g_Ray(-1/z)`.
 
 ## Main definitions
 
@@ -45,14 +47,16 @@ kernels satisfy the signed transformation law under `z ↦ -1/z` in dimension `2
 * `SphereCeti.Leech.psiI_def`, `SphereCeti.Leech.psiS_def`, `SphereCeti.Leech.psiT_def`,
   `SphereCeti.Leech.psiIExt_of_im_pos`, `SphereCeti.Leech.psiIExt_of_im_nonpos`,
   `SphereCeti.Leech.minusKernelLeft_def` and their siblings: the defining formulas.
-* `SphereCeti.Leech.psiS_eq`, `SphereCeti.Leech.psiT_eq`: the explicit formulas.
+* `SphereCeti.Leech.psiS_eq`, `SphereCeti.Leech.psiT_eq`, `SphereCeti.Leech.psiI_eq_psiT_add_psiS`:
+  the explicit formulas.
 * `SphereCeti.Leech.psiT_slash_T`, `SphereCeti.Leech.psiS_slash_S`,
-  `SphereCeti.Leech.psiS_slash_ST`: the slash relations.
+  `SphereCeti.Leech.psiS_slash_ST`, `SphereCeti.Leech.psiT_slash_S`,
+  `SphereCeti.Leech.psiS_slash_T`: the slash relations.
 * `SphereCeti.Leech.mdifferentiable_psiI`, `SphereCeti.Leech.differentiableOn_psiIExt`,
   `SphereCeti.Leech.continuousOn_psiIExt` and their siblings for `ψ_S` and `ψ_T`: holomorphy and
   continuity on the upper half-plane.
-* `SphereCeti.Leech.minusKernel_law_centralRay`: the signed transformation law of the central and
-  ray kernels.
+* `SphereCeti.Leech.minusKernel_law_leftRight`, `SphereCeti.Leech.minusKernel_law_centralRay`:
+  the signed transformation laws of the kernels.
 
 ## References
 
@@ -60,6 +64,16 @@ kernels satisfy the signed transformation law under `z ↦ -1/z` in dimension `2
   dimension 24*, Annals of Mathematics 185 (2017), 1017–1033, Section 3: `ψ_I` is (3.1), `ψ_S` is
   (3.2), `ψ_T` is the formula following it, and the contour presentation of the `-1`
   eigenfunction `b` is in the proof of Lemma 3.1.
+
+## Provenance
+
+The proofs of `psiT_slash_S`, `psiS_slash_T` and `minusKernel_law_leftRight` are adapted from those
+of `SphereCeti.E8.psiT_slash_S`, `SphereCeti.E8.psiS_slash_T` and
+`SphereCeti.E8.minusKernel_law_leftRight` in `thefundamentaltheor3m/SphereCeti` at commit
+`bc254fc65ac374b709699a6229f4703c9cd4c0b2`, file `SphereCeti/E8/MinusKernels.lean`.  Here the
+weight `-2` becomes `-10` and the factor `(i/z)⁴` becomes `(i/z)¹²`; the identity
+`ψ_I = ψ_T + ψ_S` on which the two slash relations rest is proved here from Jacobi's identity
+`H₂ + H₄ = H₃` instead.
 -/
 
 public section
@@ -114,16 +128,8 @@ private theorem psiI_slash (A : SL(2, ℤ)) :
   have hdiv := div_slash_SL2 14 24 A
     ((7 : ℂ) • (H₄ ^ 5 * H₂ ^ 2) + (7 : ℂ) • (H₄ ^ 6 * H₂) + (2 : ℂ) • H₄ ^ 7)
     (⇑CuspForm.discriminant ^ 2)
-  rw [(by norm_num : ((2 : ℕ) : ℤ) * 12 = 24)] at hΔ
-  rw [(by norm_num : ((2 : ℕ) : ℤ) * 2 = 4)] at h₂
-  rw [(by norm_num : ((5 : ℕ) : ℤ) * 2 = 10)] at h₅
-  rw [(by norm_num : ((6 : ℕ) : ℤ) * 2 = 12)] at h₆
-  rw [(by norm_num : ((7 : ℕ) : ℤ) * 2 = 14)] at h₇
-  rw [(by norm_num : (10 : ℤ) + 4 = 14)] at m₁
-  rw [(by norm_num : (12 : ℤ) + 2 = 14)] at m₂
-  rw [(by norm_num : (14 : ℤ) - 24 = -10)] at hdiv
-  rw [psiI_def, hdiv, SlashAction.add_slash, SlashAction.add_slash, SL_smul_slash, SL_smul_slash,
-    SL_smul_slash, m₁, m₂, h₅, h₂, h₆, h₇, hΔ]
+  norm_num only at hΔ h₂ h₅ h₆ h₇ m₁ m₂ hdiv
+  simp only [psiI_def, hdiv, SlashAction.add_slash, SL_smul_slash, m₁, m₂, h₂, h₅, h₆, h₇, hΔ]
 
 /-! ### Explicit formulas -/
 
@@ -170,6 +176,28 @@ theorem psiS_slash_S : psiS ∣[(-10 : ℤ)] S = psiI := by
 /-- `ψ_S ∣[-10] (S T) = ψ_T`. -/
 theorem psiS_slash_ST : psiS ∣[(-10 : ℤ)] (S * T) = psiT := by
   rw [SlashAction.slash_mul, psiS_slash_S, psiT_def]
+
+/-- `ψ_I = ψ_T + ψ_S`. -/
+theorem psiI_eq_psiT_add_psiS : psiI = psiT + psiS := by
+  rw [psiT_eq, psiS_eq, psiI_def]
+  ext z
+  -- Jacobi's identity `H₂ + H₄ = H₃` at `z`
+  have h := congrFun jacobi_identity z
+  simp only [Pi.add_apply] at h
+  simp only [Pi.div_apply, Pi.add_apply, Pi.sub_apply, Pi.smul_apply, Pi.mul_apply, Pi.pow_apply,
+    Pi.neg_apply, smul_eq_mul]
+  rw [← h]
+  ring
+
+/-- `ψ_T ∣[-10] S = -ψ_T`. -/
+theorem psiT_slash_S : psiT ∣[(-10 : ℤ)] S = -psiT := by
+  rw [eq_sub_of_add_eq psiI_eq_psiT_add_psiS.symm, SlashAction.sub_slash, psiS_slash_S,
+    ← psiS_def, neg_sub]
+
+/-- `ψ_S ∣[-10] T = -ψ_S`. -/
+theorem psiS_slash_T : psiS ∣[(-10 : ℤ)] T = -psiS := by
+  rw [eq_sub_of_add_eq' psiI_eq_psiT_add_psiS.symm, SlashAction.sub_slash, psiT_slash_T,
+    ← psiT_def, neg_sub]
 
 /-! ### Extensions by zero -/
 
@@ -299,21 +327,36 @@ example {z : ℂ} (hz : 0 < z.im) : minusKernelLeft z = psiT ⟨z, hz⟩ := by
 example {z : ℂ} (hz : z.im ≤ 0) : minusKernelCentral z + minusKernelRay z = 0 := by
   simp [minusKernelCentral_def, minusKernelRay_def, hz]
 
-/-! ### The central/ray transformation law -/
+/-! ### The transformation laws -/
+
+/-- The left/right transformation law of the `-1` kernels: `(i/z)¹² g_L(z) = -z⁻² g_R(-1/z)`. -/
+theorem minusKernel_law_leftRight (z : ℂ) :
+    (I / z) ^ 12 * minusKernelLeft z = -(z ^ 2)⁻¹ * minusKernelRight (-z⁻¹) := by
+  rcases le_or_gt z.im 0 with hz | hz
+  · have hz' : (-z⁻¹).im ≤ 0 := le_of_not_gt fun hp ↦ hz.not_gt (TauCeti.im_neg_inv_pos.mp hp)
+    rw [minusKernelLeft_def, minusKernelRight_def, psiTExt_of_im_nonpos hz,
+      psiTExt_of_im_nonpos hz', mul_zero, mul_zero]
+  · have hz0 : z ≠ 0 := fun h0 ↦ by simp [h0] at hz
+    have hz' : 0 < (-z⁻¹).im := TauCeti.im_neg_inv_pos.mpr hz
+    -- `ψ_T ∣[-10] S = -ψ_T` at `z` reads `ψ_T(-1/z) z¹⁰ = -ψ_T(z)`
+    have h := congrFun psiT_slash_S ⟨z, hz⟩
+    simp only [SlashInvariantForm.slash_S_apply, Pi.neg_apply, inv_neg, neg_neg, zpow_ofNat] at h
+    rw [minusKernelLeft_def, minusKernelRight_def, psiTExt_of_im_pos hz, psiTExt_of_im_pos hz']
+    generalize psiT ⟨-z⁻¹, hz'⟩ = a at h ⊢
+    generalize psiT ⟨z, hz⟩ = b at h ⊢
+    rw [div_pow, (by norm_num [pow_mul, I_pow_four] : I ^ 12 = 1)]
+    field_simp
+    linear_combination h
 
 /-- The central/ray transformation law of the `-1` kernels: `(i/z)¹² g_C(z) = z⁻² g_Ray(-1/z)`. -/
 theorem minusKernel_law_centralRay (z : ℂ) :
     (I / z) ^ 12 * minusKernelCentral z = (z ^ 2)⁻¹ * minusKernelRay (-z⁻¹) := by
   rcases le_or_gt z.im 0 with hz | hz
-  · have hz' : (-z⁻¹).im ≤ 0 := by
-      rw [neg_im, inv_im, neg_div, neg_neg]
-      exact div_nonpos_of_nonpos_of_nonneg hz (normSq_nonneg z)
+  · have hz' : (-z⁻¹).im ≤ 0 := le_of_not_gt fun hp ↦ hz.not_gt (TauCeti.im_neg_inv_pos.mp hp)
     rw [minusKernelCentral_def, minusKernelRay_def, psiIExt_of_im_nonpos hz,
       psiSExt_of_im_nonpos hz', mul_zero, mul_zero, mul_zero]
   · have hz0 : z ≠ 0 := fun h0 ↦ by simp [h0] at hz
-    have hz' : 0 < (-z⁻¹).im := by
-      rw [neg_im, inv_im, neg_div, neg_neg]
-      exact div_pos hz (normSq_pos.mpr hz0)
+    have hz' : 0 < (-z⁻¹).im := TauCeti.im_neg_inv_pos.mpr hz
     -- `ψ_S ∣[-10] S = ψ_I` at `z` reads `ψ_S(-1/z) z¹⁰ = ψ_I(z)`
     have h := congrFun psiS_slash_S ⟨z, hz⟩
     simp only [SlashInvariantForm.slash_S_apply, inv_neg, neg_neg, zpow_ofNat] at h
