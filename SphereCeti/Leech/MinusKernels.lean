@@ -8,7 +8,6 @@ module
 
 public import Mathlib.NumberTheory.ModularForms.Discriminant
 public import SphereCeti.NumberTheory.ModularForms.JacobiTheta.SlashActions
-import Mathlib.NumberTheory.ModularForms.Identities
 import SphereCeti.NumberTheory.ModularForms.JacobiTheta.JacobiIdentity
 import TauCeti.Analysis.Complex.UpperHalfPlane.Topology
 import TauCeti.NumberTheory.ModularForms.Basic
