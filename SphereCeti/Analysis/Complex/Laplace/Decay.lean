@@ -43,11 +43,11 @@ theorem norm_integral_Ioc_mul_cexp_neg_mul_le_sqrt {f : ℝ → ℂ} {a T M : �
   have hpoint (t : ℝ) (ht : t ∈ Ioc 0 T) :
       ‖f t * cexp (-(c * (r : ℂ)) * t)‖ ≤
         M * Real.exp (-(2 * Real.sqrt a * Real.sqrt c.re) * Real.sqrt r) := by
-    rw [norm_mul, Complex.norm_exp]
-    simp only [Complex.re_mul_ofReal, Complex.neg_re]
     calc
-      ‖f t‖ * Real.exp (-(c.re * r) * t) ≤
-          (M * Real.exp (-a / t)) * Real.exp (-(c.re * r) * t) := by gcongr; exact hbound t ht
+      ‖f t * cexp (-(c * (r : ℂ)) * t)‖ ≤
+          (M * Real.exp (-a / t)) * Real.exp (-(c.re * r) * t) := by
+        simpa only [Complex.re_mul_ofReal] using
+          norm_mul_cexp_neg_mul_le (z := c * (r : ℂ)) (hbound t ht)
       _ = M * Real.exp (-(a / t + c.re * r * t)) := by
         rw [mul_assoc, ← Real.exp_add]
         congr 2
@@ -59,13 +59,11 @@ theorem norm_integral_Ioc_mul_cexp_neg_mul_le_sqrt {f : ℝ → ℂ} {a T M : �
         rw [Real.sqrt_mul hc.le] at h
         nlinarith
   calc
-    _ ≤ ∫ (t : ℝ) in Ioc 0 T,
-        M * Real.exp (-(2 * Real.sqrt a * Real.sqrt c.re) * Real.sqrt r) :=
-      norm_integral_le_of_norm_le (integrableOn_const measure_Ioc_lt_top.ne)
-        (ae_restrict_of_forall_mem measurableSet_Ioc hpoint)
+    _ ≤ M * Real.exp (-(2 * Real.sqrt a * Real.sqrt c.re) * Real.sqrt r) *
+        volume.real (Ioc 0 T) :=
+      norm_setIntegral_le_of_norm_le_const measure_Ioc_lt_top hpoint
     _ = _ := by
-      simp only [MeasureTheory.integral_const, MeasureTheory.Measure.real, MeasureTheory.Measure.restrict_apply_univ, Real.volume_Ioc,
-        sub_zero, ENNReal.toReal_ofReal hT.le, smul_eq_mul]
+      rw [Real.volume_real_Ioc_of_le hT.le, sub_zero]
       ring
 
 /-- Cusp decay of the kernel gives square-root exponential decay of its finite Laplace
