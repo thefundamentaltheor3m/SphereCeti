@@ -7,8 +7,6 @@ Authors: The Tau Ceti contributors, Bakhyt Momunov
 module
 
 public import TauCeti.Analysis.Complex.LaplaceTransform
-public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
-public import Mathlib.Analysis.Complex.RealDeriv
 public import Mathlib.Analysis.InnerProductSpace.Calculus
 
 /-!
