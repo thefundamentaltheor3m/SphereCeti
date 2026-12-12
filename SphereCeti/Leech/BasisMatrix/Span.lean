@@ -7,7 +7,7 @@ Authors: SphereCeti contributors
 module
 
 public import SphereCeti.Leech.BasisMatrix
-public import SphereCeti.Leech.Lattice
+public import SphereCeti.Leech.Lattice.Basic
 public import SphereCeti.Leech.ResidueCoordinates
 
 import SphereCeti.InformationTheory.Coding.Binary.Golay.Basic
