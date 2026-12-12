@@ -45,6 +45,29 @@ closure.
 * H. Cohn, A. Kumar, S. D. Miller, D. Radchenko and M. Viazovska, *The sphere packing problem in
   dimension 24*, Annals of Mathematics 185 (2017), 1017–1033, Section 3: the expansion (3.2) of
   `ψ_S` begins with `q^{1/2} = exp(π i τ)`.
+
+## Provenance
+
+The proofs of `integrableOn_psiSExt_mul_I`, `integrable_minusKernelLeft`,
+`integrable_minusKernelRight`, `integrable_minusKernelCentral` and the private decay lemma
+`isBigO_psiSExt` are adapted from those of `integrableOn_varphiExt_mul_I`,
+`integrable_plusKernelLeft`, `integrable_plusKernelRight`, `integrable_plusKernelCentral` and
+`isBigO_varphiExt` in `thefundamentaltheor3m/SphereCeti` at commit
+`2beb39f0eb11a9444ee8122a90c062b9bb010502` (pull request #167), file
+`SphereCeti/Leech/PlusKernelIntegrability.lean` (since moved to
+`SphereCeti/Leech/PlusKernels/Integrability.lean`).  The proofs of
+`continuousOn_minusKernelLeft_transport`, `diffContOnCl_minusKernelRight_mul_cexp` and the private
+boundedness lemma `isBoundedAtImInfty_psiSExt` are adapted from those of
+`continuousOn_plusKernelLeft_transport`, `diffContOnCl_plusKernelRight_mul_cexp` and
+`isBoundedAtImInfty_varphiExt` at commit `d0881ad640d73aee823c89ccf5eb66a953708ad6` (pull request
+#169), file `SphereCeti/Leech/PlusKernelContinuity.lean` (since moved to
+`SphereCeti/Leech/PlusKernels/Continuity.lean`).  There the form is the Leech `φ`, with
+`φ = O(exp(-2π Im τ))`; here it is `ψ_S`, with `ψ_S = O(exp(-π Im τ))` (`isBigO_psiS`).  So
+`varphiExt`, `continuousOn_varphiExt`, `differentiableOn_varphiExt` and `Real.two_pi_pos` become
+`psiSExt`, `continuousOn_psiSExt`, `differentiableOn_psiSExt` and `Real.pi_pos`, the rate needs no
+rewriting into the form `exp(-c Im τ)`, and the kernel formulas `plusKernelLeft_def` and its
+siblings become `minusKernelLeft_eq_psiSExt` and its siblings.  The cusp exponent `10` and the
+transport factor `(i/z)¹²` are unchanged.
 -/
 
 public section
