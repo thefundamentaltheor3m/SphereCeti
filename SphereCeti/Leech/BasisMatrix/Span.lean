@@ -10,6 +10,8 @@ public import SphereCeti.Leech.BasisMatrix
 public import SphereCeti.Leech.Lattice
 public import SphereCeti.Leech.ResidueCoordinates
 
+import SphereCeti.InformationTheory.Coding.Binary.Golay.Basic
+
 /-!
 # The published basis of the Leech lattice
 
@@ -21,18 +23,6 @@ systematic code `TauCeti.BinaryGolay.code`.  This file proves that after the exp
 permutation `basisCoordPerm` these rows span exactly the Euclidean Leech lattice
 `SphereCeti.Leech.lattice`: a vector `x` lies in the lattice if and only if its permuted copy
 `coordPerm basisCoordPerm x` is an integer combination of the `bᵢ`.
-
-The proof is a finite certificate on either side.
-
-* Each permuted row `(coordPerm basisCoordPerm).symm bᵢ` is `a / √8` for an integer vector `a`
-  satisfying the residue-class condition `IsLeechIntegralCoordinate TauCeti.BinaryGolay.code a`,
-  checked by evaluation, so it lies in the lattice; hence the span of the `bᵢ` is contained in the
-  permuted lattice.
-* Conversely, the Gram matrix `M Mᵀ / 8` of the `bᵢ` has an integral inverse `N = 8 (M Mᵀ)⁻¹`,
-  given explicitly; the identity `Mᵀ N M = 8` is checked by evaluation.  This gives the
-  expansion `z = ∑ᵢ (∑ⱼ ⟪z, bⱼ⟫ Nⱼᵢ) bᵢ` for every `z ∈ ℝ^24`.  If `z` is a permuted lattice
-  vector, every `⟪z, bⱼ⟫` is the Leech form of two lattice vectors and hence an integer, so the
-  coefficients are integers.
 
 The permutation `basisCoordPerm` sends TauCeti's coordinate `l` to the Conway–Sloane coordinate
 `basisCoordPerm l`.  It carries the octads of `TauCeti.BinaryGolay.code` to the octads of the
@@ -68,7 +58,7 @@ The Leech lattice, the binary Golay code and the integrality of the Leech form a
 
 public section
 
-open scoped InnerProductSpace
+open scoped InnerProductSpace Matrix
 
 namespace SphereCeti.Leech
 
@@ -88,6 +78,31 @@ theorem coordPerm_apply (σ : Equiv.Perm (Fin 24)) (x : EuclideanSpace ℝ (Fin 
 
 example (x : EuclideanSpace ℝ (Fin 24)) (j : Fin 24) :
     coordPerm (Equiv.refl _) x j = x j := by
+  simp
+
+/-- The inverse of the coordinate permutation by `σ` is the coordinate permutation by `σ.symm`. -/
+@[simp]
+theorem coordPerm_symm (σ : Equiv.Perm (Fin 24)) : (coordPerm σ).symm = coordPerm σ.symm :=
+  LinearIsometryEquiv.piLpCongrLeft_symm σ
+
+example (σ : Equiv.Perm (Fin 24)) (x : EuclideanSpace ℝ (Fin 24)) (j : Fin 24) :
+    (coordPerm σ).symm x j = x (σ j) := by
+  simp
+
+/-- Permuting the coordinates by `σ` and then by `σ.symm` returns the original vector. -/
+@[simp]
+theorem coordPerm_symm_coordPerm (σ : Equiv.Perm (Fin 24)) (x : EuclideanSpace ℝ (Fin 24)) :
+    coordPerm σ.symm (coordPerm σ x) = x := by
+  rw [← coordPerm_symm, LinearIsometryEquiv.symm_apply_apply]
+
+/-- Permuting the coordinates by `σ.symm` and then by `σ` returns the original vector. -/
+@[simp]
+theorem coordPerm_coordPerm_symm (σ : Equiv.Perm (Fin 24)) (x : EuclideanSpace ℝ (Fin 24)) :
+    coordPerm σ (coordPerm σ.symm x) = x := by
+  rw [← coordPerm_symm, LinearIsometryEquiv.apply_symm_apply]
+
+example (σ : Equiv.Perm (Fin 24)) (x : EuclideanSpace ℝ (Fin 24)) :
+    (coordPerm σ).symm (coordPerm σ x) = x ∧ coordPerm σ ((coordPerm σ).symm x) = x := by
   simp
 
 /-- The `i`-th published basis vector of the Leech lattice: the `i`-th row of
@@ -113,18 +128,29 @@ def basisCoordPerm : Equiv.Perm (Fin 24) where
   left_inv := by decide
   right_inv := by decide
 
-/-! ### The permuted rows lie in the Leech lattice -/
+/-- Evaluation of `basisCoordPerm` as a lookup in its table.  As a simp lemma, it lets `simp`
+evaluate `basisCoordPerm` at any numeral. -/
+@[simp]
+theorem basisCoordPerm_apply (l : Fin 24) :
+    basisCoordPerm l =
+      ![0, 1, 2, 3, 4, 8, 15, 16, 9, 17, 18, 23, 10, 21, 14, 12, 19, 5, 20, 11, 13, 7, 22, 6] l :=
+  (rfl)
 
-/-- Systematic membership test for TauCeti's Golay code: a word is a codeword exactly when it is
-the systematic encoding of its first twelve coordinates. -/
-private theorem mem_code_iff_append (x : Fin 24 → ZMod 2) :
-    x ∈ TauCeti.BinaryGolay.code ↔
-      Fin.append (fun i : Fin 12 => x (i.castAdd 12))
-        (Matrix.vecMul (fun i : Fin 12 => x (i.castAdd 12)) TauCeti.BinaryGolay.block) = x := by
-  rw [TauCeti.BinaryGolay.mem_code_iff]
-  refine ⟨?_, fun h => ⟨_, h⟩⟩
-  rintro ⟨a, rfl⟩
-  simp only [Fin.append_left]
+example : basisCoordPerm 5 = 8 := by
+  simp
+
+/-- Evaluation of the inverse of `basisCoordPerm` as a lookup in its table.  As a simp lemma, it
+lets `simp` evaluate `basisCoordPerm.symm` at any numeral. -/
+@[simp]
+theorem basisCoordPerm_symm_apply (j : Fin 24) :
+    basisCoordPerm.symm j =
+      ![0, 1, 2, 3, 4, 17, 23, 21, 5, 8, 12, 19, 15, 20, 14, 6, 7, 9, 10, 16, 18, 13, 22, 11] j :=
+  (rfl)
+
+example : basisCoordPerm.symm 8 = 5 := by
+  simp
+
+/-! ### The permuted rows lie in the Leech lattice -/
 
 /-- Every row of `basisCoordinateMatrix`, read in TauCeti's coordinates, satisfies the Leech
 residue-class condition for TauCeti's Golay code. -/
@@ -134,7 +160,7 @@ private theorem isLeechIntegralCoordinate_row (i : Fin 24) :
   rw [isLeechIntegralCoordinate_iff]
   -- `residueWord`, `block` and `basisCoordinateMatrix` are opaque outside their modules, so the
   -- kernel cannot evaluate them; replace each by its explicit entrywise formula before `decide`.
-  simp only [mem_code_iff_append, funext (residueWord_apply _ _),
+  simp only [TauCeti.BinaryGolay.mem_code_iff_append, funext (residueWord_apply _ _),
     funext₂ TauCeti.BinaryGolay.block_apply, basisCoordinateMatrix_apply]
   revert i
   decide +kernel
@@ -146,7 +172,7 @@ theorem coordPerm_symm_basisVector (i : Fin 24) :
       embedding (fun l => (basisCoordinateMatrix i (basisCoordPerm l) : ℚ) / 2) := by
   rw [embedding_div_two]
   ext l
-  simp [coordPerm]
+  simp
 
 /-- Each published basis vector, moved to TauCeti's coordinates, lies in the Euclidean Leech
 lattice. -/
@@ -187,54 +213,60 @@ private def gramCertificate : Matrix (Fin 24) (Fin 24) ℤ :=
   ![-9, 3, 4, 2, 2, 1, -1, 2, 1, 2, 1, -2, 0, -2, 0, 2, 0, -2, 0, 2, -4, 4, 2, -4],
   ![-12, 3, 5, 4, 3, 2, 1, 0, 1, 1, 2, -2, 0, 0, -2, 2, 0, 0, -2, 2, -4, 2, 4, -4],
   ![11, -4, -6, -4, 0, -2, 0, 0, 2, -2, -2, 4, 2, 0, 0, -4, 2, 0, 0, -4, 4, -4, -4, 8]]
-/-- The certificate identity `Mᵀ N M = 8`, checked by evaluation. -/
+
+/-- The certificate identity `Mᵀ N M = 8` for `M = basisCoordinateMatrix` and
+`N = gramCertificate`. -/
 private theorem transpose_mul_gramCertificate_mul :
     basisCoordinateMatrix.transpose * gramCertificate * basisCoordinateMatrix = 8 := by
-  -- `basisCoordinateMatrix` is opaque outside its module; replace it by its explicit rows so that
-  -- the kernel can evaluate the product.
+  -- Checked by evaluation.  `basisCoordinateMatrix` is opaque outside its module; replace it by
+  -- its explicit rows so that the kernel can evaluate the product.
   rw [funext₂ basisCoordinateMatrix_apply]
   decide +kernel
-
-/-- Coordinate form of the expansion: if `Mᵀ N M = 8`, then `∑ᵢ (∑ⱼ ⟪z, Mⱼ / √8⟫ Nⱼᵢ) Mᵢ / √8 = z`
-for every vector `z`. -/
-private theorem sum_expansion_aux (M N : Fin 24 → Fin 24 → ℝ)
-    (hc : ∀ m k, ∑ i, (∑ j, M j m * N j i) * M i k = if m = k then 8 else 0)
-    (z : Fin 24 → ℝ) (k : Fin 24) :
-    ∑ i, (∑ j, (∑ m, M j m / Real.sqrt 8 * z m) * N j i) * (M i k / Real.sqrt 8) = z k := by
-  have hs : Real.sqrt 8 ^ 2 = 8 := Real.sq_sqrt (by norm_num)
-  have hz : z k = ∑ m, z m * ((∑ i, (∑ j, M j m * N j i) * M i k) / 8) := by
-    simp only [hc, ite_div, zero_div, mul_ite, mul_zero, Finset.sum_ite_eq', Finset.mem_univ,
-      ite_true]
-    norm_num
-  rw [hz]
-  simp only [Finset.sum_mul, Finset.mul_sum, Finset.sum_div]
-  -- Bring the summation over `m` outermost on the left, matching the right.
-  conv_lhs => arg 2; ext i; rw [Finset.sum_comm]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun m _ => Finset.sum_congr rfl fun i _ =>
-    Finset.sum_congr rfl fun j _ => ?_
-  field_simp
-  rw [hs]
-  ring
 
 /-- Expansion of an arbitrary vector of `ℝ^24` in the basis vectors, with coefficients given by
 its inner products with the basis vectors and the certificate `gramCertificate`. -/
 private theorem sum_inner_basisVector (z : EuclideanSpace ℝ (Fin 24)) :
     ∑ i, (∑ j, ⟪z, basisVector j⟫_ℝ * (gramCertificate j i : ℝ)) • basisVector i = z := by
-  -- The certificate `Mᵀ N M = 8`, read entrywise in `ℝ`.
-  have hc (m k : Fin 24) : ∑ i, (∑ j, (basisCoordinateMatrix j m : ℝ) * gramCertificate j i) *
-      basisCoordinateMatrix i k = if m = k then 8 else 0 := by
-    have h := congrFun (congrFun transpose_mul_gramCertificate_mul m) k
-    simp only [Matrix.mul_apply, Matrix.transpose_apply, Matrix.ofNat_apply] at h
-    have h' := congrArg (Int.cast : ℤ → ℝ) h
-    push_cast at h'
-    rw [h']
-  ext k
-  simp [PiLp.inner_apply, -basisCoordinateMatrix_apply]
-  exact sum_expansion_aux (fun i j => basisCoordinateMatrix i j) (fun i j => gramCertificate i j)
-    hc z.ofLp k
+  -- `B = M / √8` has the basis vectors as rows, and `N` is the certificate over `ℝ`.
+  set B : Matrix (Fin 24) (Fin 24) ℝ := (Real.sqrt 8)⁻¹ • basisCoordinateMatrix.map (↑) with hB
+  set N : Matrix (Fin 24) (Fin 24) ℝ := gramCertificate.map (↑) with hN
+  -- The certificate `Mᵀ N M = 8`, normalized to `Bᵀ N B = 1`.
+  have hBN : Bᵀ * N * B = 1 := by
+    have h := congrArg (Int.castRingHom ℝ).mapMatrix transpose_mul_gramCertificate_mul
+    simp only [map_mul, RingHom.mapMatrix_apply, Matrix.transpose_map, map_ofNat,
+      Int.coe_castRingHom, ← hN] at h
+    rw [hB, Matrix.transpose_smul, Matrix.smul_mul, Matrix.mul_smul, Matrix.smul_mul, h,
+      smul_smul, ← mul_inv, Real.mul_self_sqrt (by norm_num)]
+    ext i j
+    simp [Matrix.ofNat_apply, Matrix.one_apply]
+  have hrow (i : Fin 24) : (basisVector i).ofLp = B i := by
+    ext j
+    simp [hB, div_eq_inv_mul, -basisCoordinateMatrix_apply]
+  have hinner (j : Fin 24) : ⟪z, basisVector j⟫_ℝ = (B *ᵥ z.ofLp) j := by
+    simp [PiLp.inner_apply, Matrix.mulVec, dotProduct, ← hrow, mul_comm]
+  apply WithLp.ofLp_injective
+  calc (∑ i, (∑ j, ⟪z, basisVector j⟫_ℝ * (gramCertificate j i : ℝ)) • basisVector i).ofLp
+      = (B *ᵥ z.ofLp) ᵥ* N ᵥ* B := by
+        simp only [WithLp.ofLp_sum, WithLp.ofLp_smul, hrow, hinner, Matrix.vecMul_eq_sum]
+        rfl
+    _ = z.ofLp ᵥ* (Bᵀ * N * B) := by
+        rw [← Matrix.vecMul_transpose, Matrix.vecMul_vecMul, Matrix.vecMul_vecMul,
+          Matrix.mul_assoc]
+    _ = z.ofLp := by rw [hBN, Matrix.vecMul_one]
 
 /-! ### The span of the basis vectors -/
+
+/- Both inclusions rest on finite certificates checked by kernel evaluation.
+
+* Each permuted row `(coordPerm basisCoordPerm).symm bᵢ` is `a / √8` for an integer vector `a`
+  satisfying the residue-class condition `IsLeechIntegralCoordinate TauCeti.BinaryGolay.code a`
+  (`isLeechIntegralCoordinate_row`), so it lies in the lattice; hence the span of the `bᵢ` is
+  contained in the permuted lattice.
+* Conversely, the Gram matrix `M Mᵀ / 8` of the `bᵢ` has the integral inverse
+  `N = 8 (M Mᵀ)⁻¹ = gramCertificate`, and `Mᵀ N M = 8`.  This gives the expansion
+  `z = ∑ᵢ (∑ⱼ ⟪z, bⱼ⟫ Nⱼᵢ) bᵢ` for every `z ∈ ℝ^24` (`sum_inner_basisVector`).  If `z` is a
+  permuted lattice vector, every `⟪z, bⱼ⟫` is the Leech form of two lattice vectors and hence an
+  integer, so the coefficients are integers. -/
 
 /-- A vector `x` of `ℝ^24` lies in the Euclidean Leech lattice if and only if its permuted copy
 `coordPerm basisCoordPerm x` is an integer combination of the published basis vectors. -/
@@ -265,17 +297,11 @@ theorem mem_lattice_iff_coordPerm_mem_span (x : EuclideanSpace ℝ (Fin 24)) :
     exact Submodule.smul_mem _ _ (Submodule.subset_span ⟨i, rfl⟩)
   · intro hx
     -- Every vector of the span is carried into the lattice by the inverse permutation.
-    have key : ∀ z ∈ Submodule.span ℤ (Set.range basisVector),
-        (coordPerm basisCoordPerm).symm z ∈ lattice := by
-      intro z hz
-      induction hz using Submodule.span_induction with
-      | mem z hz =>
-        obtain ⟨i, rfl⟩ := hz
-        exact coordPerm_symm_basisVector_mem_lattice i
-      | zero => rw [map_zero]; exact lattice.zero_mem
-      | add u w _ _ hu hw => rw [map_add]; exact lattice.add_mem hu hw
-      | smul n u _ hu => rw [map_zsmul]; exact lattice.smul_mem n hu
-    simpa only [LinearIsometryEquiv.symm_apply_apply] using key _ hx
+    have key := (Submodule.image_span_subset
+      ((coordPerm basisCoordPerm).symm.toLinearEquiv.toLinearMap.restrictScalars ℤ)
+      (Set.range basisVector) lattice).2
+        (Set.forall_mem_range.2 coordPerm_symm_basisVector_mem_lattice)
+    simpa using key ⟨_, hx, rfl⟩
 
 /-- After a coordinate permutation, the published rows span exactly the Euclidean Leech
 lattice. -/
