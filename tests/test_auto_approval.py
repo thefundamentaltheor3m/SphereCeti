@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools/project'))
 from sphereceti.auto_approval import auto_approval, glob, proof_paths, pull_files
 from sphereceti.config import ConfigError, parse_policy, parse_project, resource_text
 from sphereceti.merge_checks import WORKFLOW
-from sphereceti.merge_observation import Reader
+from sphereceti.merge_observation import GATES, Reader
 from sphereceti.review_post import GitHub
 from sphereceti.review_records import RecordError
 from sphereceti.worker_checks import HUMAN_SCOPE
@@ -128,7 +128,16 @@ class Harness:
                             diff_base=self.tooling, dependency_digest=hashlib.sha256(
                                 (self.repo / 'lake-manifest.json').read_bytes()).hexdigest())
         self.comments = [comment(self.context, actor=REVIEWER)[0]]
+        # GitHub's own review gates (the controller's GATES query): approved, every thread resolved.
+        self.review_decision, self.threads, self.gate_head = 'APPROVED', [{'isResolved': True}], None
         self.calls = []
+
+    def gates(self, payload):
+        assert payload == {'query': GATES, 'variables': {'owner': REPO.split('/')[0], 'name': REPO.split('/')[1],
+                                                         'number': 1}}, payload
+        return {'data': {'repository': {'pullRequest': {
+            'number': 1, 'headRefOid': self.gate_head or self.head, 'reviewDecision': self.review_decision,
+            'reviewThreads': {'pageInfo': {'hasNextPage': False}, 'nodes': deepcopy(self.threads)}}}}}
 
     def github_files(self):
         out = git(self.repo, 'diff', '--name-status', '-M', self.tooling, self.head)
@@ -144,6 +153,9 @@ class Harness:
         return files
 
     def respond(self, endpoint, *, payload=None, paginate=False, method=None):
+        if endpoint == 'graphql' and method is None:
+            self.calls.append(endpoint)
+            return self.gates(payload)  # The one fixed read-only query.
         assert payload is None and method is None, 'GET only'
         self.calls.append(endpoint)
         prefix = f'repos/{REPO}/'

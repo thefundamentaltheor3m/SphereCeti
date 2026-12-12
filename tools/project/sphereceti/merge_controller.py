@@ -22,6 +22,8 @@ from . import controller_halt
 from .carry_over import ApiSource, carry
 from .merge_activation import Activation, pages
 from .merge_checks import MERGE_MISSING, MERGE_STALE, TOOLING_ATTESTATION
+from .merge_observation import (ABSENT, NO_RESPONSE, READ_ATTEMPTS, READ_BACKOFF, SECONDARY_LIMIT, SECONDARY_WAIT,
+                                Changed, Unreadable, decision_facts, describe, differences, digest)
 from .merge_observation import Reader, pull
 from .review_records import RecordError
 from .worker_checks import SCOPE_FAILURE, STALE_TOOLING
@@ -65,6 +67,7 @@ class Writer:
     """
     def __init__(self, repository, token):
         self.repository, self._token, self.view, self.identity = repository, token, None, None
+        self.sleep, self.log = time.sleep, []  # the backend supplies its own sleep and read log
 
     def installation(self):
         """Identify the token by behaviour, never by format alone; cached for this run.
@@ -83,7 +86,7 @@ class Writer:
         elif len(token) > 4096 or not token.isascii() or any(c.isspace() or not c.isprintable() for c in token):
             reason = 'it is malformed (whitespace, control or non-ASCII characters, or over 4096 characters)'
         else:
-            try: value = self.call(INSTALLATION_PROBE)
+            try: value = self.read(INSTALLATION_PROBE)
             except RecordError: value = None
             repos = value.get('repositories') if isinstance(value, dict) else None
             if not isinstance(repos, list):
@@ -134,25 +137,58 @@ class Writer:
             message=re.sub(r'^gh: |\s*\(HTTP [0-9]{3}\)\s*$','',(response.stderr or '').strip().splitlines()[0]
                            if (response.stderr or '').strip() else '')[:200]
             if status: raise Rejected(status.group(1),message)
-            raise RecordError('merge-token request failed; result is unconfirmed')
+            failure=RecordError('merge-token request failed; result is unconfirmed')
+            failure.detail=' '.join((response.stderr or '').split())[:200]  # for a GET's retry decision only
+            raise failure
         if dispatch and not response.stdout.strip(): return {}  # GitHub answers a dispatch with 204.
         try:
             return json.loads(response.stdout)
         except ValueError as error:
             raise RecordError('merge-token request failed; result is unconfirmed') from error
 
+    def read(self, endpoint):
+        """A job-token GET, tried at most READ_ATTEMPTS times like the reader's reads: after a timeout, a
+        lost connection, a server error or a secondary rate limit. A write is never retried."""
+        attempts=[]
+        for attempt in range(1,READ_ATTEMPTS+1):
+            try: return self.call(endpoint)
+            except Rejected as refusal:
+                failure=refusal
+                retry=failure.status=='429' or (failure.status=='403' and SECONDARY_LIMIT.search(failure.message) is not None)
+                wait,status,kind=SECONDARY_WAIT,int(failure.status),'secondary rate limit' if retry else f'HTTP {failure.status}'
+            except RecordError as error:
+                failure,detail=error,getattr(error,'detail','')
+                server=re.search(r'HTTP (5[0-9]{2})\b',detail)
+                retry=(server is not None or NO_RESPONSE.search(detail) is not None or
+                       isinstance(failure.__cause__,(OSError,subprocess.SubprocessError,ValueError)))
+                wait,status=READ_BACKOFF[min(attempt,len(READ_BACKOFF))-1],int(server.group(1)) if server else None
+                kind=f'server error {status}' if server else 'connection'
+            entry={'read':f'GET {endpoint} (job token)','attempt':attempt,'error':str(failure),'status':status,'kind':kind}
+            if retry and attempt<READ_ATTEMPTS: entry['retry_in']=wait
+            self.log.append(entry);attempts.append(entry)
+            if not retry: raise failure
+            if attempt==READ_ATTEMPTS: raise Unreadable(endpoint,attempts) from failure
+            self.sleep(wait)
+
     def ruleset(self, rid):
         if type(rid) is not int or rid<=0: raise RecordError('invalid ruleset ID')
-        self.view=(rid,self.call(f'repos/{self.repository}/rulesets/{rid}'))
+        self.view=(rid,self.read(f'repos/{self.repository}/rulesets/{rid}'))
         return self.view[1]
 
     def refresh(self):
+        """The job token's installation and ruleset view, read again: Changed names what differs."""
         if (self.identity or {}).get('installation'):
-            repos = self.call(INSTALLATION_PROBE).get('repositories')
-            if not isinstance(repos, list) or [r.get('full_name') for r in repos] != [self.repository]:
-                raise RecordError('job-token installation changed')
-        if self.view is not None and self.call(f'repos/{self.repository}/rulesets/{self.view[0]}') != self.view[1]:
-            raise RecordError('job-token ruleset view changed')
+            repos = self.read(INSTALLATION_PROBE).get('repositories')
+            listed = [r.get('full_name') for r in repos] if isinstance(repos, list) else repos
+            if listed != [self.repository]:
+                raise Changed([('job-token installation', [self.repository], listed)])
+        if self.view is not None:
+            endpoint = f'repos/{self.repository}/rulesets/{self.view[0]}'
+            facts = lambda value: (decision_facts(self.repository, endpoint, None, value)
+                                   if isinstance(value, dict) else {'ruleset': value})
+            moved = differences(facts(self.view[1]), facts(self.read(endpoint)))
+            if moved:
+                raise Changed([(f'job-token {name}', old, new) for name, old, new in moved])
 
     def merge(self, number, head):
         if type(number) is not int or number<=0: raise RecordError('invalid PR number')
@@ -297,22 +333,72 @@ def classify(decision, approval):
     return 'merge',[]
 
 
+def gate_reasons(gates, head):
+    """GitHub's own review gates, which the ruleset enforces at merge time (merge_observation.review_gates).
+
+    Before a PUT, a merge candidate needs GitHub's review decision APPROVED and no unresolved review
+    thread, judged at the exact head: GitHub would refuse anything else, and an unexpected refusal halts
+    the controller (controller_halt). The formal approval (formal_approval) is still required as well.
+    """
+    reasons=[]
+    if gates['head']!=head:
+        reasons.append(f"GitHub's review gates describe head {str(gates['head'])[:12]}, not {head[:12]}")
+    if gates['unresolved_threads'] is None:
+        reasons.append('more than 100 review threads: their resolution cannot be read in one page')
+    elif gates['unresolved_threads']:
+        count=gates['unresolved_threads']
+        reasons.append(f"{count} unresolved review thread{'s' if count!=1 else ''}: the ruleset requires "
+                       'every thread resolved before merging')
+    if gates['review_decision']!='APPROVED':
+        reasons.append(f"GitHub's review decision is {gates['review_decision']!r}, not 'APPROVED'")
+    return reasons
+
+
+def changes(old, new):
+    """[(fact, old, new)] between two observations or two setups: each decision fact, then any other
+    field of the result. Equal facts give an equal decision, so another differing field fails closed."""
+    found=differences(old.get('facts') or {},new.get('facts') or {})
+    return found+[(key,old.get(key,ABSENT),new.get(key,ABSENT)) for key in sorted(set(old)|set(new))
+                  if key not in ('facts','fact_digest') and old.get(key,ABSENT)!=new.get(key,ABSENT)]
+
+
+def pending(number, error):
+    """A PR whose required fact stayed unreadable after its retries: neither a run failure nor a halt."""
+    return {'pr':number,'state':'pending','reason':str(error),'read':error.record()}
+
+
+def changed(number, moved):
+    """A PR whose decision facts changed: no merge in this run; a fresh decision is required."""
+    return {'pr':number,'state':'changed','reason':describe(moved),
+            'changes':[{'fact':name,'old':old,'new':new} for name,old,new in moved]}
+
+
 class Backend:
     def __init__(self,args,project,writer):
         self.args,self.project,self.writer=args,project,writer
-        self.activation=Activation(args,project,writer)
+        self.read_failures=[]  # every failed read attempt of this run, retried or final
+        if writer is not None:writer.sleep,writer.log=(lambda seconds:self.sleep(seconds)),self.read_failures
+        self.activation=Activation(args,project,writer,reader=self.reader)
         self.observer=None
+
+    def reader(self):
+        """A decision-fact reader that waits with this backend's sleep and clock (tests replace both)."""
+        return Reader(self.project.repository,decision=True,sleep=lambda seconds:self.sleep(seconds),
+                      clock=lambda:self.wall(),log=self.read_failures)
 
     def setup(self, applying, *, verify_executor=False):
         return self.activation.inspect(applying=applying,verify_executor=verify_executor)
 
-    def state(self, number): return pull(Reader(self.project.repository),self.project,number)
+    def state(self, number): return pull(self.reader(),self.project,number)
 
     def observation(self, number):
-        """The auto-approval decision under approved policy (never hypothetical) and a formal approval."""
+        """The auto-approval decision under approved policy (never hypothetical) and a formal approval.
+
+        `facts` are the decision facts of every read (merge_observation.decision_facts); reconcile
+        compares them, never whole responses, between this observation and the next."""
         args=copy(self.args);args.pr=number;args.assume_proof_paths=None
         if self.activation.policy is None: raise RecordError('no activation snapshot')
-        client=self.observer=Reader(self.project.repository)
+        client=self.observer=self.reader()
         decision=auto_approval(args,self.project,client=client)
         reviews=pages(client.call(f'repos/{self.project.repository}/pulls/{number}/reviews?per_page=100',paginate=True),'review')
         evidence=next((r['evidence'] for r in decision['requirements'] if r['id']=='review_inputs'),{})
@@ -321,15 +407,22 @@ class Backend:
         approval=formal_approval(reviews,decision['author']['identity'],decision['head'],
                                  self.activation.policy.approving_reviewers,carried)
         action,reasons=classify(decision,approval)
+        if action=='merge':
+            try: blocked=gate_reasons(client.gates(number),decision['head'])
+            except Unreadable: raise
+            except RecordError as error: blocked=[f"GitHub's review gates are unreadable: {error}"]
+            if blocked: action,reasons='blocked',blocked
         inputs=next((r['evidence'] for r in decision['requirements'] if r['id']=='review_inputs'),{})
         merge=decision.get('merge') or {}
+        facts=client.facts()
         return {'eligibility':'eligible' if action=='merge' else 'blocked','action':action,'head':decision['head'],
                 'base':decision['base'],'diff_base':decision.get('diff_base'),'tooling':decision['tooling'],
                 'reasons':reasons,'approval':approval['qualifying'],'decision_digest':decision['evidence_digest'],
                 # Measurement: which review input changed on main since the review, per PR.
                 'review_inputs':{k:inputs.get(k) for k in ('reviewed_at_main','changed_inputs','library_root_only',
                                                          'change_identical','unrelated_changes')},
-                'tested_tree':merge.get('tree'),'head_tree':merge.get('head_tree')}
+                'tested_tree':merge.get('tree'),'head_tree':merge.get('head_tree'),
+                'facts':facts,'fact_digest':digest(facts)}
 
     def refresh(self):
         self.observer.revalidate()
@@ -342,9 +435,10 @@ class Backend:
         created=self.writer.halt(int(run) if re.fullmatch(r'[1-9][0-9]*',run) else 0,number,head,refusal)
         return created.get('number') if isinstance(created,dict) else None
 
-    # The race probe's hold: bounded, polling GitHub's main through a GET-only reader.
+    # The race probe's hold: bounded, polling GitHub's main through a GET-only reader. `wall` is the
+    # reader's clock for a rate-limit reset when GitHub's Date header is missing.
     PROBE_WAIT, PROBE_POLL = 20*60, 15
-    clock, sleep = staticmethod(time.monotonic), staticmethod(time.sleep)
+    clock, sleep, wall = staticmethod(time.monotonic), staticmethod(time.sleep), staticmethod(time.time)
 
     def hold(self, main):
         """Wait until `commits/main` differs from `main`; the new main, or None after PROBE_WAIT seconds."""
@@ -356,13 +450,13 @@ class Backend:
         return None
 
     def main(self):
-        return Reader(self.project.repository).call(f'repos/{self.project.repository}/commits/{self.project.default_branch}')['sha']
+        return self.reader().call(f'repos/{self.project.repository}/commits/{self.project.default_branch}')['sha']
 
     def dispatch_refresh(self, number, head):
         return self.writer.dispatch_refresh(self.activation.checks['workflow_id'],number,head)
 
     def queue(self):
-        client=Reader(self.project.repository)
+        client=self.reader()
         pages=client.call(f'repos/{self.project.repository}/pulls?state=open&base=main&per_page=100',paginate=True)
         if not isinstance(pages,list) or not pages or any(not isinstance(p,list) for p in pages):
             raise RecordError('incomplete sweep inventory')
@@ -406,23 +500,32 @@ def reconcile(backend, numbers, *, applying=False, probe=None):
             result['probe']['refused']=why;result['state']='refused';return result
     dispatched=set()
     for number in numbers():
-        pr=backend.state(number)
-        if pr['merged'] is True or pr['state']=='closed':
-            result['results'].append({'pr':number,'state':'already_merged' if pr['merged'] else 'closed'});continue
-        if pr['draft'] is not False or pr.get('auto_merge') is not None:
-            result['results'].append({'pr':number,'state':'human_managed'});continue
-        first=backend.observation(number)
+        # A read that stays unreadable after its retries leaves this PR pending (merge_observation.Unreadable);
+        # facts that change during its observation leave it changed. Neither stops the other PRs.
+        try:
+            pr=backend.state(number)
+            if pr['merged'] is True or pr['state']=='closed':
+                result['results'].append({'pr':number,'state':'already_merged' if pr['merged'] else 'closed'});continue
+            if pr['draft'] is not False or pr.get('auto_merge') is not None:
+                result['results'].append({'pr':number,'state':'human_managed'});continue
+            first=backend.observation(number)
+        except Unreadable as error:
+            result['results'].append(pending(number,error));continue
+        except Changed as error:
+            result['results'].append(changed(number,error.changes));continue
         action=first.get('action')
         if action=='refresh_build':
             entry={'pr':number,'action':action,'head':first['head'],'reasons':first['reasons']}
             if not applying or number in dispatched:
                 entry.update(state='would_dispatch_refresh',note=f'would dispatch refresh for #{number}')
             else:
-                # The refresh is a write; confirm the same evidence once more, then dispatch exactly once.
-                second=backend.observation(number)
-                if second!=first:
-                    entry.update(state='changed',note='PR evidence changed before the refresh dispatch')
-                else:
+                # The refresh is a write; confirm the same decision facts once more, then dispatch exactly once.
+                try: moved=changes(first,backend.observation(number))
+                except Unreadable as error: entry.update(pending(number,error));moved=None
+                except Changed as error: moved=error.changes
+                if moved:
+                    entry.update(changed(number,moved),note='PR evidence changed before the refresh dispatch')
+                elif moved is not None:
                     dispatched.add(number)
                     try:
                         backend.dispatch_refresh(number,first['head'])
@@ -438,12 +541,18 @@ def reconcile(backend, numbers, *, applying=False, probe=None):
             result['results'].append(entry);continue
         if not applying:
             result['results'].append({'pr':number,'state':'would_merge','action':action,'head':first['head']});continue
-        fresh_setup=backend.setup(True)
-        second=backend.observation(number)
-        if (fresh_setup != setup or fresh_setup.get('ready') is not True or
-                fresh_setup.get('merging_requested') is not True or
-                fresh_setup.get('executor_verified') is not True or second != first):
-            result['results'].append({'pr':number,'state':'changed','reason':'policy, protection, identity or PR evidence changed'})
+        try:
+            fresh_setup=backend.setup(True)
+            moved=changes(setup,fresh_setup)+changes(first,backend.observation(number))
+        except Unreadable as error:
+            result['results'].append(pending(number,error));continue
+        except Changed as error:
+            moved=error.changes
+        if (moved or fresh_setup.get('ready') is not True or fresh_setup.get('merging_requested') is not True or
+                fresh_setup.get('executor_verified') is not True):
+            # Policy, protection, identity or PR evidence changed: a fresh decision is required, in a new run.
+            result['results'].append(changed(number,moved) if moved else
+                                     {'pr':number,'state':'changed','reason':'policy, protection, identity or PR evidence changed'})
             result['state']='revalidation_required';return result
         # The executor lands only a tree it can prove was tested: GitHub must enforce up-to-date heads, and
         # this head must be exactly the tested merge (it contains current main). Otherwise it refuses.
@@ -451,7 +560,15 @@ def reconcile(backend, numbers, *, applying=False, probe=None):
                 not first.get('tested_tree') or first.get('tested_tree')!=first.get('head_tree')):
             result['results'].append({'pr':number,'state':'refused','reason':ENFORCEMENT})
             result['state']='refused';return result
-        backend.refresh()  # Last live read of head/base, review revocations, checks, stop switch and protections.
+        try: backend.refresh()  # Last live read of head/base, review revocations, checks, stop switch and protections.
+        except Unreadable as error:
+            result['results'].append(pending(number,error));continue
+        except Changed as error:
+            result['results'].append(changed(number,error.changes))
+            result['state']='revalidation_required';return result
+        # The digests of the decision facts that the final check confirmed, in the run's evidence.
+        result['final_check']={'pr':number,'head':first['head'],'fact_digest':first.get('fact_digest'),
+                               'setup_digest':setup.get('evidence_digest')}
         if probe=='race':
             # The final eligibility check has passed. Only now may main move; then the same PUT follows.
             final={'action':'merge','main':first['tooling'],'tested_tree':first.get('tested_tree'),'head':first['head']}
@@ -536,13 +653,19 @@ def run(args,project):
                 found=backend.observation(args.pr)
                 report['candidate']={'pr':args.pr,'state':found['action'],**{k:found[k] for k in ('action','head','base','reasons')}}
                 if found['action']=='refresh_build': report['candidate']['note']=f'would dispatch refresh for #{args.pr}'
-            return report
+            return logged(report,backend)
         if args.pr is not None and args.pr<=0: raise RecordError('PR number must be positive')
         probe=getattr(args,'probe',None)
         if probe is not None and (args.pr is None or not args.apply):
             raise RecordError('--probe race needs --pr N and --apply')
-        return reconcile(backend,(lambda:[args.pr]) if args.pr is not None else backend.queue,applying=args.apply,
-                         probe=probe)
+        return logged(reconcile(backend,(lambda:[args.pr]) if args.pr is not None else backend.queue,
+                                applying=args.apply,probe=probe),backend)
+
+
+def logged(report, backend):
+    """Every failed read attempt of the run (endpoint, attempt, status, error), retried or final."""
+    if getattr(backend,'read_failures',None): report['read_failures']=list(backend.read_failures)
+    return report
 
 
 def add_parser(commands):

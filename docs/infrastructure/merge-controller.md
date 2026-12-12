@@ -124,6 +124,12 @@ A PR is eligible only when every item holds:
 - **Formal approval:** an opted-in maintainer (`approving_reviewers`), not the PR author, has a latest review
   of APPROVE on the exact head (`commit_id`). The maintainer has a maintainer association. No
   reviewer has an outstanding change request. Comments do not change a reviewer's state.
+- **GitHub's review gates:** for a PR that passes everything above, one fixed read-only GraphQL
+  query (`merge_observation.GATES`) reads GitHub's own `reviewDecision` and review threads at the
+  exact head. The decision must be `APPROVED` and no thread may be unresolved. The ruleset requires
+  both, so GitHub would refuse such a PUT, and an unexpected refusal halts the controller. The
+  controller blocks it first: `1 unresolved review thread: the ruleset requires every thread
+  resolved before merging`, or `GitHub's review decision is 'REVIEW_REQUIRED', not 'APPROVED'`.
 
 An all-green record without the formal review, as `sphereceti review --no-approve` posts it, leaves
 the PR open with `no qualifying approval`. A formal approval without the decision's evidence does
@@ -503,12 +509,13 @@ current PR state again for each candidate. Already merged/closed PRs are no-ops;
 human auto-merge requests are left alone. The shared observer also rejects an auto-merge request
 created while a candidate is being assessed.
 
-For an eligible candidate in apply mode, the controller obtains setup and full observation twice.
-Changed head, integration base, review/contest, formal approval, policy, protection, job-token
-view, workflow, or check evidence requires a new run. It refreshes all consumed observer and activation API responses
-immediately before the PUT. The request's `sha` binds it to the exact reviewed head; strict server
-checks and the non-bypassing job token protect against a base advancement between the last read
-and the request.
+For an eligible candidate in apply mode, the controller obtains setup and full observation twice,
+then reads every consumed observer and activation response once more immediately before the PUT.
+Each comparison is of decision facts ([below](#retried-reads-and-decision-facts)), never of whole
+responses. A changed head, integration base, review record or contest, formal approval, review
+gate, policy, protection, job-token view, workflow, halt or check fact requires a new run. The
+request's `sha` binds it to the exact reviewed head; strict server checks and the non-bypassing job
+token protect against a base advancement between the last read and the request.
 GitHub has no atomic transaction spanning all these reads and the merge. An emergency switch change
 cannot recall an already in-flight merge; credential revocation/workflow shutdown is the operational
 stop for that boundary. Administrators remain responsible for preserving server protection.
@@ -518,6 +525,56 @@ controller rereads the PR and verifies the observed head and merge commit. A mat
 response is `merged`; an ambiguous response followed by a matching merged PR is `merged_observed`
 without claiming who performed it. Otherwise the outcome is `unconfirmed`. There is no blind PUT
 retry and no next candidate using the old base. The next scheduled run starts with fresh main.
+
+### Retried reads and decision facts
+
+On 2026-12-10, two dispatched runs refused #199, which was eligible: 10/10, formally approved,
+trusted checks green and current with main. Run
+[48644672514](https://github.com/thefundamentaltheor3m/SphereCeti/actions/runs/48644672514) ended
+`GitHub evidence changed during observation; run it again`, and run
+[48646342637](https://github.com/thefundamentaltheor3m/SphereCeti/actions/runs/48646342637) ended
+`GitHub refresh failed; observation is incomplete`. A third run, at a quiet moment, merged it. The
+end-of-observation refresh read every recorded endpoint again and required byte-identical answers.
+It failed the whole run on any re-read error, and neither message said which read failed or what
+changed. The trusted sweep runs about every five minutes, writing labels and, through the builds
+it starts, statuses. A push to any branch changes the repository's `pushed_at`, which the setup
+read. Either could have caused the first refusal, but the logs do not show which.
+
+- **Retries.** Every read of the controller's readers (`merge_observation.Reader`) is tried at most
+  three times. A timeout, a lost connection, an unparseable response, an HTTP 5xx or a secondary
+  rate limit is retried after 5 s, then 15 s. A delay that GitHub names takes precedence:
+  `Retry-After`, or `x-ratelimit-reset` once `x-ratelimit-remaining` is 0. A secondary limit
+  without one waits 60 s. A named delay over 120 s, such as a primary limit resetting in an hour,
+  is not waited out: the read is reported at once. Any other HTTP status is GitHub's definite
+  answer and is not retried. The job token's two GETs (installation probe and ruleset view) retry
+  the same way. Waits use the backend's injectable `sleep` and clock. The reads use `gh api
+  --include`, so a failed read carries GitHub's status and headers. Every failed attempt, retried
+  or final, is listed in the run's `read_failures`: the read, attempt, HTTP status, error and the
+  delay before the next attempt.
+- **Pending.** A required read that still fails leaves that PR `pending`. Its `reason` and `read`
+  name the endpoint, the error, the status and the number of attempts. A pending PR is neither a
+  run failure nor a halt: the run continues with the next PR and exits 0. A setup or sweep-listing
+  read that still fails ends the run (exit 2) with the same detail, since no PR can be decided.
+- **Decision facts.** Each response is reduced to the fields the decision reads, through the same
+  parsing the decision uses (`merge_observation.decision_facts`;
+  [table](merge-observation.md#reads-retries-and-decision-facts)). Revalidation reads again and
+  compares these facts only. A label edit, an unrelated comment, an `updated_at`, another status
+  context, a COMMENTED review, another bot PR, or another PR's activity does not count. A response
+  with no extractor is one fact holding the whole response, and a re-read that the decision's
+  parsing would reject is a change.
+- **Changed.** Any differing fact stops this PR with `changed`, and the run with
+  `revalidation_required`. Its `reason` reads `changed: <fact>: <old> → <new>` (for example
+  `changed: trusted status trusted-build: state: success → failure`), and `changes` holds the full
+  values. A fresh decision is required, so nothing merges in this run. A change during a PR's first
+  observation marks only that PR `changed`, and the run goes on to the next PR.
+- **Evidence.** Each observation keeps `facts` and their `fact_digest`, and the setup keeps its
+  `facts`, with `evidence_digest` over them. A run that passes its final check records
+  `final_check` with the PR, head, `fact_digest` and setup digest.
+- **The PUT.** It is never retried. If its answer is unclear (a timeout, a 5xx, a reset
+  connection), the PR is read back with the same retries before anything else. The reconciliation
+  (`merged`, `merged_observed`, `unconfirmed`) and the halt after `rejected_unexpected` are
+  unchanged. The race probe's final check is this last fact revalidation; its hold and proof
+  criteria are unchanged.
 
 GitHub is the durable lifecycle authority. Restart or duplicate events inspect current PR state;
 local plans/receipts are never replayed as permission. No state branch, archive, persistent queue,
@@ -545,7 +602,14 @@ rejection, the live ruleset shape (`tests/ruleset_fixture.py`) and its
 human route, multiple, inactive or foreign rulesets, missing rules, unknown rule types, truncated
 inventories, the classic path, concurrent head/base/policy changes, review revocation, final
 refresh failure, restart, duplicate events, human-managed PRs, ambiguous responses, and lock
-contention. Installed wheel/source tests run diagnostics and disabled apply/sweep paths from a
-foreign cwd against fake GitHub. No test invokes a real merge or provider.
+contention. `ObservationFactTests` run the real decision through `Backend`. A transient error on a
+first read is retried and the PR merges. Three failures leave the PR pending, with the endpoint and
+error recorded, and send no PUT. `Retry-After` is honoured, and a far primary-limit reset is
+reported without waiting. Irrelevant edits, between the observations or before the final check,
+still merge. Each decision fact, changed before the final check, blocks with `changed: <fact>`, and
+the fact set must equal the tested one. An unclear PUT is read back with retries, with no second
+PUT. The halt and the race probe work as before. Installed wheel/source tests run diagnostics and
+disabled apply/sweep paths from a foreign cwd against fake GitHub. No test invokes a real merge or
+provider.
 
 See [tracking issue #23](https://github.com/thefundamentaltheor3m/SphereCeti/issues/23) for review order, prerequisites and landing status. All infrastructure lands before roadmap #1.

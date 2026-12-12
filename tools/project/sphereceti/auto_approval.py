@@ -25,7 +25,7 @@ from .local_review import DOCUMENTS, RUBRICS
 from .carry_over import (NOT_REVIEW_INPUTS, ROOT_MODULE, SPEC_DOCUMENTS, GitSource, digest, input_category,
                          rows)
 from .merge_checks import TOOLING_ATTESTATION, assess_merge, latest_statuses, timestamp
-from .merge_observation import Reader, collect
+from .merge_observation import Reader, collect, evidenced, failures
 from .review_records import RecordError, collect_records
 from .worker_checks import HUMAN_SCOPE, STALE_BASE
 
@@ -403,7 +403,7 @@ def auto_approval(args, project, *, client=None):
     assumed = list(args.assume_proof_paths or [])
     if assumed:
         proof_paths(None, assumed)  # Reject a malformed hypothesis before any read.
-    client = client or Reader(project.repository)
+    client = client or Reader(project.repository, decision=True)
     ev = {}
 
     def review_needed(scope, ev):
@@ -421,12 +421,12 @@ def auto_approval(args, project, *, client=None):
         proof = proof_paths(ev['policy'], assumed)
         result = stopped(ev, proof, 'paths', str(error))
         client.revalidate()
-        return digested(result)
+        return failures(digested(evidenced(result, client)), client)
     if ev['missing']:
         proof = proof_paths(None, assumed)
         result = stopped(ev, proof, 'policy', 'approved main lacks ' + ', '.join(ev['missing']))
         client.revalidate()
-        return digested(result)
+        return failures(digested(evidenced(result, client)), client)
     comments = ev['comments'] if 'comments' in ev else client.comments(project.repository, args.pr)
     if isinstance(ev.get('run'), dict):
         ev['main_update'] = main_update(client, project.repository, project.default_branch)
@@ -441,7 +441,7 @@ def auto_approval(args, project, *, client=None):
     result['check_policy_digest'] = ev['check_policy_digest']
     result['merge'] = ev['merge']
     client.revalidate()
-    return digested(result)
+    return failures(digested(evidenced(result, client)), client)
 
 
 def digested(result):

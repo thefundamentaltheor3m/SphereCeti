@@ -51,7 +51,11 @@ elif endpoint==prefix+'/actions/workflows/ci.yml/runs?branch=main&event=push&per
       'head_branch':'main','head_sha':s['tooling'],'repository':{'full_name':repo},'event':'push',
       'created_at':'2026-01-01T00:00:00Z','status':'completed','conclusion':'success'}]}
 else:raise AssertionError(endpoint)
-path.write_text(json.dumps(s));print(json.dumps(out))
+path.write_text(json.dumps(s))
+# The reader asks for `--include` (status line and headers, one block per page), as `gh api` prints it.
+if '--include' in a:sys.stdout.write('\n'.join('HTTP/2.0 200 OK\r\nContent-Type: application/json\r\n\r\n'+json.dumps(p)
+                                            for p in (out if '--paginate' in a else [out])))
+else:print(json.dumps(out))
 ''')
         fake.chmod(0o755)
         (self.foreign / 'policy/lifecycle.toml').write_text('labels_enabled=true\nwriter_user_id=99\n')

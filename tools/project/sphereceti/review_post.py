@@ -22,12 +22,66 @@ class HTTPError(RecordError):
         self.status = status
 
 
+class ReadFailure(RecordError):
+    """One read attempt that failed: GitHub's status and response headers when a response arrived.
+
+    `kind` is `http` (a response with `status`), `timeout`, `connection` (no response) or
+    `invalid` (an unparseable response). Whether to retry is the caller's decision.
+    """
+
+    def __init__(self, message, *, status=None, headers=None, kind="http"):
+        super().__init__(message)
+        self.status, self.headers, self.kind = status, dict(headers or {}), kind
+
+
+STATUS_LINE = re.compile(r"HTTP/[0-9.]+ ([0-9]{3})[^\n]*\n")
+NEXT_STATUS = re.compile(r"(?m)^HTTP/[0-9.]+ [0-9]{3}")
+
+
+def responses(text):
+    """[(status, headers, body)] from `gh api --include` output: one block per page.
+
+    A JSON body is parsed; any other body (e.g. a proxy's HTML error page) is None. Header names
+    are lower-cased. Raises ValueError when the output is not a sequence of such blocks.
+    """
+    found, at, decoder = [], 0, json.JSONDecoder()
+    while at < len(text):
+        line = STATUS_LINE.match(text, at)
+        if not line:
+            raise ValueError("expected an HTTP status line")
+        headers, at = {}, line.end()
+        while at < len(text):  # header lines up to the first empty line
+            stop = text.find("\n", at)
+            row, at = (text[at:], len(text)) if stop == -1 else (text[at:stop], stop + 1)
+            row = row.rstrip("\r")
+            if not row:
+                break
+            name, colon, value = row.partition(":")
+            if colon:
+                headers[name.strip().lower()] = value.strip()
+        nxt = NEXT_STATUS.search(text, at)
+        try:
+            body, stop = decoder.raw_decode(text, at)
+        except ValueError:
+            body, stop = None, nxt.start() if nxt else len(text)
+        found.append((int(line.group(1)), headers, body))
+        at = stop
+        while at < len(text) and text[at] in " \r\n\t":
+            at += 1
+    return found
+
+
 class GitHub:
     concurrent = True  # independent `gh api` subprocesses; the queue's reads may run in parallel
+    # Set by merge_observation.Reader: one attempt per read, reporting GitHub's status and rate-limit
+    # headers on failure (ReadFailure), so that the reader itself decides on retries and delays.
+    read_headers = False
 
     def call(self, endpoint, *, payload=None, paginate=False, method=None):
         if method not in (None, "PATCH", "PUT") or (method and payload is None):
             raise RecordError("unsupported GitHub method")
+        if self.read_headers and method is None and (payload is None or endpoint == "graphql"):
+            return self.read_once(endpoint, payload, paginate)
         command = ["gh", "api", "--hostname", "github.com", endpoint]
         if paginate:
             command += ["--paginate", "--slurp"]
@@ -57,6 +111,42 @@ class GitHub:
         except ValueError as error:
             raise RecordError("GitHub returned invalid JSON") from error
         return value
+
+    def read_once(self, endpoint, payload, paginate):
+        """One `gh api --include` read (a GraphQL query is a read too): the parsed body, or for
+        `paginate` the list of page bodies as `--slurp` gives it. A failure raises ReadFailure with
+        the failing response's status and headers, so Retry-After and the rate-limit reset are known."""
+        command = ["gh", "api", "--hostname", "github.com", endpoint, "--include"]
+        if paginate:
+            command.append("--paginate")
+        if payload is not None:
+            command += ["--method", "POST", "--input", "-"]
+        try:
+            result = subprocess.run(command, input=json.dumps(payload) if payload is not None else None,
+                                    capture_output=True, text=True, timeout=60)
+        except subprocess.TimeoutExpired as error:
+            raise ReadFailure("no response within 60 seconds", kind="timeout") from error
+        except (FileNotFoundError, PermissionError) as error:  # no usable gh: retrying cannot help
+            raise ReadFailure(f"gh could not run ({type(error).__name__})", kind="connection") from error
+        except (OSError, subprocess.SubprocessError) as error:
+            raise ReadFailure(f"the request could not be made ({type(error).__name__})", kind="connection") from error
+        try:
+            blocks = responses(result.stdout)
+        except ValueError:
+            blocks = None
+        stderr = (result.stderr or "").strip()
+        detail = re.sub(r"^gh: |\s*\(HTTP [0-9]{3}\)$", "", stderr.splitlines()[0] if stderr else "")[:200]
+        if result.returncode:
+            if blocks:
+                status, headers, _ = blocks[-1]
+                raise ReadFailure(detail or f"HTTP {status}", status=status, headers=headers)
+            raise ReadFailure(detail or "no response", kind="connection")
+        if not blocks or any(status >= 300 or body is None for status, _, body in blocks) or (
+                not paginate and len(blocks) != 1):
+            raise ReadFailure("GitHub returned an unreadable response", kind="invalid",
+                              status=blocks[-1][0] if blocks else None, headers=blocks[-1][1] if blocks else None)
+        bodies = [body for _, _, body in blocks]
+        return bodies if paginate else bodies[0]
 
     def comments(self, repository, pr):
         pages = self.call(f"repos/{repository}/issues/{pr}/comments?per_page=100", paginate=True)
