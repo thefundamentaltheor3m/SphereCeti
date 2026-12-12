@@ -239,17 +239,70 @@ def object_source(local: Path | None, cache: Path, url: str, commits, local_only
         subprocess.run(["git", "init", "--bare", "--quiet", str(cache)], check=True,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=git_environment())
     for commit in commits:
-        try:
-            exact_commit(cache, commit)
-        except GateError:
-            command = ["git", "-c", "credential.helper=", "-c", "core.hooksPath=/dev/null",
-                       "-C", str(cache), "fetch", "--quiet", "--no-tags", "--no-recurse-submodules"]
-            if shallow:
-                command.append("--depth=1")
-            subprocess.run([*command, url, commit], check=True, timeout=300,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=git_environment())
+        if not has_commit(cache, commit):
+            fetch(cache, url, commit, shallow=shallow)
             exact_commit(cache, commit)
     return cache
+
+
+def fetch(repo: Path, url: str, source: str, *, shallow=False):
+    """One explicit fetch of an exact commit or one refspec, without credential helpers, hooks,
+    tags or submodules. Reads afterwards never fetch lazily (git_environment)."""
+    command = ["git", "-c", "credential.helper=", "-c", "core.hooksPath=/dev/null",
+               "-C", str(repo), "fetch", "--quiet", "--no-tags", "--no-recurse-submodules"]
+    if shallow:
+        command.append("--depth=1")
+    subprocess.run([*command, url, source], check=True, timeout=300,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=git_environment())
+
+
+def has_commit(repo: Path, commit: str) -> bool:
+    try:
+        exact_commit(repo, commit)
+    except GateError:
+        return False
+    return True
+
+
+def pull_source(local: Path | None, cache: Path, url: str, number: int, refs: dict) -> Path:
+    """The Git store holding PR `number`'s exact tooling, base and head commits.
+
+    A fork PR's head is in the base repository only under refs/pull/N/head, which a branch fetch
+    (such as the merge controller's checkout of main) never copies. An explicit local store is only
+    read: when it has the tooling and base but not the head, the source cache serves the PR instead,
+    and the head is fetched into it through that ref (pull_head).
+    """
+    tooling, head, base = (refs[k] for k in ("tooling", "head", "base"))
+    if local is not None:
+        object_source(local, cache, url, [tooling, base], False)
+        if has_commit(local, head):
+            return local
+    store = object_source(None, cache, url, [tooling, base], False)
+    pull_head(store, url, number, head)
+    return store
+
+
+def pull_head(cache: Path, url: str, number: int, head: str):
+    """Make PR `number`'s exact `head` present in the source cache through refs/pull/N/head.
+
+    For a fork's PR that is the only ref of the base repository that reaches the head. It is
+    fetched into the same ref of the cache and must name exactly `head`: a PR that moved after
+    GitHub reported `head` is an error, never another commit.
+    """
+    if type(number) is not int or number <= 0 or not isinstance(head, str) or not SHA.fullmatch(head):
+        raise ReviewError("a PR head needs a positive PR number and an exact full commit")
+    if has_commit(cache, head):
+        return
+    ref = f"refs/pull/{number}/head"
+    try:
+        fetch(cache, url, f"+{ref}:{ref}")
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+        raise ReviewError(f"could not fetch {ref} for the PR head {head[:12]}") from error
+    fetched = git(cache, "rev-parse", "--verify", f"{ref}^{{commit}}").decode().strip()
+    if fetched != head:
+        raise ReviewError(f"{ref} is {fetched[:12]}, not the PR head {head[:12]} that GitHub reported; "
+                          "the PR changed during the observation, so run it again")
+    exact_commit(cache, head)
 
 
 def materialize(repo: Path, entries: dict, destination: Path, remaining: list[int]):

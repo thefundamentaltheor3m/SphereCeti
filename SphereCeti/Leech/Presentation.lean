@@ -7,7 +7,7 @@ Authors: SphereCeti contributors
 module
 
 public import SphereCeti.Lattice.IntegralPresentation
-public import SphereCeti.Leech.Lattice
+public import SphereCeti.Leech.Lattice.Basic
 
 /-!
 # An integral presentation of the Euclidean Leech lattice
