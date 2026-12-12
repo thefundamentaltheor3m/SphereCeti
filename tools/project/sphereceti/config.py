@@ -108,6 +108,7 @@ class OperatorPreferences:
     provider: str = "none"
     budget_usd: float = 0
     storage: str = "~/.local/state/sphereceti"
+    auto_update: bool = False  # update a stale install from main and rerun, without asking (self_update)
 
 
 def parse_project(text: str) -> ProjectConfig:
@@ -176,11 +177,14 @@ def parse_policy(text: str) -> AutomationPolicy:
 
 def parse_operator(text: str) -> OperatorPreferences:
     data = tomllib.loads(text)
-    if set(data) - {"provider", "budget_usd", "storage"}:
-        raise ConfigError("operator preferences permit only provider, budget_usd, and storage; policy cannot be overridden")
+    if set(data) - {"provider", "budget_usd", "storage", "auto_update"}:
+        raise ConfigError("operator preferences permit only provider, budget_usd, storage, and auto_update; "
+                          "policy cannot be overridden")
     prefs = OperatorPreferences(**data)
     nonempty(prefs.provider, "provider")
     nonempty(prefs.storage, "storage")
+    if type(prefs.auto_update) is not bool:
+        raise ConfigError("auto_update: expected true or false")
     if type(prefs.budget_usd) not in (int, float) or not 0 <= prefs.budget_usd < float("inf"):
         raise ConfigError("budget_usd: expected a finite nonnegative number")
     return prefs

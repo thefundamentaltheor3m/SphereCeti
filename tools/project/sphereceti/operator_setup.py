@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """First-run review preferences and `sphereceti setup`.
 
-Preferences stay within the existing operator schema (provider, budget_usd, storage). Nothing
-here reads or changes repository policy, credentials or provider logins.
+Preferences stay within the operator schema (provider, budget_usd, storage, auto_update); setup
+asks only for the first two and keeps the others. Nothing here reads or changes repository
+policy, credentials or provider logins.
 """
 from __future__ import annotations
 
@@ -37,6 +38,8 @@ def render(prefs: OperatorPreferences) -> str:
     text = f"provider = {json.dumps(prefs.provider)}\nbudget_usd = {dollars(prefs.budget_usd)}\n"
     if prefs.storage != OperatorPreferences.storage:
         text += f"storage = {json.dumps(prefs.storage)}\n"
+    if prefs.auto_update:
+        text += "auto_update = true\n"
     if parse_operator(text) != prefs:  # the file must load back exactly as saved
         raise SetupError("preferences could not be saved faithfully")
     return text
@@ -96,7 +99,8 @@ def questions(current: OperatorPreferences, stdin, stderr, *, provider=None, bud
         stderr.write(BUDGET_NOTE + "\n")
         default = dollars(current.budget_usd) if current.budget_usd > 0 else DEFAULT_BUDGET
         budget = ask("Daily budget threshold in estimated USD", default, check_budget, stdin, stderr)
-    return OperatorPreferences(provider=provider, budget_usd=budget, storage=current.storage)
+    return OperatorPreferences(provider=provider, budget_usd=budget, storage=current.storage,
+                               auto_update=current.auto_update)
 
 
 def write_new(path: Path, text: str) -> None:

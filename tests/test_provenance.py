@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Which build is running (`--version`), is it approved main (`doctor`), and the review's notice."""
 from argparse import Namespace
-from contextlib import contextmanager, redirect_stdout
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -199,106 +200,111 @@ class DoctorTest(unittest.TestCase):
 
 
 class ReviewNoticeTest(unittest.TestCase):
+    """The review guard's own check of the prepared evidence (self_update.check_evidence), which
+    catches a stale install the command's first check missed (main moved, or GitHub was unreadable)."""
+
     def report(self, matches):
         return {'repository': 'thefundamentaltheor3m/SphereCeti', 'pr': 54, 'head': 'a' * 40, 'base': 'b' * 40,
                 'tooling': MAIN, 'tooling_approved': True, 'installed_tooling_matches_T': matches}
 
-    def run_guard(self, report):
-        events, sink = [], {}
+    def args(self, **flags):
+        return Namespace(**{'provider': None, 'codex_model': None, 'claude_model': None, 'kiro_model': None,
+                            'dry_run': False, 'post': True, 'no_post': False, 'post_default': True, **flags})
+
+    def run_guard(self, report, args=None, *, terminal=False, answer=None):
+        """(events, sink, questions): the claim and the provider call are events after the guard."""
+        events, sink, questions = [], {}, []
 
         @contextmanager
         def inner(args, report, policy, client):
+            events.append('claim posted')
             yield None
-        args = Namespace(provider=None, codex_model=None, claude_model=None, kiro_model=None, dry_run=False,
-                         post=True, no_post=False, post_default=True)
         with patch.object(provenance, 'installed', return_value={'kind': 'vcs', 'commit': NEWER,
-                                                                  'label': 'main@abc1234'}):
+                                                                  'label': 'main@abc1234'}), \
+                patch.dict('os.environ', {}, clear=False), \
+                patch('sys.stdin.isatty', return_value=terminal), patch('sys.stdout.isatty', return_value=terminal), \
+                patch('sphereceti.self_update.ask', side_effect=lambda: questions.append('asked') or answer), \
+                redirect_stderr(io.StringIO()) as stderr:
+            for name in ('SPHERECETI_UPDATED', 'SPHERECETI_AUTO_UPDATE'):
+                os.environ.pop(name, None)
             with announcing(OperatorPreferences(provider='codex'), events.append, sink, inner=inner)(
-                    args, report, None, None):
+                    args or self.args(), report, None, None):
                 events.append('provider called')
-        return events, sink
+        events.append(stderr.getvalue())
+        return events, sink, questions
 
-    def test_stale_tooling_is_announced_before_any_model_call(self):
-        events, sink = self.run_guard(self.report(False))
-        self.assertTrue(events[0].startswith('Review #54'))
-        self.assertEqual(events[1], 'Your sphereceti is not current main (installed main@abc1234, approved main '
+    def test_allow_advisory_announces_the_notice_before_any_model_call(self):
+        events, sink, questions = self.run_guard(self.report(False), self.args(allow_advisory=True), terminal=True)
+        self.assertEqual(events[0], 'claim posted')
+        self.assertTrue(events[1].startswith('Review #54'))
+        self.assertEqual(events[2], 'Your sphereceti is not current main (installed main@abc1234, approved main '
                                     f'90b0860): this review will be advisory, not official. Update with: {UPDATE}')
-        self.assertEqual(events[2], 'provider called')
-        self.assertEqual(sink['tooling_notice'], events[1])
+        self.assertEqual(events[3], 'provider called')
+        self.assertEqual(sink['tooling_notice'], events[2])
+        self.assertEqual(questions, [])
 
-    def run_prompted(self, answer, **flags):
-        events, calls = [], []
-        args = Namespace(provider=None, codex_model=None, claude_model=None, kiro_model=None, dry_run=False,
-                         post=True, no_post=False, post_default=True, **flags)
+    def test_off_a_terminal_a_stale_review_is_refused_before_the_claim(self):
+        from sphereceti.self_update import StaleInstall
+        # Off a terminal; and on one, a batch or a --json run, which never ask.
+        for args, terminal in ((self.args(), False), (self.args(new=True), True), (self.args(json=True), True)):
+            with self.subTest(args=args), self.assertRaises(StaleInstall) as refusal:
+                self.run_guard(self.report(False), args, terminal=terminal, answer=AssertionError)
+            self.assertFalse(refusal.exception.update)
+            message = str(refusal.exception)
+            self.assertIn('not run: Your sphereceti (main@abc1234) is not current approved main 90b0860, and the '
+                          'review tooling has changed', message)
+            self.assertIn(f'Nothing was claimed, run or posted. Update with:\n  {UPDATE}\n', message)
+            self.assertIn('--update (or SPHERECETI_AUTO_UPDATE=1)', message)
+            self.assertIn('--allow-advisory', message)
 
-        @contextmanager
-        def inner(args, report, policy, client):
-            events.append('claim posted')
-            yield None
-        with patch.object(provenance, 'installed', return_value={'kind': 'vcs', 'commit': NEWER,
-                                                                  'label': 'main@abc1234'}), \
-                patch('sys.stdin.isatty', return_value=True), patch('sys.stdout.isatty', return_value=True), \
-                patch('sphereceti.review_summary.ask', side_effect=lambda q: calls.append(q) or answer):
-            with announcing(OperatorPreferences(provider='codex'), events.append, {}, inner=inner)(
-                    args, self.report(False), None, None):
-                events.append('provider called')
-        return events, calls
+    def test_on_a_terminal_it_asks_to_update_before_the_claim(self):
+        from sphereceti.self_update import StaleInstall
+        with self.assertRaises(StaleInstall) as yes:
+            self.run_guard(self.report(False), terminal=True, answer=True)
+        self.assertTrue(yes.exception.update)  # the CLI updates and reruns once run_review has unwound
+        self.assertEqual(yes.exception.approved, MAIN)
+        with self.assertRaises(StaleInstall) as no:
+            self.run_guard(self.report(False), terminal=True, answer=False)
+        self.assertFalse(no.exception.update)
+        self.assertEqual(str(no.exception), f'not run; nothing was claimed, run or posted. Update with: {UPDATE} '
+                                            '(or pass --allow-advisory to review anyway, as advisory)')
 
-    def test_on_a_terminal_an_advisory_review_is_asked_for_first(self):
-        from sphereceti.local_review import ReviewError
-        with self.assertRaisesRegex(ReviewError, 'advisory review declined'):
-            self.run_prompted(False)
-        events, calls = self.run_prompted(True)
-        self.assertEqual(calls, ['Continue with an advisory review? [y/N] '])
-        # The notice and the question come before the claim; the plan line and the model call after.
-        self.assertTrue(events[0].startswith('Your sphereceti is not current main'))
-        self.assertEqual(events[1], 'claim posted')
-        self.assertTrue(events[2].startswith('Review #54'))
-        self.assertEqual(events[-1], 'provider called')
-        self.assertEqual(sum(e.startswith('Your sphereceti') for e in events), 1)
-        events, calls = self.run_prompted(False, allow_advisory=True)  # --allow-advisory: no question
-        self.assertEqual(calls, [])
-        self.assertEqual(events[-1], 'provider called')
-
-    def test_a_declined_advisory_review_claims_and_calls_nothing(self):
-        from sphereceti.local_review import ReviewError
+    def test_a_declined_update_claims_and_calls_nothing(self):
+        from sphereceti.self_update import StaleInstall
         events = []
 
         @contextmanager
         def inner(args, report, policy, client):
             events.append('claim posted')
             yield None
-        args = Namespace(provider=None, codex_model=None, claude_model=None, kiro_model=None, dry_run=False,
-                         post=True, no_post=False, post_default=True)
         with patch.object(provenance, 'installed', return_value={'kind': 'vcs', 'commit': NEWER,
                                                                   'label': 'main@abc1234'}), \
                 patch('sys.stdin.isatty', return_value=True), patch('sys.stdout.isatty', return_value=True), \
-                patch('sphereceti.review_summary.ask', return_value=False):
-            with self.assertRaises(ReviewError):
+                patch('sphereceti.self_update.ask', return_value=False), redirect_stderr(io.StringIO()) as stderr:
+            with self.assertRaises(StaleInstall):
                 with announcing(OperatorPreferences(provider='codex'), events.append, {}, inner=inner)(
-                        args, self.report(False), None, None):
+                        self.args(), self.report(False), None, None):
                     events.append('provider called')
-        self.assertEqual(len(events), 1)  # only the notice: no claim, no model call
-        self.assertTrue(events[0].startswith('Your sphereceti is not current main'))
+        self.assertEqual(events, [])  # no plan line, no claim, no model call
+        self.assertTrue(stderr.getvalue().startswith('Your sphereceti (main@abc1234) is not current approved main'))
 
-    def test_a_batch_or_a_non_terminal_run_continues_and_says_it_once(self):
-        events = []
-        args = Namespace(provider=None, codex_model=None, claude_model=None, kiro_model=None, dry_run=False,
-                         post=True, no_post=False, post_default=True, new=True)
+    def test_dry_runs_and_allow_advisory_batches_continue_and_say_it_once(self):
+        for args in (self.args(dry_run=True, new=True), self.args(allow_advisory=True, new=True)):
+            events = []
 
-        @contextmanager
-        def inner(args, report, policy, client):
-            yield None
-        with patch.object(provenance, 'installed', return_value={'kind': 'vcs', 'commit': NEWER,
-                                                                  'label': 'main@abc1234'}), \
-                patch('sys.stdin.isatty', return_value=True), patch('sys.stdout.isatty', return_value=True), \
-                patch('sphereceti.review_summary.ask', side_effect=AssertionError('a batch never asks')):
-            for _ in range(3):  # three batch items share the arguments
-                with announcing(OperatorPreferences(provider='codex'), events.append, {}, inner=inner)(
-                        args, self.report(False), None, None):
-                    events.append('provider called')
-        self.assertEqual(sum(e.startswith('Your sphereceti') for e in events), 1)
-        self.assertEqual(events.count('provider called'), 3)
+            @contextmanager
+            def inner(args, report, policy, client):
+                yield None
+            with self.subTest(args=args), \
+                    patch.object(provenance, 'installed', return_value={'kind': 'vcs', 'commit': NEWER,
+                                                                         'label': 'main@abc1234'}), \
+                    patch('sphereceti.self_update.ask', side_effect=AssertionError('never asks')):
+                for _ in range(3):  # three batch items share the arguments
+                    with announcing(OperatorPreferences(provider='codex'), events.append, {}, inner=inner)(
+                            args, self.report(False), None, None):
+                        events.append('provider called')
+            self.assertEqual(sum(e.startswith('Your sphereceti') for e in events), 1)
+            self.assertEqual(events.count('provider called'), 3)
 
     def test_current_tooling_or_unknown_evidence_adds_nothing(self):
         for matches in (True, None):
@@ -306,9 +312,12 @@ class ReviewNoticeTest(unittest.TestCase):
                 report = self.report(matches)
                 if matches is None:
                     del report['installed_tooling_matches_T']
-                events, sink = self.run_guard(report)
-                self.assertEqual(len(events), 2)
+                events, sink, questions = self.run_guard(report, terminal=True)
+                self.assertEqual(events[:3], ['claim posted', events[1], 'provider called'])
+                self.assertTrue(events[1].startswith('Review #54'))
+                self.assertEqual(events[3], '')  # nothing on stderr
                 self.assertIsNone(sink['tooling_notice'])
+                self.assertEqual(questions, [])
 
 
 if __name__ == '__main__':

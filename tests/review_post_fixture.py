@@ -76,7 +76,9 @@ print(json.dumps(out))
             if arg in ('--tooling','--base','--head'):i+=2;continue
             if arg!='--local-sources':command.append(arg)
             i+=1
-        return command
+        # The fixture's approved main is not this source tree, so these reviews are advisory by
+        # construction: they opt in, as a deliberate advisory review does (self_update.py).
+        return [*command,'--allow-advisory']
 
     def api(self):return json.loads(self.api_state.read_text())
 
@@ -89,7 +91,7 @@ print(json.dumps(out))
         launcher=super().command()[:3]
         targets=[str(t) for t in run] if isinstance(run,(list,tuple)) else [str(run)]
         return [*launcher,'review-publish',*targets,'--source-repo',str(self.repo),'--dependencies-dir',
-                str(self.deps),'--operator-config',str(self.operator),'--json',*extra]
+                str(self.deps),'--operator-config',str(self.operator),'--json','--allow-advisory',*extra]
 
     def publish(self,run,*extra):
         import subprocess

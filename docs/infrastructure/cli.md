@@ -15,7 +15,8 @@ The `sphereceti` command supplies project diagnostics and the adapters credited 
 | `review N --no-approve` | [Opted-in maintainers: review without submitting the GitHub approval](local-review.md#approvals-by-opted-in-maintainers) |
 | `review --force-claim` | [Advisory review-in-progress claims](local-review.md#review-in-progress-claims) |
 | `review --run-timeout SECONDS` | Whole-run limit, 60–7200 s (else `SPHERECETI_RUN_TIMEOUT`, else 1800); the review-in-progress claim lasts as long |
-| `review --allow-advisory` | Do not ask before a review that can only be advisory (installed sphereceti is not approved main) |
+| `review --update` | [If the installed sphereceti is not approved main, update it with uv and rerun, without asking](local-review.md#when-your-sphereceti-is-out-of-date) (also `SPHERECETI_AUTO_UPDATE=1`, or `auto_update = true`) |
+| `review --allow-advisory` | [Review anyway when the installed sphereceti is not approved main; the review is advisory](local-review.md#when-your-sphereceti-is-out-of-date) |
 | `review --quiet`, `reviews --quiet` | [No progress lines on stderr](local-review.md#progress-lines) |
 | `reviews --no-cache`, `review --no-cache` | [Read the whole queue fresh](local-review.md#how-the-queue-is-read) |
 | `merge-ready [--apply] [--limit N] [--wait-ci MIN] [--retarget-children]` | [Maintainers: update, approve and merge ready PRs one at a time (a dry run without `--apply`)](local-review.md#merge-ready-sweep-maintainers) |
@@ -78,13 +79,16 @@ file has the same Git blob ID at approved main T, resolved as `repos/{repo}/comm
 commits. An install that is behind main but whose tooling is unchanged is still current for
 reviews, and doctor says so. `--json` adds `installed` with `installed_commit`, `approved_main`,
 `behind_by`, `up_to_date` and `state`. With `--offline`, doctor prints only the installed build.
-A GitHub failure here reports `state = error` and does not change doctor's exit code. When the
-installed tooling is not approved main, `sphereceti review` says so before any model call:
-`Your sphereceti is not current main (installed main@X, approved main Y): this review will be
-advisory, not official. Update with: …`. On a terminal it then asks `Continue with an advisory
-review? [y/N]` before claiming the PR or calling a model; `--allow-advisory` skips the question.
-Runs off a terminal, `--json` runs and batches continue, and print the notice once per
-invocation.
+A GitHub failure here reports `state = error` and does not change doctor's exit code. If only the
+compare count fails, doctor still reports whether the tooling is current, without the count.
+
+When the installed tooling is not approved main, a review could only be advisory, so `sphereceti
+review` stops before any queue read, claim or model call. A single review on a terminal asks
+`Update sphereceti from main now and rerun? [Y/n]`, after discarding pasted input. Yes updates with
+uv and re-executes the same command. Batches, `--json` runs and runs off a terminal refuse and
+print the update command. `--update`, `SPHERECETI_AUTO_UPDATE=1` or `auto_update = true` update
+without asking; `--allow-advisory` reviews anyway, as advisory. `sphereceti reviews` and
+`sphereceti merge-ready` start with a one-line warning. See [When your sphereceti is out of date](local-review.md#when-your-sphereceti-is-out-of-date).
 
 Codex reviews use Sol 6.1 (`gpt-6.1-sol`) at an explicit `high` reasoning effort by default
 (`--codex-model`, `--codex-effort {low,medium,high,xhigh}`). Personal Codex configuration no

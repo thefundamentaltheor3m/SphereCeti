@@ -43,6 +43,8 @@ def add_parser(commands):
     p.add_argument("--operator-config", type=Path, help="operator preferences (default ~/.config/sphereceti/operator.toml)")
     p.add_argument("--source-repo", type=Path, help="read exact objects from this Git repository")
     p.add_argument("--dependencies-dir", type=Path, help="local Git dependency stores, named by manifest package")
+    p.add_argument("--allow-advisory", action="store_true",
+                   help="publish a run made with a sphereceti that was not approved main; its record is advisory")
     return p
 
 
@@ -88,11 +90,20 @@ def load_run(directory: Path, repository: str):
     return result, record, rendered
 
 
-def eligibility(result, record) -> list[str]:
-    """Only a run that `review --post` could have published, and that was not already published."""
+def eligibility(result, record, *, allow_advisory=False) -> list[str]:
+    """Only a run that `review --post` could have published, and that was not already published.
+
+    A run made with an install that was not approved main could only post an advisory record, so
+    it is refused unless --allow-advisory, as `review` refuses such a review (self_update.py)."""
     reasons = []
     if result.get("stop_reason") == "daily_budget":
         reasons.append(BUDGET_STOP_NOTE)
+    if result.get("installed_tooling_matches_T") is False and not allow_advisory:
+        from .provenance import UPDATE
+        reasons.append("the run was made with a sphereceti that was not approved main, so its record could only "
+                       "be advisory (no official record, no merge signal); update with "
+                       f"`{UPDATE.format(repository=record['repository'])}` and run a new review, "
+                       "or pass --allow-advisory to publish it as advisory")
     if result.get("source_mode") != "github":
         reasons.append("the run used local sources; only a live GitHub review can be published")
     if not result.get("tooling_approved"):
@@ -181,7 +192,7 @@ def publish_saved(args, project, prefs, *, client=None) -> dict:
     report = {"schema": "sphereceti.review-publish/v1", "run": str(directory), "repository": record["repository"],
               "pr": record["pr"], "head": record["head"], "record_id": record["record_id"],
               "completion": record["completion"], "advisory": record["advisory"], "merge_eligible": False}
-    reasons = eligibility(result, record)
+    reasons = eligibility(result, record, allow_advisory=getattr(args, "allow_advisory", False))
     if reasons:
         raise PublishRefused(reasons)
     client = client or GitHub()
