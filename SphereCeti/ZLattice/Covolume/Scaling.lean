@@ -6,24 +6,19 @@ Authors: SphereCeti contributors
 
 module
 
-public import SphereCeti.Analysis.InnerProductSpace.PiL2
 public import TauCeti.Algebra.Module.ZLattice.Scaling
 
 /-!
-# The period lattice of a periodic repetition
+# The covolume of a scaled integer lattice
 
 For `c : ℝ`, the scaled integer vectors `c z` with `z : ι → ℤ` form the `ℤ`-submodule
 `c ℤ^ι = c • span ℤ (Set.range (EuclideanSpace.basisFun ι ℝ).toBasis)` of `EuclideanSpace ℝ ι`,
 a full-rank lattice for `c ≠ 0`.  Its covolume is `|c|ⁿ` in dimension `n`, for every real `c`.
-The periodic repetition `S.periodicRepetition c` of a set `S` is the union of the cosets
-`s + c ℤ^ι` for `s ∈ S`.  These are the period lattice and the orbits of the periodic packing
-obtained by repeating the centers in a box.
+It is the period lattice of the periodic packing obtained by repeating the centers in a box.
 
 ## Main statements
 
 * `EuclideanSpace.covolume_smul_span_basisFun`: `c ℤ^ι` has covolume `|c|ⁿ`.
-* `Set.periodicRepetition_eq_iUnion_vadd`: the periodic repetition of `S` along `c ℤ^ι` is the
-  union of the cosets `s + c ℤ^ι` for `s ∈ S`.
 -/
 
 public section
@@ -54,15 +49,3 @@ example : ZLattice.covolume ((2 : ℝ) • span ℤ (Set.range (EuclideanSpace.b
   simp
 
 end EuclideanSpace
-
-namespace Set
-
-/-- The periodic repetition of `S` along `c ℤ^ι` is the union of the cosets `s + c ℤ^ι` for
-`s ∈ S`. -/
-theorem periodicRepetition_eq_iUnion_vadd (S : Set (EuclideanSpace ℝ ι)) (c : ℝ) :
-    S.periodicRepetition c = ⋃ s ∈ S, s +ᵥ
-      ((c • span ℤ (Set.range (EuclideanSpace.basisFun ι ℝ).toBasis) :
-        Submodule ℤ (EuclideanSpace ℝ ι)) : Set (EuclideanSpace ℝ ι)) := by
-  simp only [periodicRepetition_def, ← Set.iUnion_add_left_image, ← Set.image_vadd, vadd_eq_add]
-
-end Set

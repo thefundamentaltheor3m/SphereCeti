@@ -33,6 +33,8 @@ the least-superset characterization, which needs no inverses, for any additive s
 
 * `EuclideanSpace.mem_smul_span_basisFun_iff`: the vectors of `c ℤ^ι` are the vectors `c z` with
   `z : ι → ℤ`.
+* `Set.periodicRepetition_eq_iUnion_vadd`: the periodic repetition of `S` is the union of the
+  cosets `s + c ℤ^ι` for `s ∈ S`.
 * `Set.mem_periodicRepetition`, `Set.mem_periodicRepetition_iff_exists_sub_mem`: the points of
   `S.periodicRepetition c` are the points `s + c z` with `s ∈ S` and `z : ι → ℤ`, that is, the
   points congruent modulo `c ℤ^ι` to a point of `S`.
@@ -98,6 +100,14 @@ theorem periodicRepetition_def (S : Set (EuclideanSpace ℝ ι)) (c : ℝ) :
     S.periodicRepetition c = S + (c • span ℤ (Set.range (EuclideanSpace.basisFun ι ℝ).toBasis) :
       Submodule ℤ (EuclideanSpace ℝ ι)) :=
   (rfl)
+
+/-- The periodic repetition of `S` along `c ℤ^ι` is the union of the cosets `s + c ℤ^ι` for
+`s ∈ S`. -/
+theorem periodicRepetition_eq_iUnion_vadd (S : Set (EuclideanSpace ℝ ι)) (c : ℝ) :
+    S.periodicRepetition c = ⋃ s ∈ S, s +ᵥ
+      ((c • span ℤ (Set.range (EuclideanSpace.basisFun ι ℝ).toBasis) :
+        Submodule ℤ (EuclideanSpace ℝ ι)) : Set (EuclideanSpace ℝ ι)) := by
+  simp only [periodicRepetition_def, ← Set.iUnion_add_left_image, ← Set.image_vadd, vadd_eq_add]
 
 /-- A point lies in the periodic repetition of `S` along `c ℤ^ι` if and only if it is `s + c z` for
 some `s ∈ S` and `z : ι → ℤ`. -/
