@@ -115,16 +115,8 @@ private theorem psiI_slash (A : SL(2, ℤ)) :
   have hdiv := div_slash_SL2 14 24 A
     ((7 : ℂ) • (H₄ ^ 5 * H₂ ^ 2) + (7 : ℂ) • (H₄ ^ 6 * H₂) + (2 : ℂ) • H₄ ^ 7)
     (⇑CuspForm.discriminant ^ 2)
-  rw [(by norm_num : ((2 : ℕ) : ℤ) * 12 = 24)] at hΔ
-  rw [(by norm_num : ((2 : ℕ) : ℤ) * 2 = 4)] at h₂
-  rw [(by norm_num : ((5 : ℕ) : ℤ) * 2 = 10)] at h₅
-  rw [(by norm_num : ((6 : ℕ) : ℤ) * 2 = 12)] at h₆
-  rw [(by norm_num : ((7 : ℕ) : ℤ) * 2 = 14)] at h₇
-  rw [(by norm_num : (10 : ℤ) + 4 = 14)] at m₁
-  rw [(by norm_num : (12 : ℤ) + 2 = 14)] at m₂
-  rw [(by norm_num : (14 : ℤ) - 24 = -10)] at hdiv
-  rw [psiI_def, hdiv, SlashAction.add_slash, SlashAction.add_slash, SL_smul_slash, SL_smul_slash,
-    SL_smul_slash, m₁, m₂, h₅, h₂, h₆, h₇, hΔ]
+  norm_num only at hΔ h₂ h₅ h₆ h₇ m₁ m₂ hdiv
+  simp only [psiI_def, hdiv, SlashAction.add_slash, SL_smul_slash, m₁, m₂, h₂, h₅, h₆, h₇, hΔ]
 
 /-! ### Explicit formulas -/
 
