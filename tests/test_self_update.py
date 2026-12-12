@@ -322,6 +322,50 @@ class QueueWarningTest(unittest.TestCase):
         self.assertEqual((installed['state'], installed['up_to_date'], installed['behind_by']), ('checked', False, 3))
 
 
+class MergeReadyWarningTest(unittest.TestCase):
+    """merge-ready is not stopped by a stale install, but says so first, as `reviews` does."""
+
+    def merge_ready(self, tree, *, json=False, fail=False):
+        temp = tempfile.TemporaryDirectory(prefix='sphereceti-merge-ready-warning-')
+        self.addCleanup(temp.cleanup)
+        operator = Path(temp.name) / 'operator.toml'
+        operator.write_text(f'provider = "codex"\nbudget_usd = 5\nstorage = "{temp.name}"\n')
+        out, swept = io.StringIO(), []
+
+        class Sweep:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def run(self):
+                swept.append(out.getvalue())  # what was printed before the sweep's first read or write
+                return {'schema': 'sphereceti.merge-ready/v1', 'apply': False, 'limit': 5, 'items': [],
+                        'stopped': None}
+        with patch('sphereceti.review_post.GitHub.call', side_effect=github(tree, [], fail=fail)), \
+                patch.object(provenance, 'installed', return_value={'kind': 'vcs', 'commit': INSTALLED,
+                                                                     'label': 'main@90b0860'}), \
+                patch('sphereceti.merge_ready.Sweep', Sweep), \
+                patch('sphereceti.merge_ready.render', return_value=['Merge-ready sweep (dry run)']), \
+                patch('sys.stdout', out), redirect_stderr(io.StringIO()):
+            self.assertEqual(cli.main(['merge-ready', '--quiet', '--operator-config', str(operator),
+                                       *(['--json'] if json else [])]), 0)
+        return out.getvalue(), swept
+
+    def test_merge_ready_starts_with_the_stale_warning_and_still_sweeps(self):
+        warning = ('Your sphereceti (main@90b0860) is 3 commits behind approved main (90b0860 → abc1234), and the '
+                   f'review tooling has changed: reviews from it are advisory. Update with: {UPDATE}\n')
+        text, swept = self.merge_ready(STALE)
+        self.assertEqual(text, warning + 'Merge-ready sweep (dry run)\n')
+        self.assertEqual(swept, [warning])  # printed before the sweep started, and the sweep ran
+        for tree, fail in ((CURRENT, False), (STALE, True)):  # current, or approved main unreadable
+            self.assertEqual(self.merge_ready(tree, fail=fail), ('Merge-ready sweep (dry run)\n', ['']))
+        import json
+        text, swept = self.merge_ready(STALE, json=True)
+        self.assertEqual(swept, [''])  # --json stdout stays one JSON document
+        installed = json.loads(text)['installed']
+        self.assertEqual((installed['state'], installed['up_to_date'], installed['behind_by']), ('checked', False, 3))
+        self.assertEqual(installed['update'], UPDATE)
+
+
 class AutoUpdatePreferenceTest(unittest.TestCase):
     def test_auto_update_is_a_boolean_preference_that_setup_keeps(self):
         self.assertFalse(parse_operator('provider = "codex"\n').auto_update)

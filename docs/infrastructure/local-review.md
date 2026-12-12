@@ -154,7 +154,9 @@ Other commands:
 - **`sphereceti worker run`** already refuses unless the installed tooling equals approved main.
 - **`sphereceti merge-ready`** is not stopped. Its update-branch, approval and merge writes act
   on records other reviewers posted. They do not depend on whether your installed tooling matches
-  approved main, so nothing it writes is advisory.
+  approved main, so nothing it writes is advisory. It does start with the same one-line warning,
+  before the sweep reads or writes anything, and `--json` carries the check as `installed`. The
+  check never fails the sweep.
 
 An install from before this check cannot offer the update, so update it once by hand. From then
 on the CLI offers the update itself.
@@ -822,12 +824,15 @@ branch.
 
 **Output.** One line per PR, then the accepted-10/10 PRs that are not mergeable (with the reason),
 and a summary. Per-PR outcomes are `updated`, `approved`, `merged`, or `skipped: <reason>`. Progress
-goes to stderr; `--quiet` hides it.
+goes to stderr; `--quiet` hides it. When the installed sphereceti is not approved main, a one-line
+warning with the update command comes first, before the sweep starts; it does not stop the sweep
+([When your sphereceti is out of date](#when-your-sphereceti-is-out-of-date)).
 
 `--json` prints `sphereceti.merge-ready/v1`:
 - `items`, each with `actions`, `outcome`, `reason`, `record`, and `updated_head` / `approval` /
   `merge_commit` where they apply;
-- `children`, `not_ready`, `counts` and `stopped`.
+- `children`, `not_ready`, `counts` and `stopped`;
+- `installed`: whether the install is approved main, as in `doctor --json`.
 
 Exit status is 1 when the sweep stopped, 2 when the queue could not be read, and 0 otherwise.
 

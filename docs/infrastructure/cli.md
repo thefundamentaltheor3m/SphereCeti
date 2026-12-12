@@ -87,8 +87,8 @@ review` stops before any queue read, claim or model call. A single review on a t
 `Update sphereceti from main now and rerun? [Y/n]`, after discarding pasted input. Yes updates with
 uv and re-executes the same command. Batches, `--json` runs and runs off a terminal refuse and
 print the update command. `--update`, `SPHERECETI_AUTO_UPDATE=1` or `auto_update = true` update
-without asking; `--allow-advisory` reviews anyway, as advisory. `sphereceti reviews` starts with a
-one-line warning. See [When your sphereceti is out of date](local-review.md#when-your-sphereceti-is-out-of-date).
+without asking; `--allow-advisory` reviews anyway, as advisory. `sphereceti reviews` and
+`sphereceti merge-ready` start with a one-line warning. See [When your sphereceti is out of date](local-review.md#when-your-sphereceti-is-out-of-date).
 
 Codex reviews use Sol 6.1 (`gpt-6.1-sol`) at an explicit `high` reasoning effort by default
 (`--codex-model`, `--codex-effort {low,medium,high,xhigh}`). Personal Codex configuration no

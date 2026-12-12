@@ -80,6 +80,15 @@ def installed_report(project, offline: bool) -> dict:
                 "reason": f"approved main unavailable ({type(error).__name__})"}
 
 
+def stale_line(installed: dict) -> str | None:
+    """The one-line warning for `reviews` and `merge-ready` when the install is not approved main;
+    None when it is current or could not be checked (the check never fails either command)."""
+    if installed.get("state") == "checked" and installed.get("up_to_date") is False:
+        from .provenance import stale_warning
+        return stale_warning(installed)
+    return None
+
+
 def stale_install(parser, error, project, argv):
     """A review stopped because the install is not approved main: update and rerun, or exit 2."""
     from .self_update import StaleInstall, update_and_rerun
@@ -332,6 +341,12 @@ def main(argv: list[str] | None = None) -> int:
         from .merge_ready import Sweep, render as render_sweep
         if args.limit < 1 or args.wait_ci < 0 or args.wait_review < 0:
             parser.exit(2, "sphereceti merge-ready: --limit must be at least 1 and waits cannot be negative\n")
+        # A stale install does not stop the sweep (nothing it writes is advisory), but it says so first,
+        # before any write, as `reviews` does.
+        installed = installed_report(project, False)
+        warning = stale_line(installed)
+        if warning and not args.json:
+            print(warning, flush=True)
         try:
             report = Sweep(project, policy, preferences, apply=args.apply, limit=args.limit, wait_ci=args.wait_ci,
                            wait_review=args.wait_review, retarget=args.retarget_children).run()
@@ -340,13 +355,14 @@ def main(argv: list[str] | None = None) -> int:
             reason = str(error) if isinstance(error, (WorkerError, RecordError)) else \
                 f"queue lookup failed ({type(error).__name__}); nothing was written"
             parser.exit(2, f"sphereceti merge-ready: {reason}\n")
+        if args.json:
+            report["installed"] = installed
         print(json.dumps(report, indent=2) if args.json else "\n".join(render_sweep(report)))
         return 1 if report["stopped"] else 0
 
     if args.command == "reviews":
         import threading
         from .feedback import current as progress, duration
-        from .provenance import stale_warning
         from .review_queue import queue, render as render_queue, render_concise
         began = time.monotonic()
         progress().summary("Reading open PRs…")
@@ -367,11 +383,11 @@ def main(argv: list[str] | None = None) -> int:
         progress().summary(f"Reading {total if total is not None else 'the'} open PRs… done in "
                            f"{duration(time.monotonic() - began)}", final=True)
         check.join()
-        stale = installed.get("state") == "checked" and installed.get("up_to_date") is False
+        warning = stale_line(installed)
         if args.json:
             report["installed"] = installed
-        elif stale:
-            print(stale_warning(installed))
+        elif warning:
+            print(warning)
         print(json.dumps(report, indent=2) if args.json else
               render_queue(report) if args.all or args.verbose else render_concise(report))
         return 0
