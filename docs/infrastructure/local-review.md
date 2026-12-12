@@ -926,13 +926,21 @@ every finding; a finding that reverses an earlier round's finding quotes it. Dir
 set. Any step that names a definition-specific rewrite or unfolding (a bridge equation, `_apply`
 or `_def`, `unfold`, `delta`, `change`, `show`) is a conversion; a definition lemma that is
 already `@[simp]` counts as direct, since plain `simp` uses it. Call-site evidence is either
-compiled (checked against the pins and the PR head, for example an `example` in the PR) or
-inspected only; every finding or approval that rests on it says which, and inspection cannot
-override a compiled example in the PR discussion. The regression examples, both with compiled
-snippets, are #72's `mem_cyclicGolayCode_iff` and `cyclicGolayCode_le_iff` (API: callers need
-`rw [cyclicGolayCode_eq_generatedBy]`) and #58's `mobiusInv_im_pos` (API: callers need
-`mobiusInv_apply` plus `div_eq_mul_inv`). `tests/test_review_overlays.py` checks that both
-effective prompts carry the section and that every overlay names an imported rubric.
+compiled (checked against the pins and the PR head, for example an `example` in a downstream
+module of the PR) or inspected only; every finding or approval that rests on it says which, and
+inspection cannot override a compiled example in the PR discussion. A compiled call site counts
+only when it is compiled as a downstream module, a file beginning with `module` that
+`public import`s the PR's module. A plain-import file or code inside the defining module can see
+a plain `def` that is not `@[expose]`, which importing modules cannot unfold, so evidence from
+there (such as "the lemma body already uses X") is not call-site evidence. The regression
+examples, all with compiled snippets, are #72's `mem_cyclicGolayCode_iff` and
+`cyclicGolayCode_le_iff` (API: callers need `rw [cyclicGolayCode_eq_generatedBy]`), #58's
+`mobiusInv_im_pos` (API: callers need `mobiusInv_apply` plus `div_eq_mul_inv`), and #119's
+`Set.subset_periodicRepetition`, `Set.periodicRepetition_subset_iff` and
+`Set.isLeast_periodicRepetition` (API: from a downstream module, callers need
+`rw [Set.periodicRepetition_def]`; a plain-import file wrongly shows the general lemmas applying
+directly). `tests/test_review_overlays.py` checks that both effective prompts carry the section
+and that every overlay names an imported rubric.
 
 The original rubric files, reference credits, and all upstream tests remain unchanged. Exact TauCeti imports, namespaces,
 and mathematical destinations keep their names. Effective prompt bytes and installed tooling

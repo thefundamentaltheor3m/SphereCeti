@@ -67,9 +67,16 @@ Test it without the lemma under judgment; for a `@[simp]` lemma, exclude it with
 - **Say whether the call site was compiled.** A finding or approval that rests on call-site
   evidence says which kind it has.
   - *Compiled*: a Lean snippet checked against the pinned dependencies and the PR head, with its
-    result. Examples are an `example` in the PR head, which CI compiles, or a snippet posted in
-    the PR description or an author contest, where `fail_if_success` lines can record the
-    direct attempts that fail. Compiled evidence settles the question.
+    result. Examples are an `example` in a downstream module of the PR head, which CI compiles,
+    or a snippet posted in the PR description or an author contest, where `fail_if_success`
+    lines can record the direct attempts that fail. Compiled evidence settles the question.
+  - *Compiled as a downstream module*: a compiled call site counts only when it is compiled
+    as a downstream module: a file that begins with `module` and `public import`s the PR's
+    module, as a consumer would. A plain-import file and code inside the defining module do
+    not count. SphereCeti uses the Lean module system, so a plain `def` in a `module` that is
+    not marked `@[expose]` cannot be unfolded by importing modules, yet both of those can see
+    it, and the upstream lemma may wrongly appear to apply directly. Evidence from inside the
+    defining module, such as "the lemma body already uses X", is not call-site evidence.
   - *Inspected only*: reading the source without compiling, which is all your read-only tools
     allow. This is weaker. It cannot override a compiled example in the PR discussion, and the
     finding must say that it was inspected only.
@@ -81,9 +88,9 @@ Test it without the lemma under judgment; for a `@[simp]` lemma, exclude it with
   earlier round's finding must quote that finding and show the call-site evidence. Earlier
   findings reach you through carried author contests and the PR description.
 
-Regression examples. Both disputes went back and forth between the two rubrics across review
-rounds before this test was adopted. In both, compiled evidence shows that the upstream lemma
-does not close the consumer goal without an extra conversion.
+Regression examples. In all three, the two rubrics disagreed across review rounds, and compiled
+evidence shows that the upstream lemma does not close the consumer goal without an extra
+conversion. #119 also shows why the call site must be compiled as a downstream module.
 
 - **#72, `SphereCeti/Leech/CyclicGolay.lean`: the lemmas are API.** A reuse round asked to
   delete `mem_cyclicGolayCode_iff`, `row_mem_cyclicGolayCode` and `cyclicGolayCode_le_iff` as
@@ -119,6 +126,31 @@ does not close the consumer goal without an extra conversion.
   `mobiusInv_apply` is `@[simp]`, because it gives `-z⁻¹`, not `-1 / z`. The goal needs
   `mobiusInv_apply` plus `div_eq_mul_inv`, which is a conversion. So `mobiusInv_im_pos` is the
   definition's API, and reuse must not flag it.
+- **#119, `SphereCeti/Analysis/InnerProductSpace/PiL2.lean`: the lemmas are API, and only a
+  downstream module shows it.** Api-design rounds asked for `S ⊆ S.periodicRepetition c` and
+  for `S.periodicRepetition c ⊆ T ↔ S ⊆ T`
+  ([record](https://github.com/thefundamentaltheor3m/SphereCeti/pull/119#issuecomment-7148914480),
+  [record](https://github.com/thefundamentaltheor3m/SphereCeti/pull/119#issuecomment-7176615674)),
+  which became `Set.subset_periodicRepetition` and `Set.periodicRepetition_subset_iff`, beside
+  `Set.isLeast_periodicRepetition`. A later reuse round asked to delete all three as
+  specializations of Mathlib's `Set.subset_add_left` and SphereCeti's
+  `Set.add_addSubgroup_subset_iff` and `Set.isLeast_add_addSubgroup`, on the evidence that
+  "their bodies ... already use these replacements"
+  ([record](https://github.com/thefundamentaltheor3m/SphereCeti/pull/119#issuecomment-7646878132)).
+  Those bodies are in the defining module, which can see the definition. So can a plain-import
+  scratch file, and the direct attempts succeed there. But `Set.periodicRepetition` is a plain
+  `def` in a `module`, not marked `@[expose]`. Compiled evidence, a downstream `module`
+  that `public import`s `SphereCeti.Analysis.InnerProductSpace.PiL2`, checked against the PR
+  head 1afa988
+  ([comment](https://github.com/thefundamentaltheor3m/SphereCeti/pull/119#issuecomment-7647205007)):
+  with `L` the submodule `c • span ℤ (Set.range (EuclideanSpace.basisFun ι ℝ).toBasis)`, on
+  `S ⊆ S.periodicRepetition c`, `exact Set.subset_add_left S (zero_mem L)` and
+  `simpa using Set.subset_add_left S (zero_mem L)` fail with "definition is not exposed:
+  `Set.periodicRepetition`", and so do the direct attempts for the other two lemmas. Each goal
+  needs `rw [Set.periodicRepetition_def]`, a conversion. In #124, the consumer call
+  `S.subset_periodicRepetition c s.2` fails with the same message when replaced by
+  `Set.subset_add_left S (zero_mem _) s.2`. So the three lemmas are the definition's API, and
+  reuse must not flag them.
 
 ## Verdict
 

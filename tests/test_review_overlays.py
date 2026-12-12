@@ -47,16 +47,35 @@ EVIDENCE = (
     'was inspected only.',
     'already contains a compiled call-site example, take it into account and cite it.',
 )
+# A compiled call site counts only from a downstream module, which cannot unfold a plain `def`.
+DOWNSTREAM = (
+    'a compiled call site counts only when it is compiled as a downstream module: a file that '
+    "begins with `module` and `public import`s the PR's module, as a consumer would.",
+    'A plain-import file and code inside the defining module do not count.',
+    'so a plain `def` in a `module` that is not marked `@[expose]` cannot be unfolded by importing '
+    'modules,',
+    'Evidence from inside the defining module, such as "the lemma body already uses X", is not '
+    'call-site evidence.',
+)
 RECORD = 'https://github.com/thefundamentaltheor3m/SphereCeti/pull/'
-# The two disputes the call-site test settles: the review records on either side, then the
-# compiled call-site snippet checked against the PR head.
+# The disputes the call-site test settles: the review records on either side, then the compiled
+# call-site snippet checked against the PR head.
 DISPUTES = {
     '#72': ([RECORD + '72#issuecomment-7244762745', RECORD + '72#issuecomment-7595047957',
              RECORD + '72#issuecomment-7596405019'],
-            'The bridge is not `@[simp]`, and rewriting by it is a conversion, so both lemmas are API'),
+            ('The bridge is not `@[simp]`, and rewriting by it is a conversion, so both lemmas are '
+             'API',)),
     '#58': ([RECORD + '58#issuecomment-7246822814', RECORD + '58#issuecomment-7595608329',
              RECORD + '58#issuecomment-7596404378'],
-            "So `mobiusInv_im_pos` is the definition's API, and reuse must not flag it."),
+            ("So `mobiusInv_im_pos` is the definition's API, and reuse must not flag it.",)),
+    '#119': ([RECORD + '119#issuecomment-7148914480', RECORD + '119#issuecomment-7176615674',
+              RECORD + '119#issuecomment-7646878132', RECORD + '119#issuecomment-7647205007'],
+             ('Those bodies are in the defining module, which can see the definition. So can a '
+              'plain-import scratch file, and the direct attempts succeed there.',
+              'Compiled evidence, a downstream `module` that `public import`s '
+              '`SphereCeti.Analysis.InnerProductSpace.PiL2`, checked against the PR head 1afa988',
+              'fail with "definition is not exposed: `Set.periodicRepetition`"',
+              "So the three lemmas are the definition's API, and reuse must not flag them.")),
 }
 # Earlier drafts of the test treated some of these steps as direct use; they are conversions.
 SUPERSEDED = ('holds by `rfl`', 'after only `simp only [<def>_apply]`')
@@ -133,7 +152,7 @@ class ReviewOverlayTests(unittest.TestCase):
             with self.subTest(rubric=rubric):
                 prompt = self.prompts[rubric]
                 self.assertIn(CRITERION, flat(prompt))
-                for rule in EVIDENCE:
+                for rule in EVIDENCE + DOWNSTREAM:
                     self.assertIn(rule, flat(prompt))
                 self.assertLess(prompt.index(title), prompt.index(shared))
                 self.assertLess(prompt.index(shared), prompt.index('# This pull request'))
@@ -141,17 +160,18 @@ class ReviewOverlayTests(unittest.TestCase):
             with self.subTest(rubric=rubric):
                 self.assertNotIn(SHARED, self.prompts[rubric])
 
-    def test_both_disputes_are_recorded_as_regression_examples(self):
+    def test_each_dispute_is_recorded_as_a_regression_example(self):
         for rubric in ('reuse', 'api-design'):
             examples = flat(section(self.prompts[rubric], SHARED))
-            for pr, (records, outcome) in DISPUTES.items():
+            for pr, (records, outcomes) in DISPUTES.items():
                 with self.subTest(rubric=rubric, pr=pr):
                     start = examples.index(f'**{pr}, ')
                     end = examples.find(' - **', start)
                     example = examples[start:] if end < 0 else examples[start:end]
                     for record in records:
                         self.assertIn(record, example)
-                    self.assertIn(outcome, example)
+                    for outcome in outcomes:
+                        self.assertIn(outcome, example)
 
     def test_superseded_characteristic_lemma_rule_is_replaced(self):
         self.assertNotIn('claim duplication only by showing how consumers can use an existing public '
