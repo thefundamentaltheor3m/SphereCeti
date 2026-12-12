@@ -57,17 +57,30 @@ DOWNSTREAM = (
     'Evidence from inside the defining module, such as "the lemma body already uses X", is not '
     'call-site evidence.',
 )
+# A roadmap target gets no exemption from the duplication of dependency API.
+ROADMAP_TARGET = ('That a lemma states a roadmap target exempts it from counting as a duplicate of '
+                  'the roadmap module, not from counting as a duplicate of dependency API.')
 RECORD = 'https://github.com/thefundamentaltheor3m/SphereCeti/pull/'
-# The disputes the call-site test settles: the review records on either side, then the compiled
-# call-site snippet checked against the PR head.
+# The disputes the call-site test settles: the review records on either side and the compiled
+# call-site snippets checked against the PR heads. #58 is the one example on the duplicate side.
 DISPUTES = {
     '#72': ([RECORD + '72#issuecomment-7244762745', RECORD + '72#issuecomment-7595047957',
              RECORD + '72#issuecomment-7596405019'],
             ('The bridge is not `@[simp]`, and rewriting by it is a conversion, so both lemmas are '
              'API',)),
     '#58': ([RECORD + '58#issuecomment-7246822814', RECORD + '58#issuecomment-7595608329',
-             RECORD + '58#issuecomment-7596404378'],
-            ("So `mobiusInv_im_pos` is the definition's API, and reuse must not flag it.",)),
+             RECORD + '58#issuecomment-7596404378', RECORD + '58#issuecomment-7653244569',
+             RECORD + '58#issuecomment-7653393239'],
+            ('That reasoning was wrong: it compared against the wrong upstream lemma.',
+             'noting that roadmap-target status does not exempt duplication of dependency API',
+             'on `0 < (mobiusInv z).im`, `simpa using TauCeti.im_neg_inv_pos.mpr hz` succeeds, '
+             'while `simpa [-mobiusInv_apply] using TauCeti.im_neg_inv_pos.mpr hz` fails',
+             'So `mobiusInv_im_pos` is a duplicate: reuse asks to delete it, and api-design '
+             'must not ask for it.',
+             'The roadmap target `Suggested.Contour.mobiusInv_im_pos` stays, connectable by '
+             '`simpa using TauCeti.im_neg_inv_pos.mpr hz`.',
+             'search the pins for the upstream statement closest in form to the consumer goal '
+             'before concluding that a conversion is needed.')),
     '#119': ([RECORD + '119#issuecomment-7148914480', RECORD + '119#issuecomment-7176615674',
               RECORD + '119#issuecomment-7646878132', RECORD + '119#issuecomment-7647205007'],
              ('Those bodies are in the defining module, which can see the definition. So can a '
@@ -79,6 +92,8 @@ DISPUTES = {
 }
 # Earlier drafts of the test treated some of these steps as direct use; they are conversions.
 SUPERSEDED = ('holds by `rfl`', 'after only `simp only [<def>_apply]`')
+# An earlier draft kept #58's lemma as API; it was a duplicate of `TauCeti.im_neg_inv_pos`.
+SUPERSEDED_58 = "So `mobiusInv_im_pos` is the definition's API"
 
 
 def flat(text):
@@ -152,7 +167,7 @@ class ReviewOverlayTests(unittest.TestCase):
             with self.subTest(rubric=rubric):
                 prompt = self.prompts[rubric]
                 self.assertIn(CRITERION, flat(prompt))
-                for rule in EVIDENCE + DOWNSTREAM:
+                for rule in EVIDENCE + DOWNSTREAM + (ROADMAP_TARGET,):
                     self.assertIn(rule, flat(prompt))
                 self.assertLess(prompt.index(title), prompt.index(shared))
                 self.assertLess(prompt.index(shared), prompt.index('# This pull request'))
@@ -177,7 +192,7 @@ class ReviewOverlayTests(unittest.TestCase):
         self.assertNotIn('claim duplication only by showing how consumers can use an existing public '
                          'theorem without unfolding', flat(self.prompts['reuse']))
         for rubric in ('reuse', 'api-design'):
-            for text in SUPERSEDED:
+            for text in SUPERSEDED + (SUPERSEDED_58,):
                 with self.subTest(rubric=rubric, text=text):
                     self.assertNotIn(text, flat(self.prompts[rubric]))
         self.assertIn('A lemma that a pinned upstream theorem already provides at the call site is '

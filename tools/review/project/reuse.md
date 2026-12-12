@@ -39,7 +39,7 @@ to verify. These are the pinned revisions SphereCeti builds against.
   `Pinned.lean` model) is a separate module class that library code may not import. A library
   theorem that proves a roadmap target, or a library definition the library needs in place of a
   roadmap one, does not duplicate the roadmap module. Judge duplication against Mathlib, TauCeti
-  and the library only.
+  and the library only. Being a roadmap target does not exempt a declaration from that judgment.
 - **Material missing from the pins.** Only the pinned revisions in `dependencies/` can be reused.
   A result that exists only in a later Mathlib or TauCeti is not available yet.
 - **Staging for upstream.** A general lemma kept in the library because it belongs in Mathlib or
@@ -91,6 +91,10 @@ Test it without the lemma under judgment; for a `@[simp]` lemma, exclude it with
 - **Simp-tagged definition lemmas.** If the definition's own `_apply` or bridge lemma is
   already `@[simp]`, plain `simp`/`simpa` uses it without naming it, so that use counts as
   direct.
+- **Roadmap targets are not exempt.** That a lemma states a roadmap target exempts it from
+  counting as a duplicate of the roadmap module, not from counting as a duplicate of dependency
+  API. If the pinned upstream theorem applies directly, reuse asks to delete the library lemma
+  all the same, and the roadmap target stays, connected by that direct use.
 - **Proof length is not evidence.** A one-line proof from an upstream theorem makes a lemma
   neither a duplicate nor API.
 - **Decide each lemma separately**, and decide `@[simp]` separately from whether the lemma
@@ -120,9 +124,11 @@ Test it without the lemma under judgment; for a `@[simp]` lemma, exclude it with
   earlier round's finding must quote that finding and show the call-site evidence. Earlier
   findings reach you through carried author contests and the PR description.
 
-Regression examples. In all three, the two rubrics disagreed across review rounds, and compiled
-evidence shows that the upstream lemma does not close the consumer goal without an extra
-conversion. #119 also shows why the call site must be compiled as a downstream module.
+Regression examples. In all three, the two rubrics disagreed across review rounds. In #72 and
+#119, compiled evidence shows that the upstream lemma does not close the consumer goal without an
+extra conversion, so the lemmas are API; #119 also shows why the call site must be compiled as a
+downstream module. #58 went the other way: the lemma was first kept as API after a comparison
+with the wrong upstream lemma, and was then deleted as a duplicate.
 
 - **#72, `SphereCeti/Leech/CyclicGolay.lean`: the lemmas are API.** A reuse round asked to
   delete `mem_cyclicGolayCode_iff`, `row_mem_cyclicGolayCode` and `cyclicGolayCode_le_iff` as
@@ -142,22 +148,6 @@ conversion. #119 also shows why the call site must be compiled as a downstream m
   `rw [cyclicGolayCode_eq_generatedBy, Matrix.generatedBy_le_iff]`. The bridge is not
   `@[simp]`, and rewriting by it is a conversion, so both lemmas are API; 5d82cb0 restored them
   with `@[simp]`.
-- **#58, `SphereCeti/Contour/MobiusInv.lean` (since moved to
-  `SphereCeti/Analysis/Complex/UpperHalfPlane/MoebiusAction.lean`): `mobiusInv_im_pos` is
-  API.** An api-design round asked to turn an `example` into
-  `theorem mobiusInv_im_pos {z : ℂ} (hz : 0 < z.im) : 0 < (mobiusInv z).im`
-  ([record](https://github.com/thefundamentaltheor3m/SphereCeti/pull/58#issuecomment-7246822814)).
-  A later reuse round blocked it as a duplicate of `TauCeti.im_neg_one_div_pos`
-  (`0 < (-1 / τ).im`), reachable by
-  `simpa only [mobiusInv_apply, div_eq_mul_inv, neg_mul, one_mul] using TauCeti.im_neg_one_div_pos hz`
-  ([record](https://github.com/thefundamentaltheor3m/SphereCeti/pull/58#issuecomment-7595608329)).
-  Compiled evidence, a snippet checked against the PR head 3ffaff2
-  ([comment](https://github.com/thefundamentaltheor3m/SphereCeti/pull/58#issuecomment-7596404378)):
-  on `0 < (mobiusInv z).im`, `exact TauCeti.im_neg_one_div_pos hz` and
-  `simpa using TauCeti.im_neg_one_div_pos hz` both fail. The second fails even though
-  `mobiusInv_apply` is `@[simp]`, because it gives `-z⁻¹`, not `-1 / z`. The goal needs
-  `mobiusInv_apply` plus `div_eq_mul_inv`, which is a conversion. So `mobiusInv_im_pos` is the
-  definition's API, and reuse must not flag it.
 - **#119, `SphereCeti/Analysis/InnerProductSpace/PiL2.lean`: the lemmas are API, and only a
   downstream module shows it.** Api-design rounds asked for `S ⊆ S.periodicRepetition c` and
   for `S.periodicRepetition c ⊆ T ↔ S ⊆ T`
@@ -183,6 +173,38 @@ conversion. #119 also shows why the call site must be compiled as a downstream m
   `S.subset_periodicRepetition c s.2` fails with the same message when replaced by
   `Set.subset_add_left S (zero_mem _) s.2`. So the three lemmas are the definition's API, and
   reuse must not flag them.
+- **#58, `SphereCeti/Contour/MobiusInv.lean` (since moved to
+  `SphereCeti/Analysis/Complex/UpperHalfPlane/MoebiusAction.lean`): `mobiusInv_im_pos` is a
+  duplicate.** An api-design round asked to turn an `example` into
+  `theorem mobiusInv_im_pos {z : ℂ} (hz : 0 < z.im) : 0 < (mobiusInv z).im`
+  ([record](https://github.com/thefundamentaltheor3m/SphereCeti/pull/58#issuecomment-7246822814)).
+  A later reuse round blocked it as a duplicate of `TauCeti.im_neg_one_div_pos`
+  (`0 < (-1 / τ).im`), reachable by
+  `simpa only [mobiusInv_apply, div_eq_mul_inv, neg_mul, one_mul] using TauCeti.im_neg_one_div_pos hz`
+  ([record](https://github.com/thefundamentaltheor3m/SphereCeti/pull/58#issuecomment-7595608329)).
+  A compiled snippet checked against the PR head 3ffaff2
+  ([comment](https://github.com/thefundamentaltheor3m/SphereCeti/pull/58#issuecomment-7596404378))
+  showed that on `0 < (mobiusInv z).im`, `simpa using TauCeti.im_neg_one_div_pos hz` fails even
+  though `mobiusInv_apply` is `@[simp]`, because it gives `-z⁻¹`, not `-1 / z`. The goal also
+  needs `div_eq_mul_inv`, and on that evidence 3ffaff2 kept the lemma as API. That reasoning was
+  wrong: it compared against the wrong upstream lemma. TauCeti's `TauCeti.im_neg_inv_pos`
+  (`0 < (-w⁻¹).im ↔ 0 < w.im`) already has the form `-z⁻¹`, and with `mobiusInv_apply`
+  `@[simp]`, plain `simpa using TauCeti.im_neg_inv_pos.mpr hz` closes the consumer goal, which
+  is direct use. A later reuse round asked to delete the lemma, noting that roadmap-target status
+  does not exempt duplication of dependency API
+  ([record](https://github.com/thefundamentaltheor3m/SphereCeti/pull/58#issuecomment-7653244569)),
+  and 0e39301 deleted it
+  ([comment](https://github.com/thefundamentaltheor3m/SphereCeti/pull/58#issuecomment-7653393239)).
+  Compiled evidence, a downstream `module` that `public import`s
+  `SphereCeti.Analysis.Complex.UpperHalfPlane.MoebiusAction` and
+  `TauCeti.Analysis.Complex.UpperHalfPlane.Topology`, checked against 0e39301: on
+  `0 < (mobiusInv z).im`, `simpa using TauCeti.im_neg_inv_pos.mpr hz` succeeds, while
+  `simpa [-mobiusInv_apply] using TauCeti.im_neg_inv_pos.mpr hz` fails, and so does
+  `exact TauCeti.im_neg_inv_pos.mpr hz`, because `mobiusInv` is not exposed; one direct form is
+  enough. So `mobiusInv_im_pos` is a duplicate: reuse asks to delete it, and api-design must not
+  ask for it. The roadmap target `Suggested.Contour.mobiusInv_im_pos` stays, connectable by
+  `simpa using TauCeti.im_neg_inv_pos.mpr hz`. The lesson: search the pins for the upstream
+  statement closest in form to the consumer goal before concluding that a conversion is needed.
 
 ## Verdict
 

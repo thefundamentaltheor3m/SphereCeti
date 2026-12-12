@@ -932,14 +932,18 @@ inspection cannot override a compiled example in the PR discussion. A compiled c
 only when it is compiled as a downstream module, a file beginning with `module` that
 `public import`s the PR's module. A plain-import file or code inside the defining module can see
 a plain `def` that is not `@[expose]`, which importing modules cannot unfold, so evidence from
-there (such as "the lemma body already uses X") is not call-site evidence. The regression
-examples, all with compiled snippets, are #72's `mem_cyclicGolayCode_iff` and
-`cyclicGolayCode_le_iff` (API: callers need `rw [cyclicGolayCode_eq_generatedBy]`), #58's
-`mobiusInv_im_pos` (API: callers need `mobiusInv_apply` plus `div_eq_mul_inv`), and #119's
-`Set.subset_periodicRepetition`, `Set.periodicRepetition_subset_iff` and
-`Set.isLeast_periodicRepetition` (API: from a downstream module, callers need
-`rw [Set.periodicRepetition_def]`; a plain-import file wrongly shows the general lemmas applying
-directly). `tests/test_review_overlays.py` checks that both effective prompts carry the section
+there (such as "the lemma body already uses X") is not call-site evidence. Stating a roadmap
+target does not exempt a lemma that duplicates dependency API: the roadmap target stays,
+connected by the direct use. The regression examples, all with compiled snippets, are #72's
+`mem_cyclicGolayCode_iff` and `cyclicGolayCode_le_iff` (API: callers need
+`rw [cyclicGolayCode_eq_generatedBy]`), #119's `Set.subset_periodicRepetition`,
+`Set.periodicRepetition_subset_iff` and `Set.isLeast_periodicRepetition` (API: from a downstream
+module, callers need `rw [Set.periodicRepetition_def]`; a plain-import file wrongly shows the
+general lemmas applying directly), and #58's `mobiusInv_im_pos` (duplicate, deleted: since
+`mobiusInv_apply` is `@[simp]`, `simpa using TauCeti.im_neg_inv_pos.mpr hz` closes the consumer
+goal; it had first been kept as API because `TauCeti.im_neg_one_div_pos` needs `div_eq_mul_inv`,
+so reviewers search for the closest upstream form before concluding that a conversion is
+needed). `tests/test_review_overlays.py` checks that both effective prompts carry the section
 and that every overlay names an imported rubric.
 
 The original rubric files, reference credits, and all upstream tests remain unchanged. Exact TauCeti imports, namespaces,
