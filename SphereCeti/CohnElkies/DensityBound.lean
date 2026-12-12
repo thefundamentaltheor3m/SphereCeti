@@ -186,10 +186,10 @@ theorem limsup_encard_inter_closedBall_div_volume_le {X : Set (EuclideanSpace �
     rw [EuclideanSpace.volume_centeredBox, ← ENNReal.ofReal_pow (by positivity),
       ← ENNReal.ofReal_div_of_pos (by positivity)]
     congr 1
-    have h2R : (2 * R) ^ Fintype.card ι ≠ 0 := by positivity
-    have hR0 : R ≠ 0 := hR.ne'
-    rw [eq_div_iff h2R, mul_right_comm, ← mul_pow,
-      show (1 + r / R) * (2 * R) = 2 * (R + r) by field_simp]
+    -- The scalar rescaling `2 (R + r) = (1 + r / R) (2 R)`, lifted through the power.
+    have hscale : 2 * (R + r) = (1 + r / R) * (2 * R) := by field_simp
+    rw [hscale, mul_pow]
+    field_simp
   exact ge_of_tendsto hlimR
     (by filter_upwards [eventually_gt_atTop 0] with R hR using hboundR R hR)
 
