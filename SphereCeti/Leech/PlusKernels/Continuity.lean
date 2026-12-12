@@ -22,8 +22,6 @@ continuous on its closure, for every `r`.
 
 ## Main statements
 
-* `SphereCeti.Leech.tendsto_varphiExt_neg_one_div_mul_pow`: `φ(-1/w) w¹⁰ → 0` as `w → 0` in the
-  cone.
 * `SphereCeti.Leech.continuousOn_plusKernelLeft_transport`: the transported left kernel is
   continuous on the left legs.
 * `SphereCeti.Leech.diffContOnCl_plusKernelRight_mul_cexp`: the right kernel times `exp(πirz)` is
@@ -31,7 +29,7 @@ continuous on its closure, for every `r`.
 
 ## Provenance
 
-The boundedness lemma and the three theorems are adapted from `thefundamentaltheor3m/SphereCeti`
+The boundedness lemma and the two theorems are adapted from `thefundamentaltheor3m/SphereCeti`
 at commit `9952ecf4b0d2e3224f656b79d23e60caa406eb78`, file
 `SphereCeti/E8/PlusKernelContinuity.lean`, where they are stated for the E8 form `φ₀`.  Here the
 form is the Leech `φ`, the cusp factor `w²` becomes `w¹⁰`, and the transport factor `(i/z)⁴`
@@ -40,7 +38,7 @@ becomes `(i/z)¹²`.
 
 public section
 
-open Complex Filter Topology
+open Complex
 open UpperHalfPlane hiding I
 open scoped Real
 
@@ -51,11 +49,6 @@ private lemma isBoundedAtImInfty_varphiExt : IsBoundedAtImInfty fun τ : ℍ ↦
   (IsZeroAtImInfty.of_exp_decay ⟨2 * π, Real.two_pi_pos,
     (isBigO_varphi.congr_left fun τ ↦ (varphiExt_of_im_pos τ.im_pos).symm).congr_right
       fun τ ↦ by ring_nf⟩).isBoundedAtImInfty
-
-/-- `φ(-1/w) w¹⁰ → 0` as `w → 0` within the cone `|Re w| ≤ Im w`. -/
-theorem tendsto_varphiExt_neg_one_div_mul_pow :
-    Tendsto (fun w : ℂ ↦ varphiExt (-1 / w) * w ^ 10) (𝓝[{w : ℂ | |w.re| ≤ w.im}] 0) (𝓝 0) :=
-  isBoundedAtImInfty_varphiExt.tendsto_neg_one_div_mul_pow (by norm_num)
 
 /-- The transported left kernel `(i/z)¹² g_L(z) exp(πir (-1/z))` is continuous on the left legs
 `-1 → -1 + i → i`, for every `r`. -/
