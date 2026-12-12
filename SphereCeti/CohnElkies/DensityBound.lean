@@ -10,6 +10,7 @@ public import SphereCeti.Analysis.Distribution.SchwartzSpace.FourierPositivity
 public import SphereCeti.CohnElkies.PeriodicBound
 public import SphereCeti.MeasureTheory.Measure.Haar.BoxAveraging
 public import SphereCeti.MeasureTheory.Measure.Haar.NormedSpace
+public import SphereCeti.Topology.MetricSpace.MetricSeparated
 public import SphereCeti.ZLattice.Covolume.Scaling
 
 /-!
@@ -108,33 +109,15 @@ theorem limsup_encard_inter_closedBall_div_volume_le {X : Set (EuclideanSpace �
     limsup (fun T : ℝ ↦ (X ∩ closedBall 0 T).encard /
       volume (closedBall (0 : EuclideanSpace ℝ ι) T)) atTop ≤
       ENNReal.ofReal ((f 0).re / (𝓕 f 0).re) := by
-  set κ := (f 0).re / (𝓕 f 0).re with hκdef
-  have hκ : 0 < κ := div_pos (f.re_apply_zero_pos_of_fourier_nonneg hfourier hf0) hf0
+  set κ := (f 0).re / (𝓕 f 0).re
   -- Subsets of `X` inherit the separation.
   have hsepS {S : Set (EuclideanSpace ℝ ι)} (hS : S ⊆ X) :
       Pairwise (r ≤ dist · · : S → S → Prop) := fun x y hxy ↦
     hsep (i := ⟨x, hS x.2⟩) (j := ⟨y, hS y.2⟩) fun h ↦ hxy (Subtype.ext (Subtype.mk.inj h))
-  -- A ball of radius `T ≥ 0` lies in the box of radius `T`.
-  have hball (T : ℝ) : closedBall (0 : EuclideanSpace ℝ ι) T ⊆
-      (0 : EuclideanSpace ℝ ι) +ᵥ EuclideanSpace.centeredBox ι T := by
-    intro x hx
-    rw [zero_vadd, EuclideanSpace.mem_centeredBox]
-    intro i
-    rw [← Real.norm_eq_abs]
-    exact (PiLp.norm_apply_le x i).trans (mem_closedBall_zero_iff.mp hx)
-  -- `X` meets every ball in a finite set: otherwise it would contain finite subsets of the ball
-  -- with more points than the box bound allows.
-  have hfin (T : ℝ) : (X ∩ closedBall (0 : EuclideanSpace ℝ ι) T).Finite := by
-    rcases lt_or_ge T 0 with hT | hT
-    · simp [closedBall_eq_empty.mpr hT]
-    by_contra hinf
-    obtain ⟨S, hSsub, hSfin, hScard⟩ :=
-      Set.Infinite.exists_subset_ncard_eq hinf (⌈(2 * (T + r)) ^ Fintype.card ι * κ⌉₊ + 1)
-    have h := ncard_le_of_subset_vadd_centeredBox hSfin hT hr
-      (hSsub.trans (Set.inter_subset_right.trans (hball T)))
-      (hsepS (hSsub.trans Set.inter_subset_left)) hf hfourier hf0
-    rw [hScard, Nat.cast_add, Nat.cast_one] at h
-    linarith [Nat.le_ceil ((2 * (T + r)) ^ Fintype.card ι * κ)]
+  -- `X` meets every ball in a finite set, since bounded separated sets are finite.
+  have hfin (T : ℝ) : (X ∩ closedBall (0 : EuclideanSpace ℝ ι) T).Finite :=
+    finite_of_isBounded_of_pairwise_le_dist (isBounded_closedBall.subset Set.inter_subset_right)
+      hr (hsepS Set.inter_subset_left).set_of_subtype
   -- For each box radius `R > 0`, the limit superior is at most `κ ((R + r) / R)ⁿ`.
   have hboundR (R : ℝ) (hR : 0 < R) :
       limsup (fun T : ℝ ↦ (X ∩ closedBall 0 T).encard /
