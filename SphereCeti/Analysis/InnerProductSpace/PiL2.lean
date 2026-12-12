@@ -7,6 +7,8 @@ Authors: SphereCeti contributors
 module
 
 public import Mathlib.Analysis.InnerProductSpace.PiL2
+public import SphereCeti.Algebra.Group.Subgroup.Pointwise
+public import SphereCeti.Algebra.Group.Submonoid.Pointwise
 
 /-!
 # Periodic repetition of a set in Euclidean space
@@ -17,7 +19,11 @@ the `ℤ`-submodule `c ℤ^ι = c • span ℤ (Set.range (EuclideanSpace.basisF
 
 The periodic repetition `S.periodicRepetition c` of a set `S` is the pointwise sum `S + c ℤ^ι`:
 the points `s + c z` with `s ∈ S` and `z : ι → ℤ`.  It is the least set that contains `S` and is
-invariant under translation by the vectors of `c ℤ^ι`.
+invariant under translation by the vectors of `c ℤ^ι`.  These algebraic facts hold for the sum
+`S + H` of a set and any additive subgroup `H` of an additive commutative group, and are specialized
+here to `H = c ℤ^ι`: the invariance is proved in `SphereCeti.Algebra.Group.Subgroup.Pointwise`, and
+the least-superset characterization, which needs no inverses, for any additive submonoid in
+`SphereCeti.Algebra.Group.Submonoid.Pointwise`.
 
 ## Main definitions
 
@@ -27,6 +33,8 @@ invariant under translation by the vectors of `c ℤ^ι`.
 
 * `EuclideanSpace.mem_smul_span_basisFun_iff`: the vectors of `c ℤ^ι` are the vectors `c z` with
   `z : ι → ℤ`.
+* `Set.periodicRepetition_eq_iUnion_vadd`: the periodic repetition of `S` is the union of the
+  cosets `s + c ℤ^ι` for `s ∈ S`.
 * `Set.mem_periodicRepetition`, `Set.mem_periodicRepetition_iff_exists_sub_mem`: the points of
   `S.periodicRepetition c` are the points `s + c z` with `s ∈ S` and `z : ι → ℤ`, that is, the
   points congruent modulo `c ℤ^ι` to a point of `S`.
@@ -93,6 +101,14 @@ theorem periodicRepetition_def (S : Set (EuclideanSpace ℝ ι)) (c : ℝ) :
       Submodule ℤ (EuclideanSpace ℝ ι)) :=
   (rfl)
 
+/-- The periodic repetition of `S` along `c ℤ^ι` is the union of the cosets `s + c ℤ^ι` for
+`s ∈ S`. -/
+theorem periodicRepetition_eq_iUnion_vadd (S : Set (EuclideanSpace ℝ ι)) (c : ℝ) :
+    S.periodicRepetition c = ⋃ s ∈ S, s +ᵥ
+      ((c • span ℤ (Set.range (EuclideanSpace.basisFun ι ℝ).toBasis) :
+        Submodule ℤ (EuclideanSpace ℝ ι)) : Set (EuclideanSpace ℝ ι)) := by
+  simp only [periodicRepetition_def, ← Set.iUnion_add_left_image, ← Set.image_vadd, vadd_eq_add]
+
 /-- A point lies in the periodic repetition of `S` along `c ℤ^ι` if and only if it is `s + c z` for
 some `s ∈ S` and `z : ι → ℤ`. -/
 @[simp]
@@ -118,12 +134,8 @@ example {S : Set (EuclideanSpace ℝ ι)} {c : ℝ} {x : EuclideanSpace ℝ ι} 
 theorem mem_periodicRepetition_iff_exists_sub_mem {S : Set (EuclideanSpace ℝ ι)} {c : ℝ}
     {x : EuclideanSpace ℝ ι} :
     x ∈ S.periodicRepetition c ↔
-      ∃ s ∈ S, x - s ∈ c • span ℤ (Set.range (EuclideanSpace.basisFun ι ℝ).toBasis) := by
-  rw [periodicRepetition_def, Set.mem_add]
-  refine exists_congr fun s ↦ and_congr_right fun _ ↦ ⟨?_, fun h ↦ ⟨x - s, h, ?_⟩⟩
-  · rintro ⟨v, hv, rfl⟩
-    rwa [add_sub_cancel_left]
-  · exact add_sub_cancel s x
+      ∃ s ∈ S, x - s ∈ c • span ℤ (Set.range (EuclideanSpace.basisFun ι ℝ).toBasis) :=
+  mem_add_iff_exists_sub_mem
 
 /-- A set is contained in its periodic repetition. -/
 theorem subset_periodicRepetition (S : Set (EuclideanSpace ℝ ι)) (c : ℝ) :
@@ -133,11 +145,20 @@ theorem subset_periodicRepetition (S : Set (EuclideanSpace ℝ ι)) (c : ℝ) :
 
 /-- The periodic repetition of `S` along `c ℤ^ι` is invariant under translation by every vector of
 `c ℤ^ι`. -/
+@[grind =]
 theorem add_mem_periodicRepetition_iff {S : Set (EuclideanSpace ℝ ι)} {c : ℝ}
     {v x : EuclideanSpace ℝ ι}
     (hv : v ∈ c • span ℤ (Set.range (EuclideanSpace.basisFun ι ℝ).toBasis)) :
-    v + x ∈ S.periodicRepetition c ↔ x ∈ S.periodicRepetition c := by
-  simp only [mem_periodicRepetition_iff_exists_sub_mem, add_sub_assoc, add_mem_cancel_left hv]
+    v + x ∈ S.periodicRepetition c ↔ x ∈ S.periodicRepetition c :=
+  add_mem_add_addSubgroup_iff hv
+
+/-- Check that `grind` removes a translation by a vector of `c ℤ^ι` from a membership in a periodic
+repetition. -/
+example {S : Set (EuclideanSpace ℝ ι)} {c : ℝ} {v x : EuclideanSpace ℝ ι}
+    (hv : v ∈ c • span ℤ (Set.range (EuclideanSpace.basisFun ι ℝ).toBasis))
+    (hx : x ∈ S.periodicRepetition c) :
+    v + x ∈ S.periodicRepetition c := by
+  grind
 
 -- A pre-lemma (`↓`): otherwise `mem_periodicRepetition` unfolds the membership first.
 /-- The periodic repetition of `S` along `c ℤ^ι` is invariant under translation by the vector `c z`
@@ -158,10 +179,8 @@ example {S : Set (EuclideanSpace ℝ ι)} {c : ℝ} {z : ι → ℤ} {x : Euclid
 translation by `c ℤ^ι` if and only if `S` is. -/
 theorem periodicRepetition_subset_iff {S T : Set (EuclideanSpace ℝ ι)} {c : ℝ}
     (hT : ∀ v ∈ c • span ℤ (Set.range (EuclideanSpace.basisFun ι ℝ).toBasis), ∀ x ∈ T, v + x ∈ T) :
-    S.periodicRepetition c ⊆ T ↔ S ⊆ T := by
-  refine ⟨(subset_periodicRepetition S c).trans, fun hST x hx ↦ ?_⟩
-  obtain ⟨s, hs, hxs⟩ := mem_periodicRepetition_iff_exists_sub_mem.mp hx
-  simpa using hT (x - s) hxs s (hST hs)
+    S.periodicRepetition c ⊆ T ↔ S ⊆ T :=
+  add_addSubmonoid_subset_iff hT
 
 /-- The periodic repetition of `S` along `c ℤ^ι` is the least set that contains `S` and is
 invariant under translation by `c ℤ^ι`. -/
@@ -169,7 +188,6 @@ theorem isLeast_periodicRepetition (S : Set (EuclideanSpace ℝ ι)) (c : ℝ) :
     IsLeast {T | S ⊆ T ∧
         ∀ v ∈ c • span ℤ (Set.range (EuclideanSpace.basisFun ι ℝ).toBasis), ∀ x ∈ T, v + x ∈ T}
       (S.periodicRepetition c) :=
-  ⟨⟨subset_periodicRepetition S c, fun _ hv _ ↦ (add_mem_periodicRepetition_iff hv).mpr⟩,
-    fun _ hT ↦ (periodicRepetition_subset_iff hT.2).mpr hT.1⟩
+  isLeast_add_addSubmonoid S _
 
 end Set
