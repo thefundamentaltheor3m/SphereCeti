@@ -18,7 +18,10 @@ The constant terms in `(H₄ - H₂) / H₃² - (H₂ + H₃) / H₄²` cancel.
 The remaining numerator factors through `H₄ - H₃` and `H₂`, both of exponential size
 `O(exp(-π Im τ))`, while the denominator tends to one. Thus `ψ_S` has the same decay rate.
 
-The proof is an independent algebraic factorization using the existing theta estimates.
+These estimates serve the six-piece contour presentation of the `-1` eigenfunction. The decay
+makes the vertical-ray piece converge: its kernel is `-2 ψ_S` (Viazovska (52)). The boundedness of
+the extension `psiSExt` at `i∞` controls the pieces whose endpoints the inversion `τ ↦ -1/τ`
+carries to the cusp.
 -/
 
 public section
