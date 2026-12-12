@@ -6,7 +6,7 @@ Authors: Bakhyt Momunov
 
 module
 
-public import Mathlib.Analysis.SpecialFunctions.Sqrt
+public import Mathlib.Analysis.Real.Sqrt
 
 /-!
 # A rescaled arithmetic-geometric mean inequality
