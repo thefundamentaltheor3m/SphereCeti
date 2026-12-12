@@ -37,6 +37,9 @@ classes of the points.
   exactly when the sum of the phases of the classes does.
 * `SphereCeti.CohnElkies.orbitStructureFactor_zero`: at the zero frequency, the orbit structure
   factor of `Q` is the square of the number of classes in `Q`.
+* `SphereCeti.CohnElkies.orbitStructureFactor_empty`,
+  `SphereCeti.CohnElkies.orbitStructureFactor_singleton`: at a dual frequency, the orbit structure
+  factor of the empty set is `0` and that of a single class is `1`.
 * `SphereCeti.CohnElkies.structureAmplitude_eq_sum_orbitPhase`: at a dual frequency, the
   structure amplitude of a family is the sum of the phases of the classes of its points.
 * `SphereCeti.CohnElkies.structureFactor_eq_orbitStructureFactor`: the structure factor of a
@@ -91,6 +94,29 @@ theorem orbitStructureFactor_zero (L : Submodule ℤ E) (Q : Finset (E ⧸ L.toA
 /-- Check that `simp` evaluates the orbit structure factor at the zero frequency. -/
 example (L : Submodule ℤ E) (Q : Finset (E ⧸ L.toAddSubgroup)) (c : ℝ) :
     c * orbitStructureFactor L 0 Q = c * (Q.card : ℝ) ^ 2 := by
+  simp
+
+/-- The orbit structure factor of the empty set of classes is `0`. -/
+@[simp]
+theorem orbitStructureFactor_empty (L : Submodule ℤ E) (y : ZLattice.dual L) :
+    orbitStructureFactor L y ∅ = 0 := by
+  simp [orbitStructureFactor_def]
+
+/-- Check that `simp` evaluates the orbit structure factor of the empty set. -/
+example (L : Submodule ℤ E) (y : ZLattice.dual L) (z : ℝ) :
+    z + orbitStructureFactor L y ∅ = z := by
+  simp
+
+/-- At a dual frequency, the orbit structure factor of a single class is `1`, since its phase has
+norm `1`. -/
+@[simp]
+theorem orbitStructureFactor_singleton (L : Submodule ℤ E) (y : ZLattice.dual L)
+    (c : E ⧸ L.toAddSubgroup) : orbitStructureFactor L y {c} = 1 := by
+  simp [orbitStructureFactor_def]
+
+/-- Check that `simp` evaluates the orbit structure factor of a single class. -/
+example (L : Submodule ℤ E) (y : ZLattice.dual L) (c : E ⧸ L.toAddSubgroup) (z : ℝ) :
+    z * orbitStructureFactor L y {c} = z := by
   simp
 
 /-- At a dual frequency `y`, the structure amplitude of a family `p` is the sum of the phases of
