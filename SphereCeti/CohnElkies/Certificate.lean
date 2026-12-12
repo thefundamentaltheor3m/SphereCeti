@@ -8,7 +8,7 @@ module
 
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import SphereCeti.Analysis.Distribution.SchwartzSpace.Dilation
-public import SphereCeti.Analysis.Distribution.SchwartzSpace.FourierPositivity
+public import SphereCeti.Analysis.Distribution.SchwartzSpace.Fourier.Positivity
 
 /-!
 # Cohn–Elkies certificates
