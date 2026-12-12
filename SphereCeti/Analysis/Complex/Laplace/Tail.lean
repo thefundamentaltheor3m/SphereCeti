@@ -18,16 +18,24 @@ import SphereCeti.MeasureTheory.Integral.ExpDecay
 
 An exponentially weighted integrable complex kernel has a holomorphic Laplace transform in
 the interior of its half-plane of convergence. Every derivative inserts a factor `-t` in the
-integrand. The lower endpoint may be any nonnegative real number; in particular it may be `1`,
-as for the infinite rays of magic-function contours.
+integrand. The lower endpoint may be any real number; for the infinite rays of magic-function
+contours it is `1`.
 
 Only one integrable exponential weight is assumed. The strict gap between that weight and the
 real part of the parameter controls every polynomial moment. No continuity of the kernel is
-required.
+required. Dominated differentiation applies on a vertical strip around the parameter: where
+`t < 0`, the factor `exp (-w t)` grows with the real part of `w`.
 
 The integrals are taken against an arbitrary measure `μ` on `ℝ`, since dominated
 differentiation needs no property of Lebesgue measure. Lebesgue measure, the case of the contour
 rays, is recovered by unification, as in the final example.
+
+## Provenance
+
+Independent formalization. The derivative formulas apply Mathlib's dominated differentiation
+theorem `hasDerivAt_integral_of_dominated_loc_of_deriv_le` in
+`leanprover-community/mathlib4@1b1ccf4b088b32fa3f23f2de1127433254a81e1e`, file
+`Mathlib/Analysis/Calculus/ParametricIntegral.lean` (Patrick Massot, Apache-2.0).
 -/
 
 public section
@@ -41,48 +49,57 @@ variable {f : ℝ → ℂ} {a σ : ℝ} {μ : Measure ℝ}
 
 /-- Every polynomial moment of a Laplace integrand is integrable strictly inside the
 half-plane determined by one integrable exponential weight. -/
-theorem integrableOn_pow_mul_cexp_neg_mul_of_integrable_weight (ha : 0 ≤ a)
+theorem integrableOn_pow_mul_cexp_neg_mul_of_integrable_weight
     (hf : AEStronglyMeasurable f (μ.restrict (Ioi a)))
     (hw : IntegrableOn (fun t : ℝ ↦ ‖f t‖ * Real.exp (-σ * t)) (Ioi a) μ)
     {z : ℂ} (hz : σ < z.re) (n : ℕ) :
     IntegrableOn (fun t : ℝ ↦ (-(t : ℂ)) ^ n * f t * cexp (-z * t)) (Ioi a) μ := by
-  apply (integrableOn_pow_mul_norm_mul_exp_neg_mul ha hw hz n).mono'
+  refine Integrable.mono (integrableOn_pow_mul_norm_mul_exp_neg_mul hw hz n)
     (((by fun_prop : Continuous fun t : ℝ ↦ (-(t : ℂ)) ^ n).aestronglyMeasurable.mul hf).mul
       (by fun_prop : Continuous fun t : ℝ ↦ cexp (-z * t)).aestronglyMeasurable)
-  filter_upwards [ae_restrict_mem measurableSet_Ioi] with t ht
-  simp only [Pi.mul_apply, norm_mul, norm_pow, norm_neg, Complex.norm_real, Real.norm_eq_abs,
-    abs_of_nonneg (ha.trans ht.le), Complex.norm_exp, Complex.re_mul_ofReal, Complex.neg_re]
+    (.of_forall fun t ↦ ?_)
+  simp only [norm_mul, norm_pow, norm_neg, Complex.norm_real, norm_norm, Complex.norm_exp,
+    Complex.re_mul_ofReal, Complex.neg_re, Real.norm_of_nonneg (Real.exp_pos _).le]
   exact le_rfl
 
 /-- Differentiating a polynomial moment of a Laplace transform inserts one more factor `-t`,
 at every parameter `z` with `σ < z.re`. -/
-theorem hasDerivAt_integral_Ioi_pow_mul_cexp_neg_mul (ha : 0 ≤ a)
+theorem hasDerivAt_integral_Ioi_pow_mul_cexp_neg_mul
     (hf : AEStronglyMeasurable f (μ.restrict (Ioi a)))
     (hw : IntegrableOn (fun t : ℝ ↦ ‖f t‖ * Real.exp (-σ * t)) (Ioi a) μ)
     {z : ℂ} (hz : σ < z.re) (n : ℕ) :
     HasDerivAt (fun w : ℂ ↦ ∫ (t : ℝ) in Ioi a, (-(t : ℂ)) ^ n * f t * cexp (-w * t) ∂μ)
       (∫ (t : ℝ) in Ioi a, (-(t : ℂ)) ^ (n + 1) * f t * cexp (-z * t) ∂μ) z := by
-  -- Dominate on the half-plane `b < w.re`, with `b` strictly between `σ` and `z.re`.
+  -- Dominate on the strip `b < w.re < b'` around `z.re`, with `σ < b`. A strip, not a
+  -- half-plane, since `exp (-w.re * t)` increases with `w.re` where `t < 0`.
   let b := (σ + z.re) / 2
+  let b' := z.re + (z.re - σ) / 2
   have hb : σ < b := by dsimp [b]; linarith
-  have hzb : b < z.re := by dsimp [b]; linarith
+  have hb' : σ < b' := by dsimp [b']; linarith
+  have hzb : z.re ∈ Ioo b b' := ⟨by dsimp [b]; linarith, by dsimp [b']; linarith⟩
   have hm (w : ℂ) : AEStronglyMeasurable
       (fun t : ℝ ↦ (-(t : ℂ)) ^ n * f t * cexp (-w * t)) (μ.restrict (Ioi a)) :=
     ((by fun_prop : Continuous fun t : ℝ ↦ (-(t : ℂ)) ^ n).aestronglyMeasurable.mul hf).mul
       (by fun_prop : Continuous fun t : ℝ ↦ cexp (-w * t)).aestronglyMeasurable
   refine (hasDerivAt_integral_of_dominated_loc_of_deriv_le
     (F' := fun (w : ℂ) (t : ℝ) ↦ (-(t : ℂ)) ^ (n + 1) * f t * cexp (-w * t))
-    (bound := fun t : ℝ ↦ t ^ (n + 1) * ‖f t‖ * Real.exp (-b * t))
-    ((isOpen_lt continuous_const Complex.continuous_re).mem_nhds hzb)
-    (.of_forall hm) (integrableOn_pow_mul_cexp_neg_mul_of_integrable_weight ha hf hw hz n)
-    (integrableOn_pow_mul_cexp_neg_mul_of_integrable_weight ha hf hw hz
-      (n + 1)).aestronglyMeasurable
-    ?_ (integrableOn_pow_mul_norm_mul_exp_neg_mul ha hw hb (n + 1)) ?_).2
-  · filter_upwards [ae_restrict_mem measurableSet_Ioi] with t ht w hw
-    have ht0 : 0 ≤ t := ha.trans ht.le
-    simp only [norm_mul, norm_pow, norm_neg, Complex.norm_real, Real.norm_eq_abs,
-      abs_of_nonneg ht0, Complex.norm_exp, Complex.re_mul_ofReal, Complex.neg_re]
+    (bound := fun t : ℝ ↦ ‖t ^ (n + 1) * ‖f t‖ * Real.exp (-b * t)‖ +
+      ‖t ^ (n + 1) * ‖f t‖ * Real.exp (-b' * t)‖)
+    ((isOpen_Ioo.preimage Complex.continuous_re).mem_nhds hzb)
+    (.of_forall hm) (integrableOn_pow_mul_cexp_neg_mul_of_integrable_weight hf hw hz n)
+    (integrableOn_pow_mul_cexp_neg_mul_of_integrable_weight hf hw hz
+      (n + 1)).aestronglyMeasurable ?_
+    ((integrableOn_pow_mul_norm_mul_exp_neg_mul hw hb (n + 1)).norm.add
+      (integrableOn_pow_mul_norm_mul_exp_neg_mul hw hb' (n + 1)).norm) ?_).2
+  · refine .of_forall fun t w (hw : w.re ∈ Ioo b b') ↦ ?_
+    simp only [norm_mul, norm_pow, norm_neg, Complex.norm_real, norm_norm, Complex.norm_exp,
+      Complex.re_mul_ofReal, Complex.neg_re, Real.norm_of_nonneg (Real.exp_pos _).le, ← mul_add]
     gcongr
+    rcases le_total 0 t with ht | ht
+    · exact (Real.exp_le_exp.2 (by nlinarith [hw.1])).trans
+        (le_add_of_nonneg_right (Real.exp_pos _).le)
+    · exact (Real.exp_le_exp.2 (by nlinarith [hw.2])).trans
+        (le_add_of_nonneg_left (Real.exp_pos _).le)
   · exact .of_forall fun t w _ ↦ by
       have h : HasDerivAt (fun v : ℂ ↦ cexp (-v * t))
           (cexp (-w * t) * (-(t : ℂ))) w := by
@@ -92,16 +109,16 @@ theorem hasDerivAt_integral_Ioi_pow_mul_cexp_neg_mul (ha : 0 ≤ a)
       ring
 
 /-- The derivative of the Laplace tail of a complex kernel is its negative first moment. -/
-theorem hasDerivAt_integral_Ioi_mul_cexp_neg_mul (ha : 0 ≤ a)
+theorem hasDerivAt_integral_Ioi_mul_cexp_neg_mul
     (hf : AEStronglyMeasurable f (μ.restrict (Ioi a)))
     (hw : IntegrableOn (fun t : ℝ ↦ ‖f t‖ * Real.exp (-σ * t)) (Ioi a) μ)
     {z : ℂ} (hz : σ < z.re) :
     HasDerivAt (fun w : ℂ ↦ ∫ (t : ℝ) in Ioi a, f t * cexp (-w * t) ∂μ)
       (∫ (t : ℝ) in Ioi a, (-(t : ℂ)) * f t * cexp (-z * t) ∂μ) z := by
-  simpa using hasDerivAt_integral_Ioi_pow_mul_cexp_neg_mul ha hf hw hz 0
+  simpa using hasDerivAt_integral_Ioi_pow_mul_cexp_neg_mul hf hw hz 0
 
 /-- All complex derivatives of the Laplace tail are given by its polynomial moments. -/
-theorem iteratedDeriv_integral_Ioi_mul_cexp_neg_mul (ha : 0 ≤ a)
+theorem iteratedDeriv_integral_Ioi_mul_cexp_neg_mul
     (hf : AEStronglyMeasurable f (μ.restrict (Ioi a)))
     (hw : IntegrableOn (fun t : ℝ ↦ ‖f t‖ * Real.exp (-σ * t)) (Ioi a) μ)
     {z : ℂ} (hz : σ < z.re) (n : ℕ) :
@@ -116,10 +133,10 @@ theorem iteratedDeriv_integral_Ioi_mul_cexp_neg_mul (ha : 0 ≤ a)
       filter_upwards [(isOpen_lt continuous_const Complex.continuous_re).mem_nhds hz] with w hw
       exact ih hw
     rw [heq.deriv_eq]
-    exact (hasDerivAt_integral_Ioi_pow_mul_cexp_neg_mul ha hf hw hz n).deriv
+    exact (hasDerivAt_integral_Ioi_pow_mul_cexp_neg_mul hf hw hz n).deriv
 
 /-- The real-parameter moment formula, with an arbitrary complex scale `c`. -/
-theorem hasDerivAt_integral_Ioi_pow_mul_cexp_neg_mul_real (ha : 0 ≤ a)
+theorem hasDerivAt_integral_Ioi_pow_mul_cexp_neg_mul_real
     (hf : AEStronglyMeasurable f (μ.restrict (Ioi a)))
     (hw : IntegrableOn (fun t : ℝ ↦ ‖f t‖ * Real.exp (-σ * t)) (Ioi a) μ)
     (c : ℂ) (n : ℕ) {r : ℝ} (hr : σ < (c * (r : ℂ)).re) :
@@ -127,7 +144,7 @@ theorem hasDerivAt_integral_Ioi_pow_mul_cexp_neg_mul_real (ha : 0 ≤ a)
         (-c * (t : ℂ)) ^ n * f t * cexp (-(c * (s : ℂ)) * t) ∂μ)
       (∫ (t : ℝ) in Ioi a,
         (-c * (t : ℂ)) ^ (n + 1) * f t * cexp (-(c * (r : ℂ)) * t) ∂μ) r := by
-  have h := ((hasDerivAt_integral_Ioi_pow_mul_cexp_neg_mul ha hf hw hr n).comp
+  have h := ((hasDerivAt_integral_Ioi_pow_mul_cexp_neg_mul hf hw hr n).comp
     (r : ℂ) ((hasDerivAt_id' (r : ℂ)).const_mul c)).comp_ofReal
   simp only [Function.comp_apply, mul_one] at h
   convert h.const_mul (c ^ n) using 1
@@ -142,7 +159,7 @@ theorem hasDerivAt_integral_Ioi_pow_mul_cexp_neg_mul_real (ha : 0 ≤ a)
     ring
 
 /-- All real derivatives of a scaled Laplace tail insert powers of `-c t`. -/
-theorem iteratedDeriv_integral_Ioi_mul_cexp_neg_mul_real (ha : 0 ≤ a)
+theorem iteratedDeriv_integral_Ioi_mul_cexp_neg_mul_real
     (hf : AEStronglyMeasurable f (μ.restrict (Ioi a)))
     (hw : IntegrableOn (fun t : ℝ ↦ ‖f t‖ * Real.exp (-σ * t)) (Ioi a) μ)
     (c : ℂ) {r : ℝ} (hr : σ < (c * (r : ℂ)).re) (n : ℕ) :
@@ -163,37 +180,37 @@ theorem iteratedDeriv_integral_Ioi_mul_cexp_neg_mul_real (ha : 0 ≤ a)
       filter_upwards [hopen.mem_nhds hr] with s hs
       exact ih hs
     rw [heq.deriv_eq]
-    exact (hasDerivAt_integral_Ioi_pow_mul_cexp_neg_mul_real ha hf hw c n hr).deriv
+    exact (hasDerivAt_integral_Ioi_pow_mul_cexp_neg_mul_real hf hw c n hr).deriv
 
 /-- A complex Laplace tail is smooth throughout the open half-plane of convergence. -/
-theorem contDiffOn_integral_Ioi_mul_cexp_neg_mul (ha : 0 ≤ a)
+theorem contDiffOn_integral_Ioi_mul_cexp_neg_mul
     (hf : AEStronglyMeasurable f (μ.restrict (Ioi a)))
     (hw : IntegrableOn (fun t : ℝ ↦ ‖f t‖ * Real.exp (-σ * t)) (Ioi a) μ) :
     ContDiffOn ℂ ∞ (fun z : ℂ ↦ ∫ (t : ℝ) in Ioi a, f t * cexp (-z * t) ∂μ)
       {z | σ < z.re} := by
   have hd : DifferentiableOn ℂ (fun z : ℂ ↦ ∫ (t : ℝ) in Ioi a, f t * cexp (-z * t) ∂μ)
       {z | σ < z.re} := fun z hz ↦
-    (hasDerivAt_integral_Ioi_mul_cexp_neg_mul ha hf hw hz).differentiableAt.differentiableWithinAt
+    (hasDerivAt_integral_Ioi_mul_cexp_neg_mul hf hw hz).differentiableAt.differentiableWithinAt
   exact hd.contDiffOn (isOpen_lt continuous_const Complex.continuous_re)
 
 /-- A scaled real Laplace tail is smooth on its open domain of convergence. -/
-theorem contDiffOn_integral_Ioi_mul_cexp_neg_mul_real (ha : 0 ≤ a)
+theorem contDiffOn_integral_Ioi_mul_cexp_neg_mul_real
     (hf : AEStronglyMeasurable f (μ.restrict (Ioi a)))
     (hw : IntegrableOn (fun t : ℝ ↦ ‖f t‖ * Real.exp (-σ * t)) (Ioi a) μ) (c : ℂ) :
     ContDiffOn ℝ ∞ (fun s : ℝ ↦ ∫ (t : ℝ) in Ioi a,
       f t * cexp (-(c * (s : ℂ)) * t) ∂μ) {s | σ < (c * (s : ℂ)).re} :=
-  ((contDiffOn_integral_Ioi_mul_cexp_neg_mul ha hf hw).restrict_scalars ℝ).comp
+  ((contDiffOn_integral_Ioi_mul_cexp_neg_mul hf hw).restrict_scalars ℝ).comp
     (contDiff_const.mul Complex.ofRealCLM.contDiff).contDiffOn (fun _ hs ↦ hs)
 
 /-- At `r = 0`, when the kernel has an integrable growing exponential weight, the second
 real derivative is the positive squared-scale moment, for Lebesgue measure. -/
-example (ha : 0 ≤ a) (hf : AEStronglyMeasurable f (volume.restrict (Ioi a)))
+example (hf : AEStronglyMeasurable f (volume.restrict (Ioi a)))
     (hw : IntegrableOn (fun t : ℝ ↦ ‖f t‖ * Real.exp (-σ * t)) (Ioi a))
     (hσ : σ < 0) (c : ℂ) :
     iteratedDeriv 2 (fun s : ℝ ↦ ∫ (t : ℝ) in Ioi a,
       f t * cexp (-(c * (s : ℂ)) * t)) 0 =
       ∫ (t : ℝ) in Ioi a, (c * (t : ℂ)) ^ 2 * f t := by
-  simpa using iteratedDeriv_integral_Ioi_mul_cexp_neg_mul_real ha hf hw c
+  simpa using iteratedDeriv_integral_Ioi_mul_cexp_neg_mul_real hf hw c
     (r := 0) (by simpa using hσ) 2
 
 end TauCeti
