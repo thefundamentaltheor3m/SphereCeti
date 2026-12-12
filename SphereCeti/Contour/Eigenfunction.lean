@@ -20,7 +20,7 @@ Let `E` be a real inner product space of dimension `2k`, and let `s ∈ ℂ` wit
 
 * `(i/z)^k g_L(z) = s z⁻² g_R(-1/z)` for every `z` in the upper half-plane, and the one-form
   `expKernel g_R r dz` is closed on the wedge for every `r ≥ 0`;
-* `(i/z)^k g_C(z) = -s z⁻² g_Ray(-1/z)` for every `z = it` with `t > 0`;
+* `(i/z)^k g_C(z) = -s z⁻² g_Ray(-1/z)` at the points `z = it`, `0 < t ≤ 1`, of the central leg;
 * `‖g(z(t))‖ exp(-π ‖x‖² Im z(t))` is integrable on `E × (0, 1]` along both left legs for
   `g = g_L`, along both right legs for `g = g_R` and along the central leg for `g = g_C`, and
   `‖g_Ray(it)‖` is integrable on `(1, ∞)`.
@@ -54,10 +54,10 @@ variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDim
 /-- **Six-piece Fourier eigenfunctions from the transformation laws.**  Let `E` be a real inner
 product space of dimension `2k`, and let `s ^ 2 = 1`.  Let `(i/z)^k g_L(z) = s z⁻² g_R(-1/z)` for
 every `z` in the upper half-plane, with `expKernel g_R r dz` closed on the wedge for every `r ≥ 0`,
-and let `(i/z)^k g_C(z) = -s z⁻² g_Ray(-1/z)` for every `z = it` with `t > 0`.  Let
-`‖g(z(t))‖ exp(-π ‖x‖² Im z(t))` be integrable on `E × (0, 1]` along both left legs for `g = g_L`,
-along both right legs for `g = g_R` and along the central leg for `g = g_C`, and let `‖g_Ray(it)‖`
-be integrable on `(1, ∞)`.  Then the Fourier transform of the six-piece component of
+and let `(i/z)^k g_C(z) = -s z⁻² g_Ray(-1/z)` at the points `z = it`, `0 < t ≤ 1`, of the central
+leg.  Let `‖g(z(t))‖ exp(-π ‖x‖² Im z(t))` be integrable on `E × (0, 1]` along both left legs for
+`g = g_L`, along both right legs for `g = g_R` and along the central leg for `g = g_C`, and let
+`‖g_Ray(it)‖` be integrable on `(1, ∞)`.  Then the Fourier transform of the six-piece component of
 `g_L, g_R, g_C, g_Ray` is `s` times the component. -/
 theorem fourier_sixPieceComponent_of_laws {k : ℕ} (hk : Module.finrank ℝ E = 2 * k) {s : ℂ}
     (hs : s ^ 2 = 1) {gL gR gC gRay : ℂ → ℂ}
@@ -74,7 +74,7 @@ theorem fourier_sixPieceComponent_of_laws {k : ℕ} (hk : Module.finrank ℝ E =
     (hintRay : IntegrableOn (fun t : ℝ ↦ ‖gRay (t * I)‖) (Ioi 1))
     (hlawLR : ∀ z : ℂ, 0 < z.im → (I / z) ^ k * gL z = s * (z ^ 2)⁻¹ * gR (-z⁻¹))
     (hclosed : ∀ r : ℝ, 0 ≤ r → ClosedOneFormOn (scalarOneForm (expKernel gR r)) wedgeSet)
-    (hlawCRay : ∀ t : ℝ, 0 < t →
+    (hlawCRay : ∀ t ∈ Ioc (0 : ℝ) 1,
       (I / (t * I)) ^ k * gC (t * I) = -s * ((t * I) ^ 2)⁻¹ * gRay (-(t * I)⁻¹)) :
     𝓕 (sixPieceComponent (E := E) gL gR gC gRay) =
       fun ξ ↦ s * sixPieceComponent gL gR gC gRay ξ := by
@@ -96,7 +96,7 @@ theorem fourier_sixPieceComponent_of_laws {k : ℕ} (hk : Module.finrank ℝ E =
   have hsmul (G : E → ℂ) : (fun ξ ↦ s * G ξ) = s • G :=
     funext fun ξ ↦ by rw [Pi.smul_apply, smul_eq_mul]
   have hLR := fourier_leftLegs_expKernel hk hintL hlawLR hclosed
-  have hCRay := fourier_centralLeg_expKernel hk hintC fun t ht ↦ hlawCRay t ht.1
+  have hCRay := fourier_centralLeg_expKernel hk hintC hlawCRay
   have hRL := hL.fourier_reverse hR hLc (fun x ↦ by simp only [norm_neg]) hs
     (hLR.trans (hsmul _))
   have hRayC := hC.fourier_reverse hRay hCc (fun x ↦ by simp only [norm_neg]) hs

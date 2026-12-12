@@ -15,13 +15,16 @@ public import SphereCeti.E8.PlusKernel.Basic
 Let `E` be a finite-dimensional real inner product space.  The kernels of the `+1` eigencomponent
 of the E8 magic function satisfy the absolute integrability of `g(z(t)) exp(-π ‖x‖² Im z(t))` on
 `E × (0, 1]` along the two left legs `-1 → -1 + i → i`, the two right legs `1 → 1 + i → i` and the
-central leg `0 → i` of the magic contour.
+central leg `0 → i` of the magic contour.  The norm `‖g_Ray(it)‖` of the vertical-ray kernel on
+the imaginary axis is integrable on `(1, ∞)`.
 
 ## Main statements
 
 * `SphereCeti.E8.integrable_plusKernelLeft`, `SphereCeti.E8.integrable_plusKernelRight`: absolute
   integrability of the left-leg and right-leg kernels along both legs of each pair.
 * `SphereCeti.E8.integrable_plusKernelCentral`: absolute integrability of the central-leg kernel.
+* `SphereCeti.E8.integrableOn_norm_plusKernelRay_mul_I`: `t ↦ ‖g_Ray(it)‖` is integrable on
+  `(1, ∞)`.
 -/
 
 public section
@@ -72,5 +75,13 @@ theorem integrable_plusKernelCentral :
     isBigO_phi0Ext 2).const_mul 2).congr (ae_of_all _ fun q ↦ ?_)
   simp only [plusKernelCentral_def, norm_mul, norm_neg, Complex.norm_two]
   ring
+
+/-- The norm `t ↦ ‖g_Ray(it)‖` of the ray kernel on the imaginary axis is integrable on
+`(1, ∞)`. -/
+theorem integrableOn_norm_plusKernelRay_mul_I :
+    IntegrableOn (fun t : ℝ ↦ ‖plusKernelRay (t * I)‖) (Ioi 1) := by
+  refine IntegrableOn.congr_fun (integrableOn_phi0Ext_mul_I.norm.const_mul 2) (fun t _ ↦ ?_)
+    measurableSet_Ioi
+  rw [plusKernelRay_def, norm_mul, Complex.norm_two]
 
 end SphereCeti.E8

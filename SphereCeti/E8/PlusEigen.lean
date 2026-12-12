@@ -30,8 +30,6 @@ with eigenvalue `1`.
 
 ## Main statements
 
-* `SphereCeti.E8.integrableOn_norm_plusKernelRay_mul_I`: `t ↦ ‖g_Ray(it)‖` is integrable on
-  `(1, ∞)`.
 * `SphereCeti.E8.integrable_leftLegs_plusKernelLeft`,
   `SphereCeti.E8.integrable_rightLegs_plusKernelRight`,
   `SphereCeti.E8.integrable_centralLeg_plusKernelCentral`,
@@ -95,14 +93,6 @@ theorem closedOneFormOn_expKernel_plusKernelRight (r : ℝ) :
     Set.ext fun _ ↦ mem_wedgeSet.symm
   rw [hk, ← hw]
   exact ClosedOneFormOn.of_diffContOnCl (diffContOnCl_plusKernelRight_mul_cexp r)
-
-/-- The norm `t ↦ ‖g_Ray(it)‖` of the ray kernel on the imaginary axis is integrable on
-`(1, ∞)`. -/
-theorem integrableOn_norm_plusKernelRay_mul_I :
-    IntegrableOn (fun t : ℝ ↦ ‖plusKernelRay (t * I)‖) (Ioi 1) := by
-  refine IntegrableOn.congr_fun (integrableOn_phi0Ext_mul_I.norm.const_mul 2) (fun t _ ↦ ?_)
-    measurableSet_Ioi
-  rw [plusKernelRay_def, norm_mul, Complex.norm_two]
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
   [MeasurableSpace E] [BorelSpace E]
