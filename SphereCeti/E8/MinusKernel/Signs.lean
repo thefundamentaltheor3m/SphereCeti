@@ -21,9 +21,16 @@ eigencomponent of the E8 magic function. Two of its contour pieces, the central 
 the vertical ray from `i` to `i∞`, lie on the positive imaginary axis, where the Gaussian factor
 `exp(πi ‖x‖² z) = exp(-π ‖x‖² t)` at `z = it` is positive. There the integrands therefore have the
 signs of their kernels: the central kernel `minusKernelCentral = -2 ψ_I` is strictly negative, and
-the ray kernel `minusKernelRay = -2 ψ_S` (Viazovska (52)) is strictly positive, as the `example` at
-the end of this file checks. Being strict, the signs also show that `ψ_I`, `ψ_S` and `ψ_T` do not
-vanish on the imaginary axis.
+the ray kernel `minusKernelRay = -2 ψ_S` (Viazovska (52)) is strictly positive. Being strict, the
+signs also show that `ψ_I`, `ψ_S` and `ψ_T` do not vanish on the imaginary axis.
+
+## Main statements
+
+* `SphereCeti.E8.psiI_pos_of_re_eq_zero`: `0 < ψ_I` on the imaginary axis.
+* `SphereCeti.E8.psiS_neg_of_re_eq_zero`: `ψ_S < 0` on the imaginary axis.
+* `SphereCeti.E8.psiT_pos_of_re_eq_zero`: `0 < ψ_T` on the imaginary axis.
+* `SphereCeti.E8.minusKernelCentral_neg_of_re_eq_zero`: the central kernel is negative there.
+* `SphereCeti.E8.minusKernelRay_pos_of_re_eq_zero`: the ray kernel is positive there.
 
 ## Implementation notes
 
@@ -95,12 +102,15 @@ theorem psiT_pos_of_re_eq_zero (τ : ℍ) (hτ : τ.re = 0) : 0 < psiT τ := by
   exact add_pos (div_pos (add_pos hc hb) (pow_pos ha 2))
     (div_pos (add_pos ha hc) (pow_pos hb 2))
 
--- The corrected factor `−2 ψ_S` gives a strictly positive ray kernel on the imaginary axis.
-example (τ : ℍ) (hτ : τ.re = 0) : 0 < minusKernelRay τ := by
-  rw [minusKernelRay_def, psiSExt_of_im_pos τ.2]
-  have h := psiS_neg_of_re_eq_zero τ hτ
-  have he : (-2 : ℂ) * psiS τ = 2 * (-psiS τ) := by ring
-  rw [he]
-  exact mul_pos (by norm_num [Complex.lt_def]) (neg_pos.mpr h)
+/-- The central-leg kernel `-2 ψ_I` is strictly negative on the positive imaginary axis. -/
+theorem minusKernelCentral_neg_of_re_eq_zero (τ : ℍ) (hτ : τ.re = 0) :
+    minusKernelCentral τ < 0 := by
+  rw [minusKernelCentral_def, psiIExt_of_im_pos τ.2, neg_mul]
+  exact neg_neg_of_pos (mul_pos (by norm_num [Complex.lt_def]) (psiI_pos_of_re_eq_zero τ hτ))
+
+/-- The vertical-ray kernel `-2 ψ_S` is strictly positive on the positive imaginary axis. -/
+theorem minusKernelRay_pos_of_re_eq_zero (τ : ℍ) (hτ : τ.re = 0) : 0 < minusKernelRay τ := by
+  rw [minusKernelRay_def, psiSExt_of_im_pos τ.2, neg_mul, ← mul_neg]
+  exact mul_pos (by norm_num [Complex.lt_def]) (neg_pos.mpr (psiS_neg_of_re_eq_zero τ hτ))
 
 end SphereCeti.E8
