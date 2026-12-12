@@ -62,12 +62,8 @@ boundedness lemma `isBoundedAtImInfty_psiSExt` are adapted from those of
 `isBoundedAtImInfty_varphiExt` at commit `d0881ad640d73aee823c89ccf5eb66a953708ad6` (pull request
 #169), file `SphereCeti/Leech/PlusKernelContinuity.lean` (since moved to
 `SphereCeti/Leech/PlusKernels/Continuity.lean`).  There the form is the Leech `φ`, with
-`φ = O(exp(-2π Im τ))`; here it is `ψ_S`, with `ψ_S = O(exp(-π Im τ))` (`isBigO_psiS`).  So
-`varphiExt`, `continuousOn_varphiExt`, `differentiableOn_varphiExt` and `Real.two_pi_pos` become
-`psiSExt`, `continuousOn_psiSExt`, `differentiableOn_psiSExt` and `Real.pi_pos`, the rate needs no
-rewriting into the form `exp(-c Im τ)`, and the kernel formulas `plusKernelLeft_def` and its
-siblings become `minusKernelLeft_eq_psiSExt` and its siblings.  The cusp exponent `10` and the
-transport factor `(i/z)¹²` are unchanged.
+`φ = O(exp(-2π Im τ))`; here it is `ψ_S`, with `ψ_S = O(exp(-π Im τ))` (`isBigO_psiS`).  The
+cusp exponent `10` and the transport factor `(i/z)¹²` are unchanged.
 -/
 
 public section
