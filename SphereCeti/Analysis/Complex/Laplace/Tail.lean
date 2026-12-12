@@ -11,7 +11,6 @@ public import Mathlib.Analysis.Calculus.IteratedDeriv.Lemmas
 public import Mathlib.Analysis.Complex.RealDeriv
 
 import Mathlib.Analysis.Complex.CauchyIntegral
-import Mathlib.Analysis.SpecialFunctions.Exp
 import SphereCeti.MeasureTheory.Integral.ExpDecay
 
 /-!

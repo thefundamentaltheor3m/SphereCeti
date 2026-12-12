@@ -7,8 +7,6 @@ Authors: Bakhyt Momunov
 module
 
 public import Mathlib.MeasureTheory.Integral.IntegrableOn
-public import Mathlib.MeasureTheory.Constructions.BorelSpace.Real
-public import Mathlib.Analysis.SpecialFunctions.Exp
 
 import SphereCeti.Analysis.SpecialFunctions.Exp
 
