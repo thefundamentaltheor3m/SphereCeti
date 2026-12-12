@@ -6,8 +6,8 @@ Authors: SphereCeti contributors
 
 module
 
-public import SphereCeti.Contour.KernelIntegrability
-public import SphereCeti.Leech.PlusKernels
+public import SphereCeti.Contour.Kernel.Integrability
+public import SphereCeti.Leech.PlusKernels.Basic
 
 /-!
 # Absolute integrability of the `+1` Leech kernels
