@@ -8,9 +8,8 @@ module
 
 public import TauCeti.Analysis.SpecialFunctions.Gaussian.FourierTransform
 
-import SphereCeti.Analysis.SpecialFunctions.Pow.Complex
 import SphereCeti.MeasureTheory.Integral.Bochner.Basic
-import TauCeti.NumberTheory.ModularForms.ThetaSeries.Basic
+import TauCeti.Analysis.Fourier.Continuous
 
 /-!
 # The Fourier transform of Gaussian segment integrals
@@ -25,7 +24,9 @@ segment integral is integrable on `E`.  If moreover `z(t)` lies in the upper hal
 `0 < t ≤ 1`, its Fourier transform is
 `ξ ↦ ∫₀¹ (z(t) / i)^(-n/2) g(z(t)) exp(πi ‖ξ‖² (-1 / z(t))) (b - a) dt`, with the principal branch
 of the complex power, for every `n`, including `n = 0`.  In even dimension `n = 2k` the factor is
-the natural power `(i / z(t))^k`.
+the natural power `(i / z(t))^k`.  Along a path of two such segments `a → b → c`, the Fourier
+transform of the sum of the two Gaussian segment integrals is the sum of the two transported
+segment integrals.
 
 ## Main statements
 
@@ -35,6 +36,11 @@ the natural power `(i / z(t))^k`.
   integral, with the factor `(z(t) / i)^(-n/2)`.
 * `TauCeti.fourier_segment_gaussian_integral_of_finrank_eq`: the same in dimension `2k`, with
   the factor `(i / z(t))^k`.
+* `TauCeti.fourier_add_segment_gaussian_integral`: the Fourier transform of the sum of the
+  Gaussian segment integrals along a path of two segments in the upper half-plane, with the factor
+  `(z(t) / i)^(-n/2)`.
+* `TauCeti.fourier_add_segment_gaussian_integral_of_finrank_eq`: the same in dimension `2k`,
+  with the factor `(i / z(t))^k`.
 
 ## References
 
@@ -70,19 +76,8 @@ private lemma integrable_segment_gaussian_integrand {a b : ℂ} {g : ℂ → ℂ
         cexp (π * I * (‖q.1‖ ^ 2 : ℝ) * (a + q.2 * (b - a))) := by
       fun_prop
     exact (hmeas.comp_snd.mul hexp.aestronglyMeasurable).mul aestronglyMeasurable_const
-  · -- `‖exp(πi ‖x‖² z)‖ = exp(-π ‖x‖² Im z)`.
-    simp only [norm_mul, norm_exp_pi_mul_I_mul_ofReal_mul, neg_mul]
-
-/-- If `g` is not a.e. strongly measurable along the segment `z(t) = a + t (b - a)`, `0 < t ≤ 1`,
-then `∫_{(0, 1]} g(z(t)) c(t) dt = 0` for every measurable `c : ℝ → ℂ` that is nonzero on
-`(0, 1]`. -/
-private lemma setIntegral_segment_mul_eq_zero {a b : ℂ} {g : ℂ → ℂ}
-    (hmeas : ¬ AEStronglyMeasurable (fun t : ℝ ↦ g (a + t * (b - a)))
-      (volume.restrict (Ioc (0 : ℝ) 1)))
-    {c : ℝ → ℂ} (hc : Measurable c) (hc0 : ∀ t ∈ Ioc (0 : ℝ) 1, c t ≠ 0) :
-    ∫ t in Ioc (0 : ℝ) 1, g (a + t * (b - a)) * c t = 0 :=
-  integral_mul_eq_zero_of_not_aestronglyMeasurable hmeas hc.aestronglyMeasurable
-    ((ae_restrict_mem measurableSet_Ioc).mono hc0)
+  · -- `‖exp(πi ‖x‖² z)‖ = exp(Re(πi ‖x‖² z)) = exp(-π ‖x‖² Im z)`, keeping `‖x‖²` a real cast.
+    simp [Complex.norm_exp, -ofReal_pow]
 
 /-- A Gaussian segment integral `x ↦ ∫₀¹ g(z(t)) exp(πi ‖x‖² z(t)) (b - a) dt` along the segment
 `z(t) = a + t (b - a)` is integrable on `E` when `‖g(z(t))‖ exp(-π ‖x‖² Im z(t))` is integrable on
@@ -103,9 +98,10 @@ theorem integrable_segment_gaussian_integral {a b : ℂ} {g : ℂ → ℂ}
     have hzero (x : E) : ∫ t in Ioc (0 : ℝ) 1, g (a + t * (b - a)) *
         cexp (π * I * (‖x‖ ^ 2 : ℝ) * (a + t * (b - a))) * (b - a) = 0 := by
       refine (setIntegral_congr_fun measurableSet_Ioc fun t _ ↦ ?_).trans
-        (setIntegral_segment_mul_eq_zero hmeas
-          (c := fun t ↦ cexp (π * I * (‖x‖ ^ 2 : ℝ) * (a + t * (b - a))) * (b - a))
-          (by fun_prop) fun t _ ↦ mul_ne_zero (exp_ne_zero _) (sub_ne_zero.mpr hba))
+        (integral_smul_eq_zero_of_not_aestronglyMeasurable hmeas
+          (c := fun t : ℝ ↦ cexp (π * I * (‖x‖ ^ 2 : ℝ) * (a + t * (b - a))) * (b - a))
+          (by fun_prop) (ae_of_all _ fun t ↦ mul_ne_zero (exp_ne_zero _) (sub_ne_zero.mpr hba)))
+      simp only [smul_eq_mul]
       ring
     simp_rw [hzero]
     exact integrable_zero E ℂ volume
@@ -163,20 +159,22 @@ theorem fourier_segment_gaussian_integral {a b : ℂ}
         cexp (π * I * (‖x‖ ^ 2 : ℝ) * (a + t * (b - a))) * (b - a)) = 0 := by
       funext x
       refine (setIntegral_congr_fun measurableSet_Ioc fun t _ ↦ ?_).trans
-        (setIntegral_segment_mul_eq_zero hmeas
-          (c := fun t ↦ cexp (π * I * (‖x‖ ^ 2 : ℝ) * (a + t * (b - a))) * (b - a))
-          (by fun_prop) fun t _ ↦ mul_ne_zero (exp_ne_zero _) (sub_ne_zero.mpr hba))
+        (integral_smul_eq_zero_of_not_aestronglyMeasurable hmeas
+          (c := fun t : ℝ ↦ cexp (π * I * (‖x‖ ^ 2 : ℝ) * (a + t * (b - a))) * (b - a))
+          (by fun_prop) (ae_of_all _ fun t ↦ mul_ne_zero (exp_ne_zero _) (sub_ne_zero.mpr hba)))
+      simp only [smul_eq_mul]
       ring
     have hB : ∫ t in Ioc (0 : ℝ) 1, ((a + t * (b - a)) / I) ^ (-(Module.finrank ℝ E : ℂ) / 2) *
         g (a + t * (b - a)) * cexp (π * I * (‖ξ‖ ^ 2 : ℝ) * (-1 / (a + t * (b - a)))) *
           (b - a) = 0 := by
       refine (setIntegral_congr_fun measurableSet_Ioc fun t _ ↦ ?_).trans
-        (setIntegral_segment_mul_eq_zero hmeas
-          (c := fun t ↦ ((a + t * (b - a)) / I) ^ (-(Module.finrank ℝ E : ℂ) / 2) *
+        (integral_smul_eq_zero_of_not_aestronglyMeasurable hmeas
+          (c := fun t : ℝ ↦ ((a + t * (b - a)) / I) ^ (-(Module.finrank ℝ E : ℂ) / 2) *
             cexp (π * I * (‖ξ‖ ^ 2 : ℝ) * (-1 / (a + t * (b - a)))) * (b - a)) (by fun_prop)
-          fun t ht ↦ mul_ne_zero (mul_ne_zero
+          ((ae_restrict_mem measurableSet_Ioc).mono fun t ht ↦ mul_ne_zero (mul_ne_zero
             (cpow_ne_zero_iff.mpr (.inl (div_ne_zero (hz0 t ht) I_ne_zero))) (exp_ne_zero _))
-            (sub_ne_zero.mpr hba))
+            (sub_ne_zero.mpr hba)))
+      simp only [smul_eq_mul]
       ring
     rw [hA, hB, Real.fourier_eq]
     simp
@@ -196,6 +194,69 @@ theorem fourier_segment_gaussian_integral_of_finrank_eq {k : ℕ}
         g (a + t * (b - a)) * cexp (π * I * (‖x‖ ^ 2 : ℝ) * (a + t * (b - a))) * (b - a)) ξ =
       ∫ t in (0 : ℝ)..1, (I / (a + t * (b - a))) ^ k * g (a + t * (b - a)) *
         cexp (π * I * (‖ξ‖ ^ 2 : ℝ) * (-1 / (a + t * (b - a)))) * (b - a) := by
-  simp only [fourier_segment_gaussian_integral hab hint, div_I_cpow_neg_natCast_div_two hk]
+  -- In dimension `2k` the factor is `(z / i) ^ (-k) = (i / z) ^ k`.
+  have hpow (z : ℂ) : (z / I) ^ (-(Module.finrank ℝ E : ℂ) / 2) = (I / z) ^ k := by
+    simp [hk, neg_div, cpow_neg, ← inv_pow, inv_div, -div_I]
+  simp only [fourier_segment_gaussian_integral hab hint, hpow]
+
+/-- **The Fourier transform along a path of two segments.**  Let `E` be a finite-dimensional real
+inner product space of dimension `n`, and let the segments `a → b` and `b → c` lie in the upper
+half-plane for `0 < t ≤ 1`.  If the kernel `g` satisfies the integrability hypothesis of
+`TauCeti.fourier_segment_gaussian_integral` along both segments, then the Fourier transform of
+the sum of the two Gaussian segment integrals is the sum of the two transported segment integrals,
+with the factor `(z(t) / i)^(-n/2)`. -/
+theorem fourier_add_segment_gaussian_integral {a b c : ℂ}
+    (hab : ∀ t ∈ Ioc (0 : ℝ) 1, 0 < (a + t * (b - a)).im)
+    (hbc : ∀ t ∈ Ioc (0 : ℝ) 1, 0 < (b + t * (c - b)).im) {g : ℂ → ℂ}
+    (hint₁ : Integrable (fun q : E × ℝ ↦
+      ‖g (a + q.2 * (b - a))‖ * Real.exp (-π * ‖q.1‖ ^ 2 * (a + q.2 * (b - a)).im))
+      (volume.prod (volume.restrict (Ioc (0 : ℝ) 1))))
+    (hint₂ : Integrable (fun q : E × ℝ ↦
+      ‖g (b + q.2 * (c - b))‖ * Real.exp (-π * ‖q.1‖ ^ 2 * (b + q.2 * (c - b)).im))
+      (volume.prod (volume.restrict (Ioc (0 : ℝ) 1)))) (ξ : E) :
+    𝓕 (fun x : E ↦ (∫ t in (0 : ℝ)..1,
+        g (a + t * (b - a)) * cexp (π * I * (‖x‖ ^ 2 : ℝ) * (a + t * (b - a))) * (b - a)) +
+        ∫ t in (0 : ℝ)..1,
+          g (b + t * (c - b)) * cexp (π * I * (‖x‖ ^ 2 : ℝ) * (b + t * (c - b))) * (c - b)) ξ =
+      (∫ t in (0 : ℝ)..1, ((a + t * (b - a)) / I) ^ (-(Module.finrank ℝ E : ℂ) / 2) *
+        g (a + t * (b - a)) * cexp (π * I * (‖ξ‖ ^ 2 : ℝ) * (-1 / (a + t * (b - a)))) *
+          (b - a)) +
+      ∫ t in (0 : ℝ)..1, ((b + t * (c - b)) / I) ^ (-(Module.finrank ℝ E : ℂ) / 2) *
+        g (b + t * (c - b)) * cexp (π * I * (‖ξ‖ ^ 2 : ℝ) * (-1 / (b + t * (c - b)))) *
+          (c - b) := by
+  -- The Fourier transform is additive on the two integrable segment integrals.
+  rw [← fourier_segment_gaussian_integral hab hint₁, ← fourier_segment_gaussian_integral hbc hint₂]
+  exact congrFun ((integrable_segment_gaussian_integral hint₁).fourier_add
+    (integrable_segment_gaussian_integral hint₂)) ξ
+
+/-- **The Fourier transform along a path of two segments in even dimension.**  Let `E` be a real
+inner product space of dimension `2k`, and let the segments `a → b` and `b → c` lie in the upper
+half-plane for `0 < t ≤ 1`.  If the kernel `g` satisfies the integrability hypothesis of
+`TauCeti.fourier_segment_gaussian_integral` along both segments, then the Fourier transform of
+the sum of the two Gaussian segment integrals is the sum of the two transported segment integrals,
+with the factor `(i / z(t))^k`. -/
+theorem fourier_add_segment_gaussian_integral_of_finrank_eq {k : ℕ}
+    (hk : Module.finrank ℝ E = 2 * k) {a b c : ℂ}
+    (hab : ∀ t ∈ Ioc (0 : ℝ) 1, 0 < (a + t * (b - a)).im)
+    (hbc : ∀ t ∈ Ioc (0 : ℝ) 1, 0 < (b + t * (c - b)).im) {g : ℂ → ℂ}
+    (hint₁ : Integrable (fun q : E × ℝ ↦
+      ‖g (a + q.2 * (b - a))‖ * Real.exp (-π * ‖q.1‖ ^ 2 * (a + q.2 * (b - a)).im))
+      (volume.prod (volume.restrict (Ioc (0 : ℝ) 1))))
+    (hint₂ : Integrable (fun q : E × ℝ ↦
+      ‖g (b + q.2 * (c - b))‖ * Real.exp (-π * ‖q.1‖ ^ 2 * (b + q.2 * (c - b)).im))
+      (volume.prod (volume.restrict (Ioc (0 : ℝ) 1)))) (ξ : E) :
+    𝓕 (fun x : E ↦ (∫ t in (0 : ℝ)..1,
+        g (a + t * (b - a)) * cexp (π * I * (‖x‖ ^ 2 : ℝ) * (a + t * (b - a))) * (b - a)) +
+        ∫ t in (0 : ℝ)..1,
+          g (b + t * (c - b)) * cexp (π * I * (‖x‖ ^ 2 : ℝ) * (b + t * (c - b))) * (c - b)) ξ =
+      (∫ t in (0 : ℝ)..1, (I / (a + t * (b - a))) ^ k * g (a + t * (b - a)) *
+        cexp (π * I * (‖ξ‖ ^ 2 : ℝ) * (-1 / (a + t * (b - a)))) * (b - a)) +
+      ∫ t in (0 : ℝ)..1, (I / (b + t * (c - b))) ^ k * g (b + t * (c - b)) *
+        cexp (π * I * (‖ξ‖ ^ 2 : ℝ) * (-1 / (b + t * (c - b)))) * (c - b) := by
+  -- The Fourier transform is additive on the two integrable segment integrals.
+  rw [← fourier_segment_gaussian_integral_of_finrank_eq hk hab hint₁,
+    ← fourier_segment_gaussian_integral_of_finrank_eq hk hbc hint₂]
+  exact congrFun ((integrable_segment_gaussian_integral hint₁).fourier_add
+    (integrable_segment_gaussian_integral hint₂)) ξ
 
 end TauCeti
