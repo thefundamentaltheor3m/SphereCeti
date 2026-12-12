@@ -357,6 +357,11 @@ would also make every older CLI refuse the approved policy, because older CLIs p
 set. The job token needs `actions: write` to dispatch; only the activation change grants it,
 together with `contents`/`pull-requests: write`.
 
+This is the same refresh the [trusted sweep](trusted-build.md#trusted-sweep) dispatches. Since
+`pr-build.yml` has no `pull_request_target` trigger, refreshes are the only trusted runs: the sweep
+starts one for each new head without a `trusted-build` status, and the controller starts one when
+main has moved past a head's existing trusted build.
+
 ### Classic profile
 
 The original classic profile is unchanged. It is read only once all controller IDs are

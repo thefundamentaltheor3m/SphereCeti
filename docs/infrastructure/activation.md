@@ -154,8 +154,8 @@ sphereceti merge-control --pr <N> --json            # preview: results[0].state 
 If B lacks the review or the approval, an opted-in maintainer who is not B's author runs
 `sphereceti review <N>`. An all-green review posts the record and submits the APPROVE; do not pass
 `--no-approve`, which opts out for that run. If B is behind main, use "Update branch": the review
-and approval carry over (decision 2), and the new head gets a fresh trusted run. Re-run the two
-checks until `would_merge`.
+and approval carry over (decision 2), and the trusted sweep dispatches a fresh trusted run for the
+new head. Re-run the two checks until `would_merge`.
 
 **2. Prepare PR A, the main mover.** Use any human-route PR, for example a one-line docs fix, that a
 maintainer can squash-merge at once: approved, `build` passing, and up to date with main. A must not

@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
-"""Start trusted builds and area labels that `pull_request_target` no longer starts.
+"""Start the trusted builds and area labels that no `pull_request_target` run starts.
 
 Since 2026-12-02 GitHub blocks `pull_request_target` workflows on public repositories unless an
-Actions policy allows them, so `pr-build.yml` (Trusted candidate) and `area-labels.yml` no longer
-run when a PR is pushed. Run by .github/workflows/trusted-sweep.yml on a schedule, from the default
-branch, with the job's GITHUB_TOKEN:
+Actions policy allows them, so `area-labels.yml` no longer runs when a PR is pushed. `pr-build.yml`
+(Trusted candidate) no longer declares that trigger at all, since each blocked run only produced a
+startup failure and a notification. Run by .github/workflows/trusted-sweep.yml on a schedule, from
+the default branch, with the job's GITHUB_TOKEN:
 
-- `refresh` dispatches pr-build.yml's existing refresh mode (`workflow_dispatch` on main) for each
-  open, non-draft PR against main whose current head has no trusted-build status, at most once per
-  head. The refresh runs main's workflow and tooling, resolves the PR from the API and checks the
-  head itself; the dispatch inputs are only a request. Nothing here reads or runs PR code.
+- `refresh` dispatches pr-build.yml's refresh mode (`workflow_dispatch` on main, its only trigger)
+  for each open, non-draft PR against main whose current head has no trusted-build status, once per
+  head, and again only after a refresh that succeeded without publishing (main moved during it).
+  The refresh runs main's workflow and tooling, resolves the PR from the API and checks the head
+  itself; the dispatch inputs are only a request. Nothing here reads or runs PR code.
 - `recent` prints the numbers of open PRs updated in the last N minutes, for the labeler.
 
-When an Actions policy allows `pull_request_target` again, pushes get their trusted run directly,
-the head then has a run or a status, and the sweep dispatches nothing.
+Trusted statuses therefore come only from dispatched refreshes: these, and the ones the merge
+controller or a maintainer dispatches.
 """
 from __future__ import annotations
 
@@ -82,10 +84,18 @@ def candidates(pulls):
 
 
 def covered(number, head, runs):
-    """Whether a trusted run already covers this head: one dispatched refresh per head, ever, and a
-    pull_request_target run that is still going or succeeded (one blocked at startup does not count)."""
+    """Whether a trusted run already covers this head: a dispatched refresh for it that is still
+    going or ended without success (one automatic attempt per head), and a pull_request_target run
+    (from before pr-build.yml dropped that trigger) that is still going or succeeded (one blocked at
+    startup does not count).
+
+    A refresh that succeeded covers its head only through the trusted-build status it published,
+    which `plan` checks separately. One that main overtook (superseded) publishes nothing and still
+    succeeds, so its head is dispatched again, on the new main."""
     for run in runs:
         if run.get("event") == "workflow_dispatch" and run.get("display_title") == f"refresh #{number} at {head}":
+            if run.get("status") == "completed" and run.get("conclusion") == "success":
+                continue
             return True
         if run.get("event") == "pull_request_target" and run.get("head_sha") == head and \
                 (run.get("status") != "completed" or run.get("conclusion") == "success"):
