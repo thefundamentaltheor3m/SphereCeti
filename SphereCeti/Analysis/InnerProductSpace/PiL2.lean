@@ -133,11 +133,20 @@ theorem subset_periodicRepetition (S : Set (EuclideanSpace ℝ ι)) (c : ℝ) :
 
 /-- The periodic repetition of `S` along `c ℤ^ι` is invariant under translation by every vector of
 `c ℤ^ι`. -/
+@[grind =]
 theorem add_mem_periodicRepetition_iff {S : Set (EuclideanSpace ℝ ι)} {c : ℝ}
     {v x : EuclideanSpace ℝ ι}
     (hv : v ∈ c • span ℤ (Set.range (EuclideanSpace.basisFun ι ℝ).toBasis)) :
     v + x ∈ S.periodicRepetition c ↔ x ∈ S.periodicRepetition c :=
   add_mem_add_addSubgroup_iff hv
+
+/-- Check that `grind` removes a translation by a vector of `c ℤ^ι` from a membership in a periodic
+repetition. -/
+example {S : Set (EuclideanSpace ℝ ι)} {c : ℝ} {v x : EuclideanSpace ℝ ι}
+    (hv : v ∈ c • span ℤ (Set.range (EuclideanSpace.basisFun ι ℝ).toBasis))
+    (hx : x ∈ S.periodicRepetition c) :
+    v + x ∈ S.periodicRepetition c := by
+  grind
 
 -- A pre-lemma (`↓`): otherwise `mem_periodicRepetition` unfolds the membership first.
 /-- The periodic repetition of `S` along `c ℤ^ι` is invariant under translation by the vector `c z`

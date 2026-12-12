@@ -50,9 +50,15 @@ variable [SetLike K E] [AddSubgroupClass K E]
 
 /-- The sum `S + H` of a set `S` and an additive subgroup `H` is invariant under translation by
 every vector of `H`. -/
+@[grind =]
 theorem add_mem_add_addSubgroup_iff {S : Set E} {H : K} {v x : E} (hv : v ∈ H) :
     v + x ∈ S + (H : Set E) ↔ x ∈ S + (H : Set E) := by
   simp only [mem_add_iff_exists_sub_mem, SetLike.mem_coe, add_sub_assoc, add_mem_cancel_left hv]
+
+/-- Check that `grind` removes a translation by a vector of `H` from a membership in `S + H`. -/
+example {S : Set E} {H : K} {v x : E} (hv : v ∈ H) (hx : x ∈ S + (H : Set E)) :
+    v + x ∈ S + (H : Set E) := by
+  grind
 
 /-- The sum `S + H` of a set `S` and an additive subgroup `H` is contained in a set `T` invariant
 under translation by `H` if and only if `S` is. -/

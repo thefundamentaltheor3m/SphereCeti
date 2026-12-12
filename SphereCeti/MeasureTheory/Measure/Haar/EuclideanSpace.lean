@@ -224,6 +224,7 @@ theorem abs_sub_two_mul_le_dist {a s s' v v' : EuclideanSpace ℝ ι} {R c : ℝ
 
 /-- Two points of a translated box of radius `R` that are congruent modulo `c ℤ^ι`, with
 `2R < |c|`, are equal. -/
+@[grind →]
 theorem eq_of_sub_mem_smul_span_basisFun {a s s' : EuclideanSpace ℝ ι} {R c : ℝ}
     (hs : s ∈ a +ᵥ centeredBox ι R) (hs' : s' ∈ a +ᵥ centeredBox ι R) (hc : 2 * R < |c|)
     (h : s - s' ∈ c • span ℤ (Set.range (EuclideanSpace.basisFun ι ℝ).toBasis)) : s = s' := by
@@ -232,6 +233,14 @@ theorem eq_of_sub_mem_smul_span_basisFun {a s s' : EuclideanSpace ℝ ι} {R c :
   have := abs_sub_two_mul_le_dist hs hs' (zero_mem _) h fun h0 ↦ hne (sub_eq_zero.mp h0.symm)
   rw [add_zero, add_sub_cancel, dist_self] at this
   linarith
+
+/-- Check that `grind` identifies two points of a translated box of radius `R` that are congruent
+modulo `c ℤ^ι`, with `2R < |c|`. -/
+example {a s s' : EuclideanSpace ℝ ι} {R c : ℝ} {f : EuclideanSpace ℝ ι → ℝ}
+    (hs : s ∈ a +ᵥ centeredBox ι R) (hs' : s' ∈ a +ᵥ centeredBox ι R) (hc : 2 * R < |c|)
+    (h : s - s' ∈ c • span ℤ (Set.range (EuclideanSpace.basisFun ι ℝ).toBasis)) :
+    f s = f s' := by
+  grind
 
 /-- For a subset `S` of a translated box of radius `R` and `2R < |c|`, every point `x` of the
 periodic repetition of `S` along `c ℤ^ι` has a unique representative in `S` modulo `c ℤ^ι`: there
