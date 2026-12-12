@@ -8,6 +8,8 @@ module
 
 public import TauCeti.Analysis.SpecialFunctions.Gaussian.FourierTransform
 
+import SphereCeti.Analysis.SpecialFunctions.Pow.Complex
+import SphereCeti.MeasureTheory.Integral.Bochner.Basic
 import TauCeti.NumberTheory.ModularForms.ThetaSeries.Basic
 
 /-!
@@ -79,10 +81,8 @@ private lemma setIntegral_segment_mul_eq_zero {a b : ℂ} {g : ℂ → ℂ}
       (volume.restrict (Ioc (0 : ℝ) 1)))
     {c : ℝ → ℂ} (hc : Measurable c) (hc0 : ∀ t ∈ Ioc (0 : ℝ) 1, c t ≠ 0) :
     ∫ t in Ioc (0 : ℝ) 1, g (a + t * (b - a)) * c t = 0 :=
-  integral_non_aestronglyMeasurable fun h ↦ hmeas <|
-    (aestronglyMeasurable_fun_smul_iff₀ hc.aestronglyMeasurable
-      ((ae_restrict_mem measurableSet_Ioc).mono hc0)).mp <|
-      h.congr (ae_of_all _ fun t ↦ by simp only [smul_eq_mul]; ring)
+  integral_mul_eq_zero_of_not_aestronglyMeasurable hmeas hc.aestronglyMeasurable
+    ((ae_restrict_mem measurableSet_Ioc).mono hc0)
 
 /-- A Gaussian segment integral `x ↦ ∫₀¹ g(z(t)) exp(πi ‖x‖² z(t)) (b - a) dt` along the segment
 `z(t) = a + t (b - a)` is integrable on `E` when `‖g(z(t))‖ exp(-π ‖x‖² Im z(t))` is integrable on
@@ -180,12 +180,6 @@ theorem fourier_segment_gaussian_integral {a b : ℂ}
       ring
     rw [hA, hB, Real.fourier_eq]
     simp
-
-/-- For `n = 2k`, the factor `(z / i)^(-n/2)` of the Gaussian segment transforms is the natural
-power `(i / z)^k`. -/
-private lemma div_I_cpow_neg_natCast_div_two {n k : ℕ} (hn : n = 2 * k) (z : ℂ) :
-    (z / I) ^ (-(n : ℂ) / 2) = (I / z) ^ k := by
-  simp [hn, neg_div, cpow_neg, ← inv_pow, inv_div, -div_I]
 
 /-- **The Fourier transform of a Gaussian segment integral in even dimension.**  Let `E` be a
 real inner product space of dimension `2k`, and let the segment `z(t) = a + t (b - a)`,
