@@ -7,7 +7,6 @@ Authors: SphereCeti contributors
 module
 
 public import SphereCeti.NumberTheory.ModularForms.JacobiTheta.SlashActions
-import Mathlib.NumberTheory.ModularForms.Identities
 import TauCeti.Analysis.Complex.UpperHalfPlane.Topology
 import TauCeti.NumberTheory.ModularForms.Basic
 
