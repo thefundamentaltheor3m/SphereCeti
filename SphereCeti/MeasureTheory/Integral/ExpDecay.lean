@@ -38,13 +38,6 @@ variable {E : Type*} [SeminormedAddCommGroup E] {f : ℝ → E} {a σ b : ℝ} {
 theorem integrableOn_pow_mul_norm_mul_exp_neg_mul
     (hw : IntegrableOn (fun t : ℝ ↦ ‖f t‖ * Real.exp (-σ * t)) (Ioi a) μ) (hb : σ < b) (n : ℕ) :
     IntegrableOn (fun t : ℝ ↦ t ^ n * ‖f t‖ * Real.exp (-b * t)) (Ioi a) μ := by
-  -- `‖f‖` is the weighted function times the continuous factor `exp (σ * t)`.
-  have hm : AEStronglyMeasurable (fun t : ℝ ↦ ‖f t‖) (μ.restrict (Ioi a)) := by
-    refine (hw.aestronglyMeasurable.mul
-      (by fun_prop : Continuous fun t : ℝ ↦ Real.exp (σ * t)).aestronglyMeasurable).congr
-      (.of_forall fun t ↦ ?_)
-    simp only [Pi.mul_apply, mul_assoc, ← Real.exp_add, neg_mul, neg_add_cancel, Real.exp_zero,
-      mul_one]
   -- The gap factor is bounded on `(a, ∞)`: by `n! / (b - σ) ^ n` for `0 ≤ t`, and by
   -- `|a| ^ n * exp (-(b - σ) * a)` on the bounded negative part `(a, 0)`.
   obtain ⟨C, hC⟩ : ∃ C, ∀ t, a < t → |t| ^ n * Real.exp (-(b - σ) * t) ≤ C := by
@@ -57,23 +50,14 @@ theorem integrableOn_pow_mul_norm_mul_exp_neg_mul
         (pow_le_pow_left₀ (abs_nonneg t) (abs_le_abs_of_nonpos ht0 ht.le) n)
         (Real.exp_le_exp.2 (mul_le_mul_of_nonpos_left ht.le (by linarith))) (by positivity)
         (by positivity))
-  refine (hw.const_mul C).mono'
-    (((by fun_prop : Continuous fun t : ℝ ↦ t ^ n).aestronglyMeasurable.mul hm).mul
-      (by fun_prop : Continuous fun t : ℝ ↦ Real.exp (-b * t)).aestronglyMeasurable) ?_
-  filter_upwards [ae_restrict_mem measurableSet_Ioi] with t (ht : a < t)
-  have hexp : Real.exp (-b * t) = Real.exp (-(b - σ) * t) * Real.exp (-σ * t) := by
-    rw [← Real.exp_add]
-    congr 1
+  refine (hw.bdd_mul (c := C)
+    (by fun_prop : Continuous fun t : ℝ ↦ t ^ n * Real.exp (-(b - σ) * t)).aestronglyMeasurable
+    ?_).congr (.of_forall fun t ↦ ?_)
+  · filter_upwards [ae_restrict_mem measurableSet_Ioi] with t (ht : a < t)
+    rw [norm_mul, norm_pow, Real.norm_eq_abs, Real.norm_of_nonneg (Real.exp_pos _).le]
+    exact hC t ht
+  · beta_reduce
+    rw [show -b * t = -(b - σ) * t + -σ * t by ring, Real.exp_add]
     ring
-  rw [norm_mul, norm_mul, norm_pow, Real.norm_eq_abs, norm_norm,
-    Real.norm_of_nonneg (Real.exp_pos _).le]
-  calc
-    |t| ^ n * ‖f t‖ * Real.exp (-b * t) =
-        (|t| ^ n * Real.exp (-(b - σ) * t)) * (‖f t‖ * Real.exp (-σ * t)) := by
-      rw [hexp]
-      ring
-    _ ≤ C * (‖f t‖ * Real.exp (-σ * t)) := by
-      gcongr
-      exact hC t ht
 
 end MeasureTheory
