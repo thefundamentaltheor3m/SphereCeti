@@ -6,9 +6,9 @@ Authors: SphereCeti contributors
 
 module
 
-public import Mathlib.Algebra.Group.Pointwise.Set.Basic
 public import Mathlib.Algebra.Group.Subgroup.Defs
 public import Mathlib.Order.Bounds.Defs
+public import SphereCeti.Algebra.Group.Pointwise.Set.Basic
 
 /-!
 # The sum of a set and an additive subgroup
@@ -19,11 +19,11 @@ pointwise sum `S + H` of a set `S` and `H` consists of the points congruent modu
 of `S`.  It is invariant under translation by the vectors of `H`, and it is the least set that
 contains `S` and is invariant under translation by `H`.
 
+The description by congruence is `Set.mem_add_iff_exists_sub_mem`, which holds for the sum of any
+two sets and is proved in `SphereCeti.Algebra.Group.Pointwise.Set.Basic`.
+
 ## Main statements
 
-* `Set.mem_add_iff_exists_sub_mem`: a point `x` lies in the sum `S + T` of two sets if and only if
-  `x - s ∈ T` for some `s ∈ S`; for an additive subgroup `T = H`, the points of `S + H` are the
-  points congruent modulo `H` to a point of `S`.
 * `Set.add_mem_add_addSubgroup_iff`: `S + H` is invariant under translation by the vectors of `H`.
 * `Set.add_addSubgroup_subset_iff`, `Set.isLeast_add_addSubgroup`: `S + H` is the least set that
   contains `S` and is invariant under translation by `H`.
@@ -33,20 +33,9 @@ public section
 
 open scoped Pointwise
 
-variable {E K : Type*} [AddCommGroup E]
+variable {E K : Type*} [AddCommGroup E] [SetLike K E] [AddSubgroupClass K E]
 
 namespace Set
-
-/-- A point `x` lies in the sum `S + T` of two sets if and only if `x - s ∈ T` for some `s ∈ S`. -/
-theorem mem_add_iff_exists_sub_mem {S T : Set E} {x : E} :
-    x ∈ S + T ↔ ∃ s ∈ S, x - s ∈ T := by
-  rw [Set.mem_add]
-  refine exists_congr fun s ↦ and_congr_right fun _ ↦ ⟨?_, fun h ↦ ⟨x - s, h, ?_⟩⟩
-  · rintro ⟨v, hv, rfl⟩
-    rwa [add_sub_cancel_left]
-  · exact add_sub_cancel s x
-
-variable [SetLike K E] [AddSubgroupClass K E]
 
 /-- The sum `S + H` of a set `S` and an additive subgroup `H` is invariant under translation by
 every vector of `H`. -/
