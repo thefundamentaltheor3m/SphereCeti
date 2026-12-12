@@ -10,6 +10,7 @@ public import Mathlib.Analysis.Complex.UpperHalfPlane.FunctionsBoundedAtInfty
 public import Mathlib.NumberTheory.ModularForms.JacobiTheta.Manifold
 public import TauCeti.NumberTheory.ModularForms.ThetaSeries.Basic
 import SphereCeti.NumberTheory.ModularForms.JacobiTheta.TwoVariable
+import TauCeti.NumberTheory.ModularForms.Cusps.Basic
 import TauCeti.NumberTheory.ModularForms.JacobiTheta.OneVariable
 import TauCeti.NumberTheory.ModularForms.ThetaSeries.Cusp
 
@@ -30,7 +31,8 @@ lattice theta series, `Θ₃` is the theta series of `ℤ ⊆ ℝ` (`ZLattice.th
 `Θ₂` is the theta series of its translate `1 / 2 + ℤ`.
 
 For every `τ ∈ ℍ`, `Θ₂ (τ + 1) = exp (π i / 4) Θ₂ τ`, `Θ₃ (τ + 1) = Θ₄ τ` and
-`Θ₄ (τ + 1) = Θ₃ τ`. All six functions are holomorphic on `ℍ`. As `im τ → ∞`, `Θ₂ τ → 0`,
+`Θ₄ (τ + 1) = Θ₃ τ`. All six functions are holomorphic on `ℍ` (for `Θ₃` this is Mathlib's
+`mdifferentiable_jacobiTheta`). As `im τ → ∞`, `Θ₂ τ → 0`,
 `Θ₃ τ → 1` and `Θ₄ τ → 1`, so `H₂`, `H₃` and `H₄` are bounded at `i∞`. The transformation laws
 of `H₂`, `H₃` and `H₄` under `SL(2, ℤ)` are in
 `SphereCeti.NumberTheory.ModularForms.JacobiTheta.SlashActions`.
@@ -49,7 +51,8 @@ of `H₂`, `H₃` and `H₄` under `SL(2, ℤ)` are in
 * `TauCeti.ModularForm.Θ₂_eq_thetaCoset`: `Θ₂` is the theta series of `1 / 2 + ℤ`.
 * `TauCeti.ModularForm.Θ₂_one_vadd`, `TauCeti.ModularForm.Θ₃_one_vadd`,
   `TauCeti.ModularForm.Θ₄_one_vadd`: translation by `1`.
-* `TauCeti.ModularForm.mdifferentiable_Θ₂` and its siblings: holomorphy on `ℍ`.
+* `TauCeti.ModularForm.mdifferentiable_Θ₂`, `TauCeti.ModularForm.mdifferentiable_Θ₄`,
+  `TauCeti.ModularForm.mdifferentiable_H₂` and its siblings: holomorphy on `ℍ`.
 * `TauCeti.ModularForm.isZeroAtImInfty_Θ₂`, `TauCeti.ModularForm.tendsto_Θ₃_atImInfty`,
   `TauCeti.ModularForm.tendsto_Θ₄_atImInfty`: the limits at `i∞`, and their analogues for the
   fourth powers.
@@ -172,11 +175,6 @@ theorem mdifferentiable_Θ₂ : MDiff Θ₂ := by
   rw [funext Θ₂_eq_thetaCoset]
   exact ZLattice.mdifferentiable_thetaCoset _ _
 
-/-- `Θ₃` is holomorphic on `ℍ`. -/
-theorem mdifferentiable_Θ₃ : MDiff Θ₃ := by
-  rw [funext Θ₃_def]
-  exact mdifferentiable_jacobiTheta
-
 /-- `Θ₄` is holomorphic on `ℍ`. -/
 theorem mdifferentiable_Θ₄ : MDiff Θ₄ := by
   rw [funext Θ₄_def]
@@ -190,8 +188,8 @@ theorem mdifferentiable_H₂ : MDiff H₂ := by
 
 /-- `H₃` is holomorphic on `ℍ`. -/
 theorem mdifferentiable_H₃ : MDiff H₃ := by
-  rw [funext H₃_def]
-  exact mdifferentiable_Θ₃.pow 4
+  rw [funext H₃_def, funext Θ₃_def]
+  exact mdifferentiable_jacobiTheta.pow 4
 
 /-- `H₄` is holomorphic on `ℍ`. -/
 theorem mdifferentiable_H₄ : MDiff H₄ := by
@@ -218,8 +216,9 @@ theorem tendsto_Θ₃_atImInfty : Tendsto Θ₃ atImInfty (𝓝 1) := by
 /-- `Θ₄ τ → 1` as `im τ → ∞`. -/
 theorem tendsto_Θ₄_atImInfty : Tendsto Θ₄ atImInfty (𝓝 1) := by
   have h : Tendsto (fun τ : ℍ ↦ (1 : ℝ) +ᵥ τ) atImInfty atImInfty := by
-    rw [UpperHalfPlane.atImInfty, tendsto_comap_iff]
-    simpa [Function.comp_def, UpperHalfPlane.vadd_im] using tendsto_comap
+    simpa only [TauCeti.Matrix.GeneralLinearGroup.upperRightHom_smul] using
+      UpperHalfPlane.tendsto_smul_atImInfty (g := Matrix.GeneralLinearGroup.upperRightHom (1 : ℝ))
+        (by simp [Matrix.GeneralLinearGroup.upperRightHom_apply])
   simpa [Function.comp_def, Θ₃_one_vadd] using tendsto_Θ₃_atImInfty.comp h
 
 /-- `H₂ τ → 0` as `im τ → ∞`. -/

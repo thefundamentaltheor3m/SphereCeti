@@ -6,9 +6,9 @@ Authors: SphereCeti contributors
 
 module
 
-public import SphereCeti.Contour.KernelContinuity
-public import SphereCeti.Contour.KernelIntegrability
-public import SphereCeti.Leech.MinusKernels
+public import SphereCeti.Contour.Kernel.Continuity
+public import SphereCeti.Contour.Kernel.Integrability
+public import SphereCeti.Leech.MinusKernels.Basic
 public import SphereCeti.NumberTheory.ModularForms.JacobiTheta.Estimates
 import Mathlib.NumberTheory.ModularForms.Identities
 import Mathlib.NumberTheory.ModularForms.Petersson
