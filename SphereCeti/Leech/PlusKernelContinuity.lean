@@ -28,6 +28,14 @@ continuous on its closure, for every `r`.
   continuous on the left legs.
 * `SphereCeti.Leech.diffContOnCl_plusKernelRight_mul_cexp`: the right kernel times `exp(πirz)` is
   holomorphic on the wedge `{0 < Im z, |Re z - 1| < Im z}` and continuous on its closure.
+
+## Provenance
+
+The boundedness lemma and the three theorems are adapted from `thefundamentaltheor3m/SphereCeti`
+at commit `9952ecf4b0d2e3224f656b79d23e60caa406eb78`, file
+`SphereCeti/E8/PlusKernelContinuity.lean`, where they are stated for the E8 form `φ₀`.  Here the
+form is the Leech `φ`, the cusp factor `w²` becomes `w¹⁰`, and the transport factor `(i/z)⁴`
+becomes `(i/z)¹²`.
 -/
 
 public section
