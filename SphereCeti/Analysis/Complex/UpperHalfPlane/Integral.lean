@@ -10,12 +10,17 @@ public import Mathlib.MeasureTheory.Integral.Asymptotics
 public import Mathlib.MeasureTheory.Integral.ExpDecay
 public import TauCeti.Analysis.Complex.UpperHalfPlane.ResToImagAxis
 
+import TauCeti.Analysis.Complex.UpperHalfPlane.MoebiusAction
+
 /-!
-# Integrability along the imaginary axis
+# Integrability along the imaginary axis and along paths in the upper half-plane
 
 Let `F : ℂ → ℂ` be continuous on the upper half-plane and `O(exp(-c Im τ))` at `i∞` for some
 `c > 0`.  Then `t ↦ F (t I) t ^ s` is integrable on `(a, ∞)` for every `a > 0` and every real `s`,
-and `t ↦ ‖F (i / t)‖ t ^ s` is integrable on `(0, 1]` for every real `s`.
+and `t ↦ ‖F (i / t)‖ t ^ s` and `t ↦ ‖F (-1 / (t I)) (t I) ^ k‖ t ^ s` are integrable on `(0, 1]`
+for every real `s` and every `k : ℕ`.  Without the decay hypothesis, `t ↦ ‖F (-1 / w t) (w t) ^ k‖`
+is integrable on every `(a, b]` for every continuous `w : ℝ → ℂ` with values in the upper
+half-plane.
 
 ## Main statements
 
@@ -25,6 +30,10 @@ and `t ↦ ‖F (i / t)‖ t ^ s` is integrable on `(0, 1]` for every real `s`.
   `t ↦ F (t I)` is integrable on `(a, ∞)`.
 * `UpperHalfPlane.integrableOn_norm_inv_mul_I_mul_rpow_Ioc_of_isBigO`: for `0 < c`,
   `t ↦ ‖F (i / t)‖ t ^ s` is integrable on `(0, 1]`.
+* `UpperHalfPlane.integrableOn_norm_neg_one_div_mul_I_mul_pow_mul_rpow_Ioc_of_isBigO`: for
+  `0 < c`, `t ↦ ‖F (-1 / (t I)) (t I) ^ k‖ t ^ s` is integrable on `(0, 1]`.
+* `UpperHalfPlane.integrableOn_norm_neg_one_div_mul_pow_comp_Ioc`: for continuous `w` with values
+  in the upper half-plane, `t ↦ ‖F (-1 / w t) (w t) ^ k‖` is integrable on `(a, b]`.
 -/
 
 public section
@@ -94,5 +103,33 @@ theorem integrableOn_norm_inv_mul_I_mul_rpow_Ioc_of_isBigO {F : ℂ → ℂ} {c 
   simp [abs_of_pos (Real.rpow_pos_of_pos hu0 _), Real.inv_rpow hu0.le, Real.rpow_sub hu0,
     Real.rpow_neg hu0.le]
   ring
+
+/-- A function `F : ℂ → ℂ` that is continuous on the upper half-plane and is `O(exp(-c Im τ))`
+at `i∞`, with `0 < c`, has `t ↦ ‖F (-1 / (t I)) (t I) ^ k‖ t ^ s` integrable on `(0, 1]` for every
+`k : ℕ` and every real `s`. -/
+theorem integrableOn_norm_neg_one_div_mul_I_mul_pow_mul_rpow_Ioc_of_isBigO {F : ℂ → ℂ} {c : ℝ}
+    (hc : 0 < c) (hF : ContinuousOn F {z : ℂ | 0 < z.im})
+    (hO : (fun τ : ℍ ↦ F τ) =O[atImInfty] fun τ ↦ Real.exp (-c * τ.im)) (k : ℕ) (s : ℝ) :
+    IntegrableOn (fun t : ℝ ↦ ‖F (-1 / (t * Complex.I)) * (t * Complex.I) ^ k‖ * t ^ s)
+      (Set.Ioc 0 1) := by
+  refine (integrableOn_norm_inv_mul_I_mul_rpow_Ioc_of_isBigO hc hF hO (k + s)).congr_fun
+    (fun t (ht : t ∈ Set.Ioc 0 1) ↦ ?_) measurableSet_Ioc
+  have h : -1 / ((t : ℂ) * Complex.I) = ((t⁻¹ : ℝ) : ℂ) * Complex.I := by
+    field_simp
+    simp
+  simp [h, Real.rpow_add ht.1, abs_of_pos ht.1, mul_assoc]
+
+/-- If `F : ℂ → ℂ` is continuous on the upper half-plane and `w : ℝ → ℂ` is continuous with values
+in the upper half-plane, then `t ↦ ‖F (-1 / w t) (w t) ^ k‖` is integrable on `(a, b]` for every
+`k : ℕ`. -/
+theorem integrableOn_norm_neg_one_div_mul_pow_comp_Ioc {F : ℂ → ℂ}
+    (hF : ContinuousOn F {z : ℂ | 0 < z.im}) (k : ℕ) {w : ℝ → ℂ} (hw : Continuous w)
+    (him : ∀ t, 0 < (w t).im) {a b : ℝ} :
+    IntegrableOn (fun t : ℝ ↦ ‖F (-1 / w t) * w t ^ k‖) (Set.Ioc a b) := by
+  have hne (t : ℝ) : w t ≠ 0 := fun h ↦ by simpa [h] using him t
+  have hcont : Continuous fun t : ℝ ↦ F (-1 / w t) * w t ^ k :=
+    (hF.comp_continuous (continuous_const.div hw hne)
+      fun t ↦ TauCeti.im_neg_one_div_pos (him t)).mul (hw.pow k)
+  exact hcont.norm.integrableOn_Ioc
 
 end UpperHalfPlane
