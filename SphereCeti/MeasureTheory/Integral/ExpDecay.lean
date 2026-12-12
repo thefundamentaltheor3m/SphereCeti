@@ -7,7 +7,7 @@ Authors: Bakhyt Momunov
 module
 
 public import Mathlib.MeasureTheory.Integral.IntegrableOn
-public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
+public import Mathlib.MeasureTheory.Constructions.BorelSpace.Real
 public import Mathlib.Analysis.SpecialFunctions.Exp
 
 import SphereCeti.Analysis.SpecialFunctions.Exp
@@ -15,10 +15,10 @@ import SphereCeti.Analysis.SpecialFunctions.Exp
 /-!
 # Polynomial moments under an integrable exponential weight
 
-If `‖f t‖ * exp (-σ * t)` is integrable on a ray `(a, ∞)` with `0 ≤ a`, then so is every
-polynomial moment `t ^ n * ‖f t‖ * exp (-b * t)` with a strictly larger rate `σ < b`: the
-exponential gap `exp (-(b - σ) * t)` absorbs the polynomial weight `t ^ n`. No measurability of
-`f` beyond that of the weighted function is assumed.
+If `‖f t‖ * exp (-σ * t)` is integrable on a ray `(a, ∞)` with `0 ≤ a`, with respect to any
+measure `μ` on `ℝ`, then so is every polynomial moment `t ^ n * ‖f t‖ * exp (-b * t)` with a
+strictly larger rate `σ < b`: the exponential gap `exp (-(b - σ) * t)` absorbs the polynomial
+weight `t ^ n`. No measurability of `f` beyond that of the weighted function is assumed.
 
 ## Main statements
 
@@ -32,15 +32,15 @@ open Set
 
 namespace MeasureTheory
 
-variable {E : Type*} [NormedAddCommGroup E] {f : ℝ → E} {a σ b : ℝ}
+variable {E : Type*} [NormedAddCommGroup E] {f : ℝ → E} {a σ b : ℝ} {μ : Measure ℝ}
 
-/-- If `‖f t‖ * exp (-σ * t)` is integrable on `(a, ∞)` with `0 ≤ a`, then every polynomial
-moment `t ^ n * ‖f t‖ * exp (-b * t)` with `σ < b` is integrable there. -/
+/-- If `‖f t‖ * exp (-σ * t)` is `μ`-integrable on `(a, ∞)` with `0 ≤ a`, then every polynomial
+moment `t ^ n * ‖f t‖ * exp (-b * t)` with `σ < b` is `μ`-integrable there. -/
 theorem integrableOn_pow_mul_norm_mul_exp_neg_mul (ha : 0 ≤ a)
-    (hw : IntegrableOn (fun t : ℝ ↦ ‖f t‖ * Real.exp (-σ * t)) (Ioi a)) (hb : σ < b) (n : ℕ) :
-    IntegrableOn (fun t : ℝ ↦ t ^ n * ‖f t‖ * Real.exp (-b * t)) (Ioi a) := by
+    (hw : IntegrableOn (fun t : ℝ ↦ ‖f t‖ * Real.exp (-σ * t)) (Ioi a) μ) (hb : σ < b) (n : ℕ) :
+    IntegrableOn (fun t : ℝ ↦ t ^ n * ‖f t‖ * Real.exp (-b * t)) (Ioi a) μ := by
   -- `‖f‖` is the weighted function times the continuous factor `exp (σ * t)`.
-  have hm : AEStronglyMeasurable (fun t : ℝ ↦ ‖f t‖) (volume.restrict (Ioi a)) := by
+  have hm : AEStronglyMeasurable (fun t : ℝ ↦ ‖f t‖) (μ.restrict (Ioi a)) := by
     refine (hw.aestronglyMeasurable.mul
       (by fun_prop : Continuous fun t : ℝ ↦ Real.exp (σ * t)).aestronglyMeasurable).congr
       (.of_forall fun t ↦ ?_)
