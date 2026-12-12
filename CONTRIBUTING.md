@@ -119,6 +119,28 @@ Keeping a proof PR mergeable:
   first PR is merged. Waiting on that is expected, not a failure; the trusted build runs without
   approval.
 
+## Redundant imports
+
+CI rejects an import in a `.lean` file your PR changes when another import of the same file
+already supplies it through a chain of `public import`s. A `public import` counts as supplied
+only by another `public import`, and every import of a non-`module` file counts as public. Such
+an import changes nothing, since the module is already in scope; dropping it keeps the header to
+the imports that matter, and reviewers would otherwise ask for it by hand. `sphereceti verify`
+does not run this check yet, so run it yourself after `lake exe cache get` (it reads only import
+headers, so no build is needed):
+
+```bash
+python3 scripts/check_redundant_imports.py --changed-since origin/main
+python3 scripts/check_redundant_imports.py --files SphereCeti/Topic/File.lean
+```
+
+Each finding names the import that already supplies the module and the re-export chain; delete
+the redundant line. Only changed files are checked, so editing a file that already carries a
+redundant import means removing that import too. To keep an import deliberately, end its line
+with `-- shake: keep`; `module -- shake: keep-all` exempts the whole file. These are the
+annotations `lake shake` honours. `meta import` and `import all` lines are never reported, and
+frozen files (`SphereCeti.lean`, `SphereCetiRoadmap/Pinned.lean`) are skipped.
+
 ## Automation attributes
 
 A proposed or production `@[simp]`, `@[grind]`, or `@[fun_prop]` attribute is an API decision.

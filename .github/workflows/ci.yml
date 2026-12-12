@@ -42,6 +42,15 @@ jobs:
       - name: Check module boundaries
         run: lake env python3 scripts/check_modules.py
 
+      # Header-only: needs the dependency sources fetched above, not a build. Blocking for the PR's
+      # own changed `.lean` files only (main still has redundant imports in untouched files), so it
+      # compares against the merge base with the PR's base branch, which also serves stacked PRs.
+      - name: Check redundant imports in changed Lean files
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: python3 scripts/check_redundant_imports.py --changed-since "origin/$BASE_REF"
+
       - name: Install same-tree Progress resources
         run: |
           python3 -m venv .venv
