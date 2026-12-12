@@ -11,16 +11,14 @@ public import SphereCeti.E8.MinusKernel.Basic
 import SphereCeti.Contour.Kernel.Continuity
 import SphereCeti.Contour.Kernel.Integrability
 import SphereCeti.E8.MinusKernel.Decay
-import TauCeti.NumberTheory.ModularForms.Cusps.Basic
 
 /-!
 # Regularity of the `-1` E8 kernels
 
 The kernels of the `-1` eigencomponent of the E8 magic function are all built from Viazovska's
-`ψ_S`.  With `ψ_I`, `ψ_T`, `ψ_S` extended by `0` to `ℂ`, for every `z ∈ ℂ`, `ψ_I(z) = ψ_S(-1/z) z²`
-and `ψ_T(z) = ψ_I(z + 1) = ψ_I(z - 1)`.  So the left, right and central kernels are
-`ψ_S(-1/(z+1)) (z+1)²`, `ψ_S(-1/(z-1)) (z-1)²` and `-2 ψ_S(-1/z) z²`, and the ray kernel is
-`-2 ψ_S(z)`.
+`ψ_S`, extended by `0` to `ℂ`: the left, right and central kernels are `ψ_S(-1/(z+1)) (z+1)²`,
+`ψ_S(-1/(z-1)) (z-1)²` and `-2 ψ_S(-1/z) z²` (`SphereCeti.E8.minusKernelLeft_eq_psiSExt` and its
+siblings), and the ray kernel is `-2 ψ_S(z)`.
 
 Since `ψ_S` is holomorphic on the upper half-plane and `ψ_S = O(exp(-π Im τ))` at `i∞`
 (`SphereCeti.E8.differentiableOn_psiSExt`, `SphereCeti.E8.isBigO_psiS`), the kernels have the
@@ -34,17 +32,10 @@ legs, and the right kernel times `exp(πirz)` is holomorphic on the wedge
 
 ## Main statements
 
-* `SphereCeti.E8.psiIExt_eq_psiSExt`, `SphereCeti.E8.psiTExt_eq_psiIExt_add_one`,
-  `SphereCeti.E8.psiTExt_eq_psiIExt_sub_one`: `ψ_I(z) = ψ_S(-1/z) z²` and
-  `ψ_T(z) = ψ_I(z + 1) = ψ_I(z - 1)`.
-* `SphereCeti.E8.minusKernelLeft_eq_psiSExt`, `SphereCeti.E8.minusKernelRight_eq_psiSExt`,
-  `SphereCeti.E8.minusKernelCentral_eq_psiSExt`: the kernels through `ψ_S`.
 * `SphereCeti.E8.integrableOn_psiSExt_mul_I`: `t ↦ ψ_S(it)` is integrable on `(1, ∞)`.
 * `SphereCeti.E8.integrable_minusKernelLeft`, `SphereCeti.E8.integrable_minusKernelRight`,
   `SphereCeti.E8.integrable_minusKernelCentral`: absolute integrability of the left-leg,
   right-leg and central-leg kernels.
-* `SphereCeti.E8.tendsto_psiSExt_neg_one_div_mul_sq`: `ψ_S(-1/w) w² → 0` as `w → 0` in the cone
-  `|Re w| ≤ Im w`.
 * `SphereCeti.E8.continuousOn_minusKernelLeft_transport`: the transported left kernel is
   continuous on the left legs.
 * `SphereCeti.E8.diffContOnCl_minusKernelRight_mul_cexp`: the right kernel times `exp(πirz)` is
@@ -54,6 +45,23 @@ legs, and the right kernel times `exp(πirz)` is holomorphic on the wedge
 
 * M. Viazovska, *The sphere packing problem in dimension 8*, Annals of Mathematics 185 (2017),
   991–1015, Section 4: `ψ_I`, `ψ_T`, `ψ_S` are (43)–(45), and the `-1` eigenfunction `b` is (52).
+
+## Provenance
+
+The proofs of `integrableOn_psiSExt_mul_I`, `integrable_minusKernelLeft`,
+`integrable_minusKernelRight`, `integrable_minusKernelCentral`,
+`continuousOn_minusKernelLeft_transport` and `diffContOnCl_minusKernelRight_mul_cexp` are adapted
+from those of the declarations of the same names in `SphereCeti.Leech`, in
+`thefundamentaltheor3m/SphereCeti` at commit `696f189844e811188b711352759ed35317d48f53`
+(pull request #213), file `SphereCeti/Leech/MinusKernelRegularity.lean`, where they are stated
+for the Leech `ψ_S` of weight `-10`.  Here the form is the E8 `ψ_S` of weight `-2`, whose decay
+and boundedness at `i∞` come from `SphereCeti.E8.isBigO_psiSExt` and
+`SphereCeti.E8.isBoundedAtImInfty_psiSExt`; the cusp exponent `10` passed to the contour lemmas
+becomes `2`, and the transport factor `(i/z)¹²` becomes `(i/z)⁴`.  The same file's identities
+expressing the kernels through `ψ_S`, on which these proofs rest, are adapted in
+`SphereCeti/E8/MinusKernel/Basic.lean`.  Its cone limit `tendsto_psiSExt_neg_one_div_mul_pow` is
+not restated: for the E8 `ψ_S` it is
+`SphereCeti.E8.isBoundedAtImInfty_psiSExt.tendsto_neg_one_div_mul_pow two_ne_zero`.
 -/
 
 public section
@@ -63,64 +71,6 @@ open UpperHalfPlane hiding I
 open scoped Real
 
 namespace SphereCeti.E8
-
-/-! ### The kernels through `ψ_S` -/
-
-/-- `ψ_I(z) = ψ_S(-1/z) z²` for every `z ∈ ℂ`, for the extensions by `0`. -/
-theorem psiIExt_eq_psiSExt (z : ℂ) : psiIExt z = psiSExt (-1 / z) * z ^ 2 := by
-  rw [neg_div, one_div]
-  rcases le_or_gt z.im 0 with hz | hz
-  · have hz' : (-z⁻¹).im ≤ 0 := by
-      rw [neg_im, inv_im, neg_div, neg_neg]
-      exact div_nonpos_of_nonpos_of_nonneg hz (normSq_nonneg z)
-    rw [psiIExt_of_im_nonpos hz, psiSExt_of_im_nonpos hz', zero_mul]
-  · have hz0 : z ≠ 0 := fun h0 ↦ by simp [h0] at hz
-    have hz' : 0 < (-z⁻¹).im := by
-      rw [neg_im, inv_im, neg_div, neg_neg]
-      exact div_pos hz (normSq_pos.mpr hz0)
-    -- `ψ_S ∣[-2] S = ψ_I` at `z` reads `ψ_S(-1/z) z² = ψ_I(z)`
-    have h := congrFun psiS_slash_S ⟨z, hz⟩
-    simp only [SlashInvariantForm.slash_S_apply, inv_neg, neg_neg, zpow_ofNat] at h
-    rw [psiIExt_of_im_pos hz, psiSExt_of_im_pos hz', ← h]
-
-/-- `ψ_T(z) = ψ_I(z + 1)` for every `z ∈ ℂ`, for the extensions by `0`. -/
-theorem psiTExt_eq_psiIExt_add_one (z : ℂ) : psiTExt z = psiIExt (z + 1) := by
-  rcases le_or_gt z.im 0 with hz | hz
-  · rw [psiTExt_of_im_nonpos hz, psiIExt_of_im_nonpos (by simpa using hz)]
-  · have hz' : 0 < (z + 1).im := by simpa using hz
-    rw [psiTExt_of_im_pos hz, psiIExt_of_im_pos hz', psiT_def, ← zpow_one T,
-      slash_T_zpow_apply]
-    congr 1
-    ext
-    simp [add_comm]
-
-/-- `ψ_T(z) = ψ_I(z - 1)` for every `z ∈ ℂ`, for the extensions by `0`. -/
-theorem psiTExt_eq_psiIExt_sub_one (z : ℂ) : psiTExt z = psiIExt (z - 1) := by
-  rcases le_or_gt z.im 0 with hz | hz
-  · rw [psiTExt_of_im_nonpos hz, psiIExt_of_im_nonpos (by simpa using hz)]
-  · have hz' : 0 < (z - 1).im := by simpa using hz
-    -- `ψ_T ∣[-2] T = ψ_I` at `z - 1` reads `ψ_T(z) = ψ_I(z - 1)`
-    have h := congrFun psiT_slash_T ⟨z - 1, hz'⟩
-    rw [← zpow_one T, slash_T_zpow_apply] at h
-    rw [psiTExt_of_im_pos hz, psiIExt_of_im_pos hz', ← h]
-    congr 1
-    ext
-    simp
-
-/-- The left-leg kernel is `ψ_S(-1/(z+1)) (z+1)²`. -/
-theorem minusKernelLeft_eq_psiSExt (z : ℂ) :
-    minusKernelLeft z = psiSExt (-1 / (z + 1)) * (z + 1) ^ 2 := by
-  rw [minusKernelLeft_def, psiTExt_eq_psiIExt_add_one, psiIExt_eq_psiSExt]
-
-/-- The right-leg kernel is `ψ_S(-1/(z-1)) (z-1)²`. -/
-theorem minusKernelRight_eq_psiSExt (z : ℂ) :
-    minusKernelRight z = psiSExt (-1 / (z - 1)) * (z - 1) ^ 2 := by
-  rw [minusKernelRight_def, psiTExt_eq_psiIExt_sub_one, psiIExt_eq_psiSExt]
-
-/-- The central-leg kernel is `-2 ψ_S(-1/z) z²`. -/
-theorem minusKernelCentral_eq_psiSExt (z : ℂ) :
-    minusKernelCentral z = -2 * (psiSExt (-1 / z) * z ^ 2) := by
-  rw [minusKernelCentral_def, psiIExt_eq_psiSExt]
 
 /-! ### Integrability -/
 
@@ -165,11 +115,6 @@ theorem integrable_minusKernelCentral :
   ring
 
 /-! ### Continuity at the cusps of the contour -/
-
-/-- `ψ_S(-1/w) w² → 0` as `w → 0` within the cone `|Re w| ≤ Im w`. -/
-theorem tendsto_psiSExt_neg_one_div_mul_sq :
-    Tendsto (fun w : ℂ ↦ psiSExt (-1 / w) * w ^ 2) (𝓝[{w : ℂ | |w.re| ≤ w.im}] 0) (𝓝 0) :=
-  isBoundedAtImInfty_psiSExt.tendsto_neg_one_div_mul_pow two_ne_zero
 
 /-- The transported left kernel `(i/z)⁴ g_L(z) exp(πir (-1/z))` is continuous on the left legs
 `-1 → -1 + i → i`, for every `r`. -/
