@@ -1,0 +1,337 @@
+# SPDX-License-Identifier: Apache-2.0
+"""A stale install never silently runs a review that cannot count: `sphereceti review` asks to
+update (a single review on a terminal), updates with --update / SPHERECETI_AUTO_UPDATE /
+auto_update, or refuses, all before any queue read, claim or model call. uv, `sphereceti
+--version`, the terminal and os.execvp are fakes; nothing is installed or executed."""
+from contextlib import ExitStack, redirect_stderr
+import io
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools' / 'project'))
+from sphereceti import cli, provenance
+from sphereceti.config import ConfigError, OperatorPreferences, parse_operator
+from sphereceti.operator_setup import render
+from sphereceti.review_records import RecordError
+from sphereceti.review_resources import tooling_files
+
+INSTALLED = '90b086054294b549076792b59cf2e851c00ea511'
+MAIN = 'abc1234' + '0' * 33
+UPDATE = 'uv tool install --force --refresh git+https://github.com/thefundamentaltheor3m/SphereCeti@main'
+CURRENT = {p: provenance.blob_id(b) for p, b in tooling_files().items()}
+STALE = {**CURRENT, 'tools/project/sphereceti/cli.py': '0' * 40}
+
+
+def github(tree, calls, *, fail=False):
+    """GitHub's REST reads of approved main: the commit, its tree and the compare count."""
+    def call(endpoint, **_):
+        calls.append(endpoint)
+        if fail:
+            raise RecordError('GitHub operation failed')
+        if endpoint.endswith('/commits/main'):
+            return {'sha': MAIN}
+        if '/git/trees/' in endpoint:
+            return {'truncated': False, 'tree': [{'path': p, 'type': 'blob', 'sha': s} for p, s in tree.items()]}
+        if '/compare/' in endpoint:
+            return {'ahead_by': 3, 'behind_by': 0, 'status': 'ahead'}
+        raise AssertionError(endpoint)
+    return call
+
+
+class Reached(BaseException):
+    """The review went on to its queue read, claim and model call (never caught by the CLI)."""
+
+
+class Exec(BaseException):
+    """os.execvp was called."""
+
+
+class Terminal:
+    """A terminal holding pasted, still-unread input, and what the user types after the question."""
+
+    def __init__(self, pending=(), typed=()):
+        self.pending, self.typed, self.events = list(pending), list(typed), []
+
+    def isatty(self):
+        return True
+
+    def discard(self):  # what tcflush(TCIFLUSH) does to the terminal's input queue
+        self.events.append('flush')
+        self.pending.clear()
+
+    def readline(self):
+        self.events.append('read')
+        return (self.pending or self.typed or ['']).pop(0)
+
+
+class Screen(io.StringIO):
+    def isatty(self):
+        return True
+
+
+class Run:
+    """subprocess.run: uv installs, and `sphereceti --version` then reports `version`."""
+
+    def __init__(self, version=f'0.1.0 (main@{MAIN[:7]})', uv=0):
+        self.version, self.uv, self.commands = version, uv, []
+
+    def __call__(self, command, **kwargs):
+        self.commands.append(command)
+        if command[0] == '/bin/uv':
+            return subprocess.CompletedProcess(command, self.uv)
+        if command[1:] == ['--version']:
+            return subprocess.CompletedProcess(command, 0, self.version + '\n', '')
+        return subprocess.CompletedProcess(command, 1, '', '')  # git rev-parse and the like
+
+
+class StaleInstallCliTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(prefix='sphereceti-self-update-')
+        self.addCleanup(temp.cleanup)
+        self.operator = Path(temp.name) / 'operator.toml'
+        self.operator.write_text(f'provider = "codex"\nbudget_usd = 5\nstorage = "{temp.name}"\n')
+        self.calls = []
+
+    def cli(self, *argv, tree=STALE, terminal=None, env=None, run=None, uv='/bin/uv', fail=False):
+        """(outcome, stderr, execvp calls, uv/--version commands); outcome is an exit code, 'reached' or 'exec'."""
+        run = run or Run()
+        execs = []
+
+        def execvp(file, args):
+            execs.append((file, args))
+            raise Exec()
+        which = {'uv': uv, 'sphereceti': '/home/me/.local/bin/sphereceti'}
+        environment = {'SPHERECETI_UPDATED': '', 'SPHERECETI_AUTO_UPDATE': '', **(env or {})}
+        stdin = terminal or io.StringIO('')
+        with ExitStack() as stack:
+            stack.enter_context(patch.dict(os.environ, environment))
+            stack.enter_context(patch('sphereceti.review_post.GitHub.call', side_effect=github(tree, self.calls,
+                                                                                               fail=fail)))
+            stack.enter_context(patch.object(provenance, 'installed', return_value={
+                'kind': 'vcs', 'commit': INSTALLED, 'requested_revision': 'main', 'label': 'main@90b0860'}))
+            stack.enter_context(patch('sys.stdin', stdin))
+            stack.enter_context(patch('sys.stdout', Screen() if terminal else io.StringIO()))
+            stack.enter_context(patch('termios.tcflush', side_effect=lambda stream, how: stream.discard()))
+            stack.enter_context(patch('shutil.which', side_effect=lambda name: which.get(name)))
+            stack.enter_context(patch('subprocess.run', side_effect=run))
+            stack.enter_context(patch('os.execvp', side_effect=execvp))
+            for target in ('sphereceti.review_claims.run_claimed', 'sphereceti.review_queue.run_batch',
+                           'sphereceti.review_select.run_bare'):
+                stack.enter_context(patch(target, side_effect=Reached()))
+            stderr = stack.enter_context(redirect_stderr(io.StringIO()))
+            try:
+                outcome = cli.main([*argv, '--operator-config', str(self.operator)])
+            except SystemExit as exit:
+                outcome = exit.code
+            except Reached:
+                outcome = 'reached'
+            except Exec:
+                outcome = 'exec'
+            updated = os.environ.get('SPHERECETI_UPDATED')
+        return outcome, stderr.getvalue(), execs, run.commands, updated
+
+    def assert_reexecuted(self, argv, execs, commands, updated):
+        self.assertEqual(commands[0], ['/bin/uv', *UPDATE.split()[1:]])
+        self.assertEqual(commands[1], ['/home/me/.local/bin/sphereceti', '--version'])
+        self.assertEqual(execs, [('/home/me/.local/bin/sphereceti',
+                                  ['sphereceti', *argv, '--operator-config', str(self.operator)])])
+        self.assertEqual(updated, MAIN)  # the loop guard's marker for the rerun
+
+    # A single review on a terminal.
+
+    def test_terminal_yes_updates_and_reexecutes_the_same_command(self):
+        terminal = Terminal(typed=['\n'])  # Enter: the default is yes
+        outcome, stderr, execs, commands, updated = self.cli('review', '54', terminal=terminal)
+        self.assertEqual(outcome, 'exec')
+        self.assertIn('Your sphereceti (main@90b0860) is 3 commits behind approved main (90b0860 → abc1234), and '
+                      'the review tooling has changed: a review with it can only be advisory, with no official '
+                      'record and no merge signal.', stderr)
+        self.assertIn('Update sphereceti from main now and rerun? [Y/n] ', stderr)
+        self.assertIn(f'Updating sphereceti: {UPDATE}', stderr)
+        self.assertIn('Updated to 0.1.0 (main@abc1234); rerunning sphereceti review 54', stderr)
+        self.assert_reexecuted(['review', '54'], execs, commands, updated)
+
+    def test_terminal_no_refuses_without_an_advisory_fallback(self):
+        outcome, stderr, execs, commands, _ = self.cli('review', '54', terminal=Terminal(typed=['n\n']))
+        self.assertEqual(outcome, 2)
+        self.assertIn('sphereceti review: not run; nothing was claimed, run or posted. Update with: '
+                      f'{UPDATE} (or pass --allow-advisory to review anyway, as advisory)\n', stderr)
+        self.assertEqual((execs, commands), ([], []))
+
+    def test_pending_input_is_discarded_before_the_question(self):
+        # A maintainer pasted two `sphereceti review N` lines: the second is already waiting on stdin.
+        terminal = Terminal(pending=['sphereceti review 55\n'], typed=['\n'])
+        outcome, stderr, execs, _, _ = self.cli('review', '54', terminal=terminal)
+        self.assertEqual(terminal.events, ['flush', 'read'])  # discarded before the answer was read
+        self.assertEqual(outcome, 'exec')  # the user's own Enter answered, not the pasted line
+        self.assertEqual(len(execs), 1)
+        # Without the flush, the pasted line would have been the answer, and it is not a yes.
+        with patch('sphereceti.self_update.discard_pending_input'):
+            unflushed = self.cli('review', '54', terminal=Terminal(pending=['sphereceti review 55\n'], typed=['\n']))
+        self.assertEqual(unflushed[0], 2)
+
+    def test_bare_review_on_a_terminal_asks_too(self):
+        outcome, stderr, execs, commands, updated = self.cli('review', terminal=Terminal(typed=['y\n']))
+        self.assertEqual(outcome, 'exec')
+        self.assert_reexecuted(['review'], execs, commands, updated)
+
+    # Batches and runs off a terminal.
+
+    def test_off_a_terminal_a_stale_review_is_refused(self):
+        for argv in (('review', '54'), ('review',), ('review', '54', '--json'), ('review', '54', '--no-post')):
+            with self.subTest(argv=argv):
+                outcome, stderr, execs, commands, _ = self.cli(*argv)
+                self.assertEqual(outcome, 2)
+                self.assertIn('sphereceti review: not run: Your sphereceti (main@90b0860) is 3 commits behind '
+                              'approved main (90b0860 → abc1234)', stderr)
+                self.assertIn(f'Nothing was claimed, run or posted. Update with:\n  {UPDATE}\n', stderr)
+                self.assertIn('rerun with --update (or SPHERECETI_AUTO_UPDATE=1)', stderr)
+                self.assertEqual((execs, commands), ([], []))
+
+    def test_a_batch_refuses_before_its_queue_read_or_any_claim(self):
+        for argv in (('review', '--new', '--limit', '3'), ('review', '--revised'), ('review', '--all')):
+            with self.subTest(argv=argv):
+                # Even on a terminal: a batch never asks.
+                outcome, stderr, execs, _, _ = self.cli(*argv, terminal=Terminal(typed=['y\n']))
+                self.assertEqual(outcome, 2)  # not 'reached': run_batch (queue, claim, model) never started
+                self.assertIn('Nothing was claimed, run or posted', stderr)
+                self.assertNotIn('[Y/n]', stderr)
+                self.assertEqual(execs, [])
+
+    def test_update_flag_env_or_preference_update_and_reexecute_without_asking(self):
+        outcome, stderr, execs, commands, updated = self.cli('review', '--new', '--update')
+        self.assertEqual(outcome, 'exec')
+        self.assertNotIn('[Y/n]', stderr)
+        self.assert_reexecuted(['review', '--new', '--update'], execs, commands, updated)
+        outcome, stderr, execs, commands, updated = self.cli('review', '54', env={'SPHERECETI_AUTO_UPDATE': '1'})
+        self.assertEqual(outcome, 'exec')
+        self.assert_reexecuted(['review', '54'], execs, commands, updated)
+        self.operator.write_text(self.operator.read_text() + 'auto_update = true\n')
+        outcome, stderr, execs, commands, updated = self.cli('review', '54', terminal=Terminal())
+        self.assertEqual(outcome, 'exec')  # the preference answers: no question, even on a terminal
+        self.assertNotIn('[Y/n]', stderr)
+        self.assert_reexecuted(['review', '54'], execs, commands, updated)
+
+    def test_allow_advisory_keeps_the_advisory_review(self):
+        for argv in (('review', '54', '--allow-advisory'), ('review', '--new', '--allow-advisory')):
+            with self.subTest(argv=argv):
+                outcome, stderr, execs, commands, _ = self.cli(*argv, terminal=Terminal())
+                self.assertEqual(outcome, 'reached')  # the review goes on; its guard prints the notice
+                self.assertEqual((stderr, execs, commands, self.calls), ('', [], [], []))
+        outcome, stderr, _, _, _ = self.cli('review', '54', '--allow-advisory', '--update')
+        self.assertEqual(outcome, 2)
+        self.assertIn('not allowed with argument', stderr)
+
+    def test_runs_that_are_advisory_anyway_are_never_stopped(self):
+        for argv in (('review', '54', '--dry-run'), ('review', '54', '--read-records'),
+                     ('review', '54', '--shadow', 'arm'), ('review', '54', '--local-sources')):
+            with self.subTest(argv=argv):
+                outcome, stderr, execs, commands, _ = self.cli(*argv)
+                self.assertEqual((outcome, execs, commands), ('reached', [], []))
+        self.assertEqual(self.calls, [])  # not even GitHub: --local-sources stays offline
+
+    # The loop guard, uv missing, a failed update, and a current install.
+
+    def test_still_stale_after_one_update_refuses_instead_of_looping(self):
+        for terminal, env in ((None, {}), (Terminal(typed=['\n']), {}), (None, {'SPHERECETI_AUTO_UPDATE': '1'})):
+            with self.subTest(terminal=terminal, env=env):
+                outcome, stderr, execs, commands, _ = self.cli(
+                    'review', '54', terminal=terminal, env={'SPHERECETI_UPDATED': MAIN, **env})
+                self.assertEqual(outcome, 2)
+                self.assertIn('sphereceti review: still not current approved main after updating to abc1234 '
+                              '(running main@90b0860, approved main abc1234); not updating again, and nothing was '
+                              'claimed, run or posted.', stderr)
+                self.assertIn('`command -v sphereceti`', stderr)
+                self.assertNotIn('[Y/n]', stderr)
+                self.assertEqual((execs, commands), ([], []))
+
+    def test_an_update_that_did_not_take_is_not_rerun(self):
+        run = Run(version='0.1.0 (local build, checkout 1111111)')
+        outcome, stderr, execs, commands, updated = self.cli('review', '54', '--update', run=run)
+        self.assertEqual(outcome, 2)
+        self.assertIn('updated, but `sphereceti` on PATH (/home/me/.local/bin/sphereceti) reports 0.1.0 (local '
+                      'build, checkout 1111111), not approved main abc1234; nothing was claimed, run or posted.',
+                      stderr)
+        self.assertEqual(execs, [])
+        self.assertFalse(updated)
+        outcome, stderr, execs, _, _ = self.cli('review', '54', '--update', run=Run(uv=2))
+        self.assertEqual(outcome, 2)
+        self.assertIn(f'the update failed (uv exited 2); nothing was claimed, run or posted. Update with: {UPDATE}',
+                      stderr)
+        self.assertEqual(execs, [])
+
+    def test_uv_missing_prints_the_command_and_exits_nonzero(self):
+        for argv, terminal in ((('review', '54', '--update'), None), (('review', '54'), Terminal(typed=['\n']))):
+            with self.subTest(argv=argv):
+                outcome, stderr, execs, commands, _ = self.cli(*argv, terminal=terminal, uv=None)
+                self.assertEqual(outcome, 2)
+                self.assertIn('sphereceti review: uv is not on PATH, so sphereceti cannot update itself; nothing '
+                              f'was claimed, run or posted. Update with: {UPDATE}\n', stderr)
+                self.assertEqual((execs, commands), ([], []))
+
+    def test_an_up_to_date_install_sees_no_prompt_and_no_change(self):
+        for argv, terminal in ((('review', '54'), Terminal(pending=['x\n'])), (('review', '54', '--update'), None),
+                               (('review', '--new'), None), (('review',), Terminal())):
+            with self.subTest(argv=argv):
+                outcome, stderr, execs, commands, updated = self.cli(*argv, tree=CURRENT, terminal=terminal)
+                self.assertEqual((outcome, stderr, execs, commands, updated), ('reached', '', [], [], ''))
+                if terminal:
+                    self.assertEqual(terminal.events, [])  # stdin untouched
+        # Behind main but with unchanged tooling is current for reviews: no prompt either.
+        self.assertTrue(any('/compare/' in call for call in self.calls))
+
+    def test_unreadable_approved_main_warns_and_leaves_the_decision_to_the_evidence(self):
+        outcome, stderr, execs, commands, _ = self.cli('review', '54', terminal=Terminal(), fail=True)
+        self.assertEqual((outcome, execs, commands), ('reached', [], []))
+        self.assertEqual(stderr, 'sphereceti: could not check the install against approved main (RecordError); '
+                                 'the review checks its evidence again before any claim or model call\n')
+
+
+class QueueWarningTest(unittest.TestCase):
+    def reviews(self, tree, *, json=False):
+        temp = tempfile.TemporaryDirectory(prefix='sphereceti-queue-warning-')
+        self.addCleanup(temp.cleanup)
+        operator = Path(temp.name) / 'operator.toml'
+        operator.write_text(f'provider = "codex"\nbudget_usd = 5\nstorage = "{temp.name}"\n')
+        report = {'schema': 'sphereceti.review-queue/v1', 'sections': {}}
+        out = io.StringIO()
+        with patch('sphereceti.review_post.GitHub.call', side_effect=github(tree, [])), \
+                patch.object(provenance, 'installed', return_value={'kind': 'vcs', 'commit': INSTALLED,
+                                                                     'label': 'main@90b0860'}), \
+                patch('sphereceti.review_queue.queue', return_value=report), \
+                patch('sphereceti.review_queue.render_concise', return_value='Queue: 0 ready to merge'), \
+                patch('sys.stdout', out), redirect_stderr(io.StringIO()):
+            self.assertEqual(cli.main(['reviews', '--quiet', '--operator-config', str(operator),
+                                       *(['--json'] if json else [])]), 0)
+        return out.getvalue()
+
+    def test_reviews_puts_a_one_line_stale_warning_first(self):
+        text = self.reviews(STALE)
+        self.assertEqual(text, 'Your sphereceti (main@90b0860) is 3 commits behind approved main (90b0860 → '
+                               'abc1234), and the review tooling has changed: reviews from it are advisory. Update '
+                               f'with: {UPDATE}\nQueue: 0 ready to merge\n')
+        self.assertEqual(self.reviews(CURRENT), 'Queue: 0 ready to merge\n')
+        import json
+        installed = json.loads(self.reviews(STALE, json=True))['installed']
+        self.assertEqual((installed['state'], installed['up_to_date'], installed['behind_by']), ('checked', False, 3))
+
+
+class AutoUpdatePreferenceTest(unittest.TestCase):
+    def test_auto_update_is_a_boolean_preference_that_setup_keeps(self):
+        self.assertFalse(parse_operator('provider = "codex"\n').auto_update)
+        prefs = parse_operator('provider = "codex"\nbudget_usd = 5\nauto_update = true\n')
+        self.assertTrue(prefs.auto_update)
+        self.assertEqual(parse_operator(render(prefs)), prefs)
+        self.assertNotIn('auto_update', render(OperatorPreferences(provider='codex', budget_usd=5)))
+        with self.assertRaisesRegex(ConfigError, 'auto_update: expected true or false'):
+            parse_operator('auto_update = "yes"\n')
+
+
+if __name__ == '__main__':
+    unittest.main()

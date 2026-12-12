@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """What will a review do, and what happened? One line before inference, one summary after.
 
-Before inference it also says when the installed sphereceti is not approved main (the prepared
-evidence's `installed_tooling_matches_T`), because such a review is advisory, not official.
+Before inference it also checks whether the installed sphereceti is approved main (the prepared
+evidence's `installed_tooling_matches_T`): such a review could only be advisory, so it is asked
+about or refused first (self_update.py) unless it is advisory anyway or `--allow-advisory` is given.
 
 Everything here reads the prepared evidence, the run's result and its local engine receipt
-(`engine-archive/records/runs`). It never calls GitHub or a provider.
+(`engine-archive/records/runs`). It never calls a provider, and GitHub only to count how far a
+stale install is behind.
 """
 from __future__ import annotations
 
@@ -14,7 +16,6 @@ import json
 import os
 from pathlib import Path
 import re
-import sys
 
 from .local_review import RUBRICS
 
@@ -87,29 +88,22 @@ def plan(args, prefs, report) -> dict:
 def announcing(prefs, announce, sink=None, inner=None):
     """A run_review guard that states the plan before any provider call.
 
-    When the installed sphereceti is not approved main the review can only be advisory: on a
-    terminal it asks first (before any claim or model call) unless --allow-advisory; elsewhere, and
-    in batches, it continues and says so once per invocation."""
+    When the installed sphereceti is not approved main the review could only be advisory, so
+    before any claim or model call the guard asks to update (a single review on a terminal) or
+    refuses (self_update.check_evidence); `--allow-advisory`, and runs that are advisory anyway such
+    as dry runs, continue and say so once per invocation."""
     @contextmanager
     def guard(args, report, policy, client):
         planned = plan(args, prefs, report)
         notice = planned.get("tooling_notice")
-        shown = False
-        batch = any(getattr(args, name, False) for name in ("new", "revised", "all"))
-        if (notice and announce and not args.dry_run and not batch and not getattr(args, "allow_advisory", False)
-                and sys.stdin.isatty() and sys.stdout.isatty()):
-            announce(notice)
-            shown = True
-            if not ask("Continue with an advisory review? [y/N] "):
-                from .local_review import ReviewError
-                raise ReviewError("advisory review declined; nothing was claimed, run or posted. Reinstall "
-                                  "sphereceti from main, or pass --allow-advisory")
+        from .self_update import check_evidence
+        check_evidence(args, prefs, report, client)  # raises before the claim when the review cannot count
         with (inner(args, report, policy, client) if inner else _null()):
             if sink is not None:
                 sink.update(planned)
             if announce:
                 announce(planned["line"])
-                if notice and not shown and not getattr(args, "advisory_noticed", False):
+                if notice and not getattr(args, "advisory_noticed", False):
                     announce(notice)
                     args.advisory_noticed = True  # a batch reuses its arguments: once per batch
             yield None
@@ -169,16 +163,6 @@ def advisory_why(report, publication) -> list[str]:
     if not publication.get("authorized"):
         reasons.append("not an authorized reviewer")
     return reasons
-
-
-def ask(question: str) -> bool:
-    """A yes/no question on the terminal; anything but y/yes is no."""
-    sys.stderr.write(question)
-    sys.stderr.flush()
-    try:
-        return input().strip().lower() in ("y", "yes")
-    except EOFError:
-        return False
 
 
 def summarize(args, report, *, posting=None) -> dict:

@@ -92,17 +92,38 @@ def compare(project, call, *, info=None, files=None) -> dict:
         raise ValueError('approved main tree listing is truncated')
     tree = {e['path']: e['sha'] for e in listing['tree'] if e.get('type') == 'blob'}
     matches = tooling_matches(tree, files)
-    behind = status = None
-    if info.get('commit'):
-        # compare/BASE...HEAD with the install as BASE: `ahead_by` counts main's commits the install
-        # lacks, and `status` describes main, so it is restated from the install's side.
-        relation = call(f"repos/{project.repository}/compare/{info['commit']}...{approved}")
-        behind = relation.get('ahead_by')
-        status = {'identical': 'identical', 'ahead': 'behind', 'behind': 'ahead',
-                  'diverged': 'diverged'}.get(relation.get('status'))
+    behind, status = relation(project.repository, call, info.get('commit'), approved)
     return {'installed_commit': info.get('commit'), 'installed_label': info['label'],
             'approved_main': approved, 'behind_by': behind, 'relation': status,
             'up_to_date': matches, 'update': UPDATE.format(repository=project.repository)}
+
+
+def relation(repository: str, call, commit: str | None, approved: str) -> tuple[int | None, str | None]:
+    """(commits behind, relation) of an installed commit to approved main; (None, None) when the
+    install has no commit or GitHub cannot say. The count is informational and never fails a check."""
+    if not commit:
+        return None, None
+    try:
+        # compare/BASE...HEAD with the install as BASE: `ahead_by` counts main's commits the install
+        # lacks, and `status` describes main, so it is restated from the install's side.
+        found = call(f'repos/{repository}/compare/{commit}...{approved}')
+        return found.get('ahead_by'), {'identical': 'identical', 'ahead': 'behind', 'behind': 'ahead',
+                                       'diverged': 'diverged'}.get(found.get('status'))
+    except Exception:  # informational only, like the notice
+        return None, None
+
+
+def where(result: dict) -> str:
+    """How a stale install stands against approved main, e.g. `3 commits behind approved main (a → b)`."""
+    approved, behind = result['approved_main'][:7], result.get('behind_by')
+    source = (result.get('installed_commit') or '')[:7]
+    if result.get('relation') == 'diverged':
+        return f'diverged from approved main ({source} → {approved})'
+    if behind:
+        return f'{behind} commits behind approved main ({source} → {approved})'
+    if result.get('relation') == 'ahead':
+        return f'ahead of approved main {approved}'
+    return f'not current approved main {approved}'
 
 
 def doctor_line(result: dict) -> str:
@@ -116,15 +137,19 @@ def doctor_line(result: dict) -> str:
             return (f'installed: {label} · {behind} commits behind approved main ({source} → {approved}), '
                     'but its tooling is unchanged: reviews are official')
         return f'installed: {label} · up to date with approved main'
-    if result.get('relation') == 'diverged':
-        where = f'diverged from approved main ({source} → {approved})'
-    elif behind:
-        where = f'{behind} commits behind approved main ({source} → {approved})'
-    elif result.get('relation') == 'ahead':
-        where = f'ahead of approved main {approved}'
-    else:
-        where = f'not current approved main {approved}'
-    return f"installed: {label} · {where}; update with: {result['update']}"
+    return f"installed: {label} · {where(result)}; update with: {result['update']}"
+
+
+def stale_notice(result: dict) -> str:
+    """Before a review from an install whose tooling is not approved main's: how far behind, and why it matters."""
+    return (f"Your sphereceti ({result.get('installed_label') or 'local build'}) is {where(result)}, and the review "
+            "tooling has changed: a review with it can only be advisory, with no official record and no merge signal.")
+
+
+def stale_warning(result: dict) -> str:
+    """One line at the top of `sphereceti reviews`."""
+    return (f"Your sphereceti ({result.get('installed_label') or 'local build'}) is {where(result)}, and the review "
+            f"tooling has changed: reviews from it are advisory. Update with: {result['update']}")
 
 
 def review_notice(report: dict, repository: str, *, info=None) -> str | None:

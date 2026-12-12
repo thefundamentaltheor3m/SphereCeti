@@ -80,6 +80,19 @@ def installed_report(project, offline: bool) -> dict:
                 "reason": f"approved main unavailable ({type(error).__name__})"}
 
 
+def stale_install(parser, error, project, argv):
+    """A review stopped because the install is not approved main: update and rerun, or exit 2."""
+    from .self_update import StaleInstall, update_and_rerun
+    if error.update:
+        try:
+            update_and_rerun(project, argv, approved=error.approved)
+        except StaleInstall as failed:
+            error = failed
+        else:
+            return 0  # only reached when exec is replaced (tests); a real exec never returns
+    parser.exit(2, f"sphereceti review: {error}\n")
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if not argv:
@@ -331,10 +344,17 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if report["stopped"] else 0
 
     if args.command == "reviews":
+        import threading
         from .feedback import current as progress, duration
+        from .provenance import stale_warning
         from .review_queue import queue, render as render_queue, render_concise
         began = time.monotonic()
         progress().summary("Reading open PRs…")
+        # Whether the install is approved main, read beside the queue; informational only (a
+        # daemon thread, so a failed queue read never waits for it).
+        installed = {}
+        check = threading.Thread(target=lambda: installed.update(installed_report(project, False)), daemon=True)
+        check.start()
         try:
             report = queue(project, policy, preferences, use_cache=not args.no_cache)
         except (WorkerError, RecordError, OSError, ValueError, KeyError, TypeError,
@@ -346,20 +366,37 @@ def main(argv: list[str] | None = None) -> int:
         total = progress().total
         progress().summary(f"Reading {total if total is not None else 'the'} open PRs… done in "
                            f"{duration(time.monotonic() - began)}", final=True)
+        check.join()
+        stale = installed.get("state") == "checked" and installed.get("up_to_date") is False
+        if args.json:
+            report["installed"] = installed
+        elif stale:
+            print(stale_warning(installed))
         print(json.dumps(report, indent=2) if args.json else
               render_queue(report) if args.all or args.verbose else render_concise(report))
         return 0
 
+    if args.command == "review":
+        from .self_update import StaleInstall, preflight
+        if (args.new or args.revised or args.all or args.limit is not None) and (
+                args.pr is not None or not (args.new or args.revised or args.all)):
+            parser.exit(2, "sphereceti review: --new/--revised/--all take no PR number, and --limit needs one of them\n")
+        # An install that is not approved main stops here, before any queue read, claim or model call.
+        try:
+            preflight(args, project, preferences)
+        except StaleInstall as error:
+            return stale_install(parser, error, project, argv)
+
     if args.command == "review" and (args.new or args.revised or args.all or args.limit is not None):
         from .review_queue import run_batch
-        if args.pr is not None or not (args.new or args.revised or args.all):
-            parser.exit(2, "sphereceti review: --new/--revised/--all take no PR number, and --limit needs one of them\n")
         try:
             from .review_approval import Approval
             say = None if args.json else lambda line: print(line, flush=True)
             batch = run_batch(args, project, policy, preferences, announce=say,
                               prepare=(lambda: first_run(provider=args.provider)) if setup_needed else None,
                               approval=lambda: Approval(project, announce=say))
+        except StaleInstall as error:
+            return stale_install(parser, error, project, argv)
         except (WorkerError, ReviewError, RecordError, GateError, ConfigError, OSError, ValueError, KeyError,
                 TypeError, subprocess.SubprocessError) as error:
             reason = (str(error) if isinstance(error, (WorkerError, ReviewError, RecordError, ConfigError,
@@ -377,6 +414,8 @@ def main(argv: list[str] | None = None) -> int:
             selection = run_bare(args, project, policy, preferences,
                                  approval=lambda: Approval(project, announce=announce), announce=announce,
                                  prepare=(lambda: first_run(provider=args.provider)) if setup_needed else None)
+        except StaleInstall as error:
+            return stale_install(parser, error, project, argv)
         except (WorkerError, ReviewError, RecordError, GateError, ConfigError, OSError, ValueError,
                 KeyError, TypeError, subprocess.SubprocessError) as error:
             reason = (str(error) if isinstance(error, (WorkerError, ReviewError, RecordError, ConfigError,
@@ -405,6 +444,8 @@ def main(argv: list[str] | None = None) -> int:
             report = run_claimed(args, project, preferences,
                                  wrap=lambda inner: announcing(preferences, say, planned, inner=inner),
                                  approval=Approval(project, announce=say))
+        except StaleInstall as error:
+            return stale_install(parser, error, project, argv)
         except (ReviewError, GateError, ConfigError, OSError, ValueError, KeyError,
                 subprocess.SubprocessError) as error:
             reason = (str(error) if isinstance(error, (ReviewError, RecordError, ConfigError)) else

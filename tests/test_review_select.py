@@ -362,13 +362,15 @@ class BareReviewHarness(unittest.TestCase):
         path = self.fixture.bin / 'gh-calls.jsonl'
         return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
 
-    def run_cli(self, *args, pr=None, output='result'):
+    def run_cli(self, *args, pr=None, output='result', allow_advisory=True):
         f = self.fixture
         launcher = [sys.executable, '-c', f'import sys; sys.path.insert(0, {str(ROOT / "tools/project")!r}); '
                     'from sphereceti.cli import main; sys.exit(main())']
+        # The fixture's approved main is not this source tree: its reviews are advisory, so they opt in.
         command = [*launcher, 'review', *([str(pr)] if pr else []), '--source-repo', str(f.repo),
                    '--dependencies-dir', str(f.deps), '--operator-config', str(f.operator),
-                   '--auth', 'api', '--output', str(self.root / output), *args]
+                   '--auth', 'api', '--output', str(self.root / output),
+                   *(['--allow-advisory'] if allow_advisory else []), *args]
         return subprocess.run(command, cwd=f.foreign, env=f.env, capture_output=True, text=True, timeout=120)
 
 
@@ -494,6 +496,28 @@ class BareReviewCliTest(BareReviewHarness):
         self.assertEqual(process.returncode, 2)
         self.assertIn('queue is unknown', process.stderr)
         self.assertEqual(process.stdout, '')
+
+    def test_a_stale_install_is_refused_before_any_claim_or_model_call(self):
+        # Off a terminal, without --allow-advisory: the review that could only be advisory is refused.
+        self.enable_posting()
+        process = self.run_cli(allow_advisory=False)
+        self.assertEqual(process.returncode, 2, process.stderr)
+        self.assertIn('sphereceti review: not run: Your sphereceti (local build', process.stderr)
+        self.assertIn('Nothing was claimed, run or posted. Update with:\n  uv tool install --force --refresh '
+                      'git+https://github.com/thefundamentaltheor3m/SphereCeti@main\n', process.stderr)
+        self.assertIn('--allow-advisory', process.stderr)
+        self.assertFalse(self.fixture.calls())  # no model call
+        self.assertEqual(self.writes(), [])  # no claim, record or approval
+        self.assertFalse((self.root / 'result/record.json').exists())
+        explicit = self.run_cli(allow_advisory=False, pr=47, output='explicit')
+        self.assertEqual(explicit.returncode, 2, explicit.stderr)
+        self.assertIn('Nothing was claimed, run or posted', explicit.stderr)
+        self.assertFalse(self.fixture.calls())
+        self.assertEqual(self.writes(), [])
+        # A dry run is advisory whatever is installed: it is never refused, and says so once.
+        dry = self.run_cli('--dry-run', allow_advisory=False, output='dry')
+        self.assertEqual(dry.returncode, 0, dry.stderr)
+        self.assertEqual(sum('Your sphereceti is not current main' in line for line in dry.stdout.splitlines()), 1)
 
     def test_head_moving_after_selection_stops_before_the_provider(self):
         self.enable_posting()

@@ -98,6 +98,21 @@ class SavedRunPublicationTests(unittest.TestCase):
         report = self.refused('posting is disabled by approved repository policy')
         self.assertIn('the approved policy changed since the review', report['reasons'])
 
+    def test_a_run_from_a_stale_install_needs_allow_advisory(self):
+        # The fixture's approved main is not this source tree, so the saved run could only post an
+        # advisory record: refused before any GitHub read unless --allow-advisory (as `review` is).
+        import subprocess
+        command = [a for a in self.f.publish_command(self.run_dir) if a != '--allow-advisory']
+        r = subprocess.run(command, cwd=self.f.foreign, env=self.f.env, capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        [reason] = json.loads(r.stdout)['reasons']
+        self.assertIn('not approved main, so its record could only be advisory', reason)
+        self.assertIn('uv tool install --force --refresh git+https://github.com/thefundamentaltheor3m/SphereCeti@main',
+                      reason)
+        self.assertEqual((self.f.posts(), self.f.api()['comments']), (0, []))
+        r, report = self.publish()  # the explicit opt-in publishes the advisory record
+        self.assertEqual((r.returncode, report['state'], report['advisory']), (0, 'published', True))
+
     def test_changed_approved_context_is_refused(self):
         git(self.f.repo, 'checkout', '-q', self.f.tooling)
         (self.f.repo / 'CONVENTIONS.md').write_text('APPROVED SENTINEL changed conventions\n')
@@ -112,7 +127,7 @@ class SavedRunPublicationTests(unittest.TestCase):
         def other_tooling(*args, **kwargs):
             return {**real(*args, **kwargs), 'installed_tooling_digest': 'f' * 64}
         args = SimpleNamespace(run=str(self.run_dir), latest=None, source_repo=self.f.repo,
-                               dependencies_dir=self.f.deps)
+                               dependencies_dir=self.f.deps, allow_advisory=True)
         prefs = parse_operator(self.f.operator.read_text())
         env = {k: v for k, v in self.f.env.items() if k in ('PATH', 'GH_TOKEN', 'HOME')}
         with patch.dict(os.environ, env), patch.object(review_publish, 'prepare', side_effect=other_tooling), \
@@ -204,7 +219,7 @@ class SavedRunEligibilityTests(unittest.TestCase):
     def check(self, change, fragment):
         from sphereceti.review_publish import eligibility
         record = {'execution_mode': 'commit', 'completion': 'complete',
-                  'contests_through': {'correctness': 0}}
+                  'contests_through': {'correctness': 0}, 'repository': 'thefundamentaltheor3m/SphereCeti'}
         result = {'source_mode': 'github', 'tooling_approved': True, 'contest_inputs': 'none'}
         for target, key, value in change:
             (record if target == 'record' else result)[key] = value
@@ -220,7 +235,8 @@ class SavedRunEligibilityTests(unittest.TestCase):
                 ((('result', 'contest_inputs', 'local'),), 'local reply inputs'),\
                 ((('result', 'contest_inputs', None), ('record', 'contests_through', {'correctness': 5})),
                  'predates recorded contest provenance'),\
-                ((('result', 'publication', {'state': 'confirmed', 'comment_id': 3}),), 'already published')
+                ((('result', 'publication', {'state': 'confirmed', 'comment_id': 3}),), 'already published'),\
+                ((('result', 'installed_tooling_matches_T', False),), 'could only be advisory')
         for change, fragment in cases:
             with self.subTest(fragment=fragment):
                 self.check(change, fragment)
@@ -231,6 +247,11 @@ class SavedRunEligibilityTests(unittest.TestCase):
             self.assertEqual(eligibility({'source_mode': 'github', 'tooling_approved': True, 'contest_inputs': 'none'},
                                          {'execution_mode': 'manual', 'completion': completion,
                                           'contests_through': {'correctness': 0}}), [])
+        stale = {'source_mode': 'github', 'tooling_approved': True, 'contest_inputs': 'none',
+                 'installed_tooling_matches_T': False}
+        self.assertEqual(eligibility(stale, {'execution_mode': 'commit', 'completion': 'complete',
+                                             'contests_through': {'correctness': 0}, 'repository': 'o/r'},
+                                     allow_advisory=True), [])
 
 
 if __name__ == '__main__':
