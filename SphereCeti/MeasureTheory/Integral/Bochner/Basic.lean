@@ -25,7 +25,8 @@ public section
 
 namespace MeasureTheory
 
-variable {α 𝕜 F : Type*} [MeasurableSpace α] {μ : Measure α} [NormedDivisionRing 𝕜]
+variable {α 𝕜 F : Type*} [MeasurableSpace α] {μ : Measure α} [GroupWithZero 𝕜]
+  [TopologicalSpace 𝕜] [ContinuousInv₀ 𝕜] [TopologicalSpace.MetrizableSpace 𝕜]
   [NormedAddCommGroup F] [NormedSpace ℝ F] [MulAction 𝕜 F] [ContinuousSMul 𝕜 F]
 
 /-- If `f` is not a.e. strongly measurable and the scalar function `c` is a.e. strongly measurable
