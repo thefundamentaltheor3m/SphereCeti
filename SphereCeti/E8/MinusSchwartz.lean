@@ -147,13 +147,13 @@ private lemma measurable_psiS_ray :
     simpa using (zero_lt_one.trans ht)
 
 private noncomputable def raySchwartz : 𝓢(ℝ, ℂ) :=
-  SchwartzMap.ofLaplaceTail measurable_psiS_ray Real.pi_pos Real.pi_pos psiSBound_nonneg
-    (fun _t ht ↦ psiS_bound ht.le)
+  SchwartzMap.ofLaplaceTail measurable_psiS_ray Real.pi_pos psiSBound_nonneg
+    (fun _t ht ↦ psiS_bound ht.le) (π : ℂ) (by simpa using Real.pi_pos)
 
 private lemma raySchwartz_apply {r : ℝ} (hr : 0 ≤ r) :
     raySchwartz r = ∫ (t : ℝ) in Ioi 1, psiSExt (t * I) * cexp (-((π : ℂ) * r) * t) := by
   unfold raySchwartz
-  exact SchwartzMap.ofLaplaceTail_apply_of_nonneg _ _ _ _ _ hr
+  exact SchwartzMap.ofLaplaceTail_apply_of_nonneg _ _ _ _ _ _ hr
 
 private noncomputable def horizontalPoint (a b t : ℝ) : ℂ := a + t * (b - a) + I
 
