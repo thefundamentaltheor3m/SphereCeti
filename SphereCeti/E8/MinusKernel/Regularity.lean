@@ -26,16 +26,17 @@ regularity the contour identities ask for.  Let `E` be a finite-dimensional real
 space.  The kernels satisfy the absolute integrability of `g(z(t)) exp(-π ‖x‖² Im z(t))` on
 `E × (0, 1]` along the two left legs `-1 → -1 + i → i`, the two right legs `1 → 1 + i → i` and
 the central leg `0 → i` of the magic contour, and `t ↦ ψ_S(it)`, hence the norm `‖g_Ray(it)‖` of
-the ray kernel, is integrable on `(1, ∞)`.  For every `r`, the transported left kernel
-`(i/z)⁴ g_L(z) exp(πir (-1/z))` is continuous on the left legs, and the right kernel times
-`exp(πirz)` is holomorphic on the wedge `{0 < Im z, |Re z - 1| < Im z}` and continuous on its
-closure.
+the ray kernel, is integrable on `(1, ∞)`, while `t ↦ ψ_I(it)` is integrable on `(0, 1]`.  For
+every `r`, the transported left kernel `(i/z)⁴ g_L(z) exp(πir (-1/z))` is continuous on the left
+legs, and the right kernel times `exp(πirz)` is holomorphic on the wedge
+`{0 < Im z, |Re z - 1| < Im z}` and continuous on its closure.
 
 ## Main statements
 
 * `SphereCeti.E8.integrableOn_psiSExt_mul_I`: `t ↦ ψ_S(it)` is integrable on `(1, ∞)`.
 * `SphereCeti.E8.integrableOn_norm_minusKernelRay_mul_I`: `t ↦ ‖g_Ray(it)‖` is integrable on
   `(1, ∞)`.
+* `SphereCeti.E8.integrableOn_psiIExt_mul_I_Ioc`: `t ↦ ψ_I(it)` is integrable on `(0, 1]`.
 * `SphereCeti.E8.integrable_minusKernelLeft`, `SphereCeti.E8.integrable_minusKernelRight`,
   `SphereCeti.E8.integrable_minusKernelCentral`: absolute integrability of the left-leg,
   right-leg and central-leg kernels.
@@ -72,6 +73,10 @@ with `plusKernelRay` and `integrableOn_phi0Ext_mul_I` replaced by `minusKernelRa
 `integrableOn_psiSExt_mul_I`, and `norm_neg` absorbing the sign of `g_Ray = -2 ψ_S`.  Its Leech
 twin is in `SphereCeti/Leech/MinusEigen.lean` at commit `5ea1edc1e9700c869e64748531bf06ba67c9df52`
 (pull request #230).
+
+`integrableOn_psiIExt_mul_I_Ioc` was written for the Schwartz construction in
+`SphereCeti/E8/Minus/Schwartz.lean`; it follows from the cusp bound `psiI_cusp_bound` of
+`SphereCeti/E8/MinusKernel/Decay.lean`, whose provenance section records its sources.
 -/
 
 public section
@@ -96,6 +101,18 @@ theorem integrableOn_norm_minusKernelRay_mul_I :
   refine IntegrableOn.congr_fun (integrableOn_psiSExt_mul_I.norm.const_mul 2) (fun t _ ↦ ?_)
     measurableSet_Ioi
   rw [minusKernelRay_def, norm_mul, norm_neg, Complex.norm_two]
+
+/-- `ψ_I` on the imaginary axis, `t ↦ ψ_I(it)`, is integrable on `(0, 1]`. -/
+theorem integrableOn_psiIExt_mul_I_Ioc : IntegrableOn (fun t : ℝ ↦ psiIExt (t * I)) (Ioc 0 1) := by
+  have hcont : ContinuousOn (fun t : ℝ ↦ psiIExt (t * I)) (Ioc (0 : ℝ) 1) :=
+    continuousOn_psiIExt.comp (by fun_prop) fun t ht ↦ by simpa using ht.1
+  refine (integrableOn_const measure_Ioc_lt_top.ne (C := psiSBound)).mono'
+    (hcont.aestronglyMeasurable measurableSet_Ioc) ?_
+  filter_upwards [ae_restrict_mem measurableSet_Ioc] with t ht
+  refine (psiI_cusp_bound t ht).trans ?_
+  have he : Real.exp (-π / t) ≤ 1 := Real.exp_le_one_iff.mpr
+    (div_nonpos_of_nonpos_of_nonneg (neg_nonpos.mpr Real.pi_pos.le) ht.1.le)
+  exact (mul_le_mul_of_nonneg_left he psiSBound_nonneg).trans_eq (mul_one _)
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
   [MeasurableSpace E] [BorelSpace E]

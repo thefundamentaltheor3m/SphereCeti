@@ -12,6 +12,7 @@ public import Mathlib.Analysis.Complex.RealDeriv
 
 import Mathlib.Analysis.Complex.CauchyIntegral
 import SphereCeti.MeasureTheory.Integral.ExpDecay
+import TauCeti.MeasureTheory.Integral.Exp.Decay
 
 /-!
 # Derivatives of Laplace integrals on a half-line
@@ -29,6 +30,25 @@ required. Dominated differentiation applies on a vertical strip around the param
 The integrals are taken against an arbitrary measure `μ` on `ℝ`, since dominated
 differentiation needs no property of Lebesgue measure. Lebesgue measure, the case of the contour
 rays, is recovered by unification, as in the final example.
+
+For a kernel bounded by `M exp (-b t)`, every weight `exp (-σ t)` with `σ > -b` is integrable,
+and on `(1, ∞)` the real-parameter moments at `r ≥ 0` decay like `exp (-Re c · r)`. These two
+estimates give the Schwartz decay of Laplace-tail profiles (`SchwartzMap.ofLaplaceTail`).
+
+## Main statements
+
+* `TauCeti.hasDerivAt_integral_Ioi_pow_mul_cexp_neg_mul`,
+  `TauCeti.iteratedDeriv_integral_Ioi_mul_cexp_neg_mul`: complex derivatives of the Laplace
+  tail are its polynomial moments.
+* `TauCeti.iteratedDeriv_integral_Ioi_mul_cexp_neg_mul_real`: the real-parameter moment formula
+  for a complex scale `c`.
+* `TauCeti.contDiffOn_integral_Ioi_mul_cexp_neg_mul`,
+  `TauCeti.contDiffOn_integral_Ioi_mul_cexp_neg_mul_real`: smoothness on the domain of
+  convergence.
+* `TauCeti.integrableOn_norm_mul_exp_neg_mul_of_norm_le`: an exponentially decaying kernel has
+  an integrable growing weight.
+* `TauCeti.norm_integral_Ioi_pow_mul_cexp_neg_mul_real_le`: exponential decay of the
+  real-parameter moments.
 
 ## Provenance
 
@@ -201,6 +221,61 @@ theorem contDiffOn_integral_Ioi_mul_cexp_neg_mul_real
       f t * cexp (-(c * (s : ℂ)) * t) ∂μ) {s | σ < (c * (s : ℂ)).re} :=
   ((contDiffOn_integral_Ioi_mul_cexp_neg_mul hf hw).restrict_scalars ℝ).comp
     (contDiff_const.mul Complex.ofRealCLM.contDiff).contDiffOn (fun _ hs ↦ hs)
+
+/-! ### Exponentially decaying kernels -/
+
+/-- A kernel bounded by `M exp (-b t)` on `(a, ∞)` has an integrable exponential weight
+`‖f t‖ exp (-σ t)` there for every `σ > -b`. -/
+theorem integrableOn_norm_mul_exp_neg_mul_of_norm_le {b M : ℝ}
+    (hf : AEStronglyMeasurable f (volume.restrict (Ioi a))) (hσ : -b < σ)
+    (hbound : ∀ t ∈ Ioi a, ‖f t‖ ≤ M * Real.exp (-b * t)) :
+    IntegrableOn (fun t : ℝ ↦ ‖f t‖ * Real.exp (-σ * t)) (Ioi a) := by
+  refine ((exp_neg_integrableOn_Ioi a (by linarith : 0 < b + σ)).const_mul M).mono'
+    (hf.norm.mul
+      (by fun_prop : Continuous fun t : ℝ ↦ Real.exp (-σ * t)).aestronglyMeasurable) ?_
+  filter_upwards [ae_restrict_mem measurableSet_Ioi] with t ht
+  rw [Real.norm_of_nonneg (by positivity)]
+  calc
+    ‖f t‖ * Real.exp (-σ * t) ≤ (M * Real.exp (-b * t)) * Real.exp (-σ * t) := by
+      gcongr
+      exact hbound t ht
+    _ = M * Real.exp (-(b + σ) * t) := by
+      rw [mul_assoc, ← Real.exp_add]
+      congr 2
+      ring
+
+/-- For a kernel bounded by `M exp (-b t)` on `(1, ∞)` and a scale with `0 ≤ Re c`, the `n`-th
+real-parameter moment of the Laplace tail at `r ≥ 0` is at most
+`‖c‖ ^ n M ∫ t ^ n exp (-b t) · exp (-Re c · r)`. -/
+theorem norm_integral_Ioi_pow_mul_cexp_neg_mul_real_le {b M : ℝ} (hb : 0 < b) (hM : 0 ≤ M)
+    (hbound : ∀ t ∈ Ioi (1 : ℝ), ‖f t‖ ≤ M * Real.exp (-b * t)) {c : ℂ} (hc : 0 ≤ c.re)
+    (n : ℕ) {r : ℝ} (hr : 0 ≤ r) :
+    ‖∫ (t : ℝ) in Ioi 1, (-c * (t : ℂ)) ^ n * f t * cexp (-(c * (r : ℂ)) * t)‖ ≤
+      ((‖c‖ ^ n * M) * ∫ t in Ioi (1 : ℝ), t ^ n * Real.exp (-b * t)) *
+        Real.exp (-c.re * r) := by
+  have hint : IntegrableOn (fun t : ℝ ↦ t ^ n * Real.exp (-b * t)) (Ioi 1) := by
+    simpa only [neg_mul] using
+      (integrableOn_pow_mul_exp_neg_mul_Ioi n hb).mono_set (Ioi_subset_Ioi zero_le_one)
+  calc
+    _ ≤ ∫ t in Ioi (1 : ℝ), ((‖c‖ ^ n * M) * (t ^ n * Real.exp (-b * t))) *
+        Real.exp (-c.re * r) := by
+      refine norm_integral_le_of_norm_le ((hint.const_mul _).mul_const _) ?_
+      filter_upwards [ae_restrict_mem measurableSet_Ioi] with t ht
+      have ht0 : 0 ≤ t := zero_le_one.trans ht.le
+      have he : Real.exp (-(c.re * r) * t) ≤ Real.exp (-c.re * r) := by
+        apply Real.exp_le_exp.mpr
+        have ht1 : 1 ≤ t := ht.le
+        have := mul_le_mul_of_nonneg_left ht1 (mul_nonneg hc hr)
+        nlinarith
+      simp only [norm_mul, norm_pow, norm_neg, Complex.norm_real, Real.norm_eq_abs,
+        abs_of_nonneg ht0, Complex.norm_exp, Complex.re_mul_ofReal, Complex.neg_re]
+      calc
+        (‖c‖ * t) ^ n * ‖f t‖ * Real.exp (-(c.re * r) * t) ≤
+            (‖c‖ * t) ^ n * (M * Real.exp (-b * t)) * Real.exp (-c.re * r) := by
+          gcongr
+          exact hbound t ht
+        _ = _ := by rw [mul_pow]; ring
+    _ = _ := by rw [integral_mul_const, integral_const_mul]
 
 /-- At `r = 0`, when the kernel has an integrable growing exponential weight, the second
 real derivative is the positive squared-scale moment, for Lebesgue measure. -/
