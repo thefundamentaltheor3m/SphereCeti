@@ -34,13 +34,9 @@ open scoped Topology Real SchwartzMap FourierTransform
 
 namespace SphereCeti.Leech
 
-private theorem psiSExt_decay : (fun τ : UpperHalfPlane ↦ psiSExt τ)
-    =O[UpperHalfPlane.atImInfty] fun τ ↦ Real.exp (-π * τ.im) :=
-  isBigO_psiS.congr_left fun τ ↦ (psiSExt_of_im_pos τ.im_pos).symm
-
 /-- The one-variable Schwartz profile of the Leech minus contour eigencomponent. -/
 noncomputable def magicMinusProfile : 𝓢(ℝ, ℂ) :=
-  Contour.schwartzProfileOfIsBigO 10 (-2) Real.pi_pos differentiableOn_psiSExt psiSExt_decay
+  Contour.schwartzProfileOfIsBigO 10 (-2) Real.pi_pos differentiableOn_psiSExt isBigO_psiSExt
 
 /-- At every nonnegative parameter, the profile is the prescribed six-piece contour. -/
 theorem magicMinusProfile_eq_contour {r : ℝ} (hr : 0 ≤ r) :
@@ -52,7 +48,7 @@ theorem magicMinusProfile_eq_contour {r : ℝ} (hr : 0 ≤ r) :
   rw [funext minusKernelLeft_eq_psiSExt, funext minusKernelRight_eq_psiSExt,
     funext minusKernelCentral_eq_psiSExt, funext minusKernelRay_def]
   exact Contour.schwartzProfileOfIsBigO_eq_contour 10 (-2) Real.pi_pos
-    differentiableOn_psiSExt psiSExt_decay hr
+    differentiableOn_psiSExt isBigO_psiSExt hr
 
 section Radial
 
