@@ -201,10 +201,6 @@ private lemma horizontalSchwartz_apply (a b : ℝ) {r : ℝ} (hr : 0 ≤ r) :
   unfold horizontalSchwartz
   exact SchwartzMap.ofExponentialIntegral_apply_of_nonneg _ _ _ _ _ _ hr
 
-private lemma phase_temperate (a : ℝ) :
-    (fun r : ℝ ↦ cexp ((a * r : ℝ) * I)).HasTemperateGrowth :=
-  Complex.hasTemperateGrowth_exp_mul_I.comp (by fun_prop)
-
 /-- A one-variable Schwartz profile of the E8 `-1` Fourier eigencomponent. Its nonnegative
 values are the six-piece contour integral; the extension at negative arguments is immaterial
 when the profile is composed with squared norm. -/
@@ -213,23 +209,6 @@ noncomputable def magicMinusProfile : 𝓢(ℝ, ℂ) :=
     SchwartzMap.smulLeftCLM ℂ (fun r : ℝ ↦ cexp ((π * r : ℝ) * I)) centralSchwartz -
     (2 : ℂ) • centralSchwartz) + horizontalSchwartz (-1) 0 + horizontalSchwartz 1 0 -
     (2 * I : ℂ) • raySchwartz
-
-private lemma vertical_integral (F : ℂ → ℂ) (a r : ℝ) :
-    (∫ (t : ℝ) in Ioc 0 1, F ((a : ℂ) + t * I) *
-      cexp ((π : ℂ) * I * r * ((a : ℂ) + t * I)) * I) =
-      I * cexp ((π * a * r : ℝ) * I) *
-        ∫ (t : ℝ) in Ioc 0 1, F ((a : ℂ) + t * I) * cexp (-((π : ℂ) * r) * t) := by
-  rw [← integral_const_mul]
-  apply setIntegral_congr_fun measurableSet_Ioc
-  intro t _
-  dsimp only
-  have he : (π : ℂ) * I * r * ((a : ℂ) + t * I) =
-      ((π * a * r : ℝ) : ℂ) * I + -((π : ℂ) * r) * t := by
-    push_cast
-    ring_nf
-    simp [sub_eq_add_neg]
-  rw [he, Complex.exp_add]
-  ring
 
 private lemma horizontal_contour (a b r : ℝ) :
     (∫ᶜ z in Path.segment ((a : ℂ) + I) ((b : ℂ) + I),
@@ -257,7 +236,8 @@ private lemma left_vertical (r : ℝ) :
         ∫ (t : ℝ) in Ioc 0 1, psiIExt (t * I) * cexp (-((π : ℂ) * r) * t) := by
   rw [Contour.curveIntegral_segment_scalarOneForm, intervalIntegral.integral_of_le zero_le_one]
   simp only [Contour.expKernel_apply, add_sub_cancel_left]
-  have h := vertical_integral minusKernelLeft (-1) r
+  have h := TauCeti.integral_vertical_mul_cexp_pi_mul_I minusKernelLeft (-1) r
+    (μ := volume.restrict (Ioc 0 1))
   simp only [Complex.ofReal_neg, Complex.ofReal_one, mul_neg_one] at h
   rw [h]
   congr 1
@@ -275,7 +255,8 @@ private lemma right_vertical (r : ℝ) :
         ∫ (t : ℝ) in Ioc 0 1, psiIExt (t * I) * cexp (-((π : ℂ) * r) * t) := by
   rw [Contour.curveIntegral_segment_scalarOneForm, intervalIntegral.integral_of_le zero_le_one]
   simp only [Contour.expKernel_apply, add_sub_cancel_left]
-  have h := vertical_integral minusKernelRight 1 r
+  have h := TauCeti.integral_vertical_mul_cexp_pi_mul_I minusKernelRight 1 r
+    (μ := volume.restrict (Ioc 0 1))
   simp only [Complex.ofReal_one, mul_one] at h
   rw [h]
   congr 1
@@ -292,7 +273,8 @@ private lemma central_contour (r : ℝ) :
   rw [Contour.centralLeg_def, Contour.curveIntegral_segment_scalarOneForm,
     intervalIntegral.integral_of_le zero_le_one]
   simp only [Contour.expKernel_apply, sub_zero, zero_add]
-  have h := vertical_integral minusKernelCentral 0 r
+  have h := TauCeti.integral_vertical_mul_cexp_pi_mul_I minusKernelCentral 0 r
+    (μ := volume.restrict (Ioc 0 1))
   simp only [Complex.ofReal_zero, zero_add, mul_zero, zero_mul, Complex.exp_zero, mul_one] at h
   rw [h, ← integral_const_mul, ← integral_const_mul]
   apply setIntegral_congr_fun measurableSet_Ioc
@@ -335,8 +317,10 @@ theorem magicMinusProfile_eq_contour {r : ℝ} (hr : 0 ≤ r) :
   rw [hLh, hRh]
   simp only [magicMinusProfile, add_apply, sub_apply,
     smul_apply, smul_eq_mul,
-    SchwartzMap.smulLeftCLM_apply_apply (phase_temperate (-π)),
-    SchwartzMap.smulLeftCLM_apply_apply (phase_temperate π),
+    SchwartzMap.smulLeftCLM_apply_apply (g := fun r : ℝ ↦ cexp ((-π * r : ℝ) * I))
+      (Complex.hasTemperateGrowth_exp_mul_I.comp (by fun_prop)),
+    SchwartzMap.smulLeftCLM_apply_apply (g := fun r : ℝ ↦ cexp ((π * r : ℝ) * I))
+      (Complex.hasTemperateGrowth_exp_mul_I.comp (by fun_prop)),
     centralSchwartz_apply hr, raySchwartz_apply hr, horizontalSchwartz_apply _ _ hr]
   ring
 

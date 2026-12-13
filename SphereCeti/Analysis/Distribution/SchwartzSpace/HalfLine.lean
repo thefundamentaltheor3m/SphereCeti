@@ -105,6 +105,7 @@ noncomputable def mkOfHalfLineSqrtExponentialDecay (ε : ℝ) (hε : 0 < ε) (f 
         exact hr
 
 /-- The half-line extension preserves all values at nonnegative arguments. -/
+@[simp]
 theorem mkOfHalfLineSqrtExponentialDecay_apply_of_nonneg (ε : ℝ) (hε : 0 < ε) (f : ℝ → F)
     (smooth : ContDiffOn ℝ ∞ f (Ioi (-ε)))
     (decay : ∀ n : ℕ, ∃ b : ℝ, 0 < b ∧
@@ -112,5 +113,14 @@ theorem mkOfHalfLineSqrtExponentialDecay_apply_of_nonneg (ε : ℝ) (hε : 0 < �
     {r : ℝ} (hr : 0 ≤ r) : mkOfHalfLineSqrtExponentialDecay ε hε f smooth decay r = f r := by
   simp only [mkOfHalfLineSqrtExponentialDecay, mkOfSqrtExponentialDecay_apply]
   rw [halfLineCutoff_one hε hr, one_smul]
+
+/-- The evaluation rule applies under Schwartz-space operations once the argument is known to
+be nonnegative. -/
+example (ε : ℝ) (hε : 0 < ε) (f : ℝ → F) (smooth : ContDiffOn ℝ ∞ f (Ioi (-ε)))
+    (decay : ∀ n : ℕ, ∃ b : ℝ, 0 < b ∧
+      iteratedDeriv n f =O[atTop] (fun r ↦ Real.exp (-b * Real.sqrt r)))
+    (c : ℝ) {r : ℝ} (hr : 0 ≤ r) :
+    (c • mkOfHalfLineSqrtExponentialDecay ε hε f smooth decay) r = c • f r := by
+  simp [hr]
 
 end SchwartzMap

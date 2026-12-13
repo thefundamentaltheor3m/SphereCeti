@@ -37,6 +37,8 @@ horizontal piece of a magic-function contour, becomes a Schwartz profile in the 
   `TauCeti.iteratedDeriv_integral_mul_cexp_mul_real`: every complex or real derivative is a
   moment.
 * `TauCeti.contDiff_integral_mul_cexp_mul_real`: smoothness in a real parameter.
+* `TauCeti.norm_integral_pow_mul_cexp_mul_le`: if `Re g(t) ≤ -b`, every moment at `r ≥ 0` is
+  `O(exp (-b r))`.
 -/
 
 public section
@@ -132,5 +134,26 @@ theorem contDiff_integral_mul_cexp_mul_real (hf : Integrable f μ)
     simpa only [pow_zero, one_mul] using
       (hasDerivAt_integral_pow_mul_cexp_mul hf hg hK hbound 0 z).differentiableAt
   exact (hd.contDiff.restrict_scalars ℝ).comp Complex.ofRealCLM.contDiff
+
+/-- If the coefficient has real part at most `-b`, then at every parameter `r ≥ 0` the `n`-th
+moment is at most `K ^ n ‖f‖₁ exp (-b r)`. -/
+theorem norm_integral_pow_mul_cexp_mul_le (hf : Integrable f μ) (hK : 0 ≤ K)
+    (hbound : ∀ᵐ t ∂μ, ‖g t‖ ≤ K) {b : ℝ} (hre : ∀ᵐ t ∂μ, (g t).re ≤ -b)
+    (n : ℕ) {r : ℝ} (hr : 0 ≤ r) :
+    ‖∫ t, (g t) ^ n * f t * cexp ((r : ℂ) * g t) ∂μ‖ ≤
+      (K ^ n * ∫ t, ‖f t‖ ∂μ) * Real.exp (-b * r) := by
+  calc
+    _ ≤ ∫ t, (K ^ n * Real.exp (-b * r)) * ‖f t‖ ∂μ := by
+      refine norm_integral_le_of_norm_le (hf.norm.const_mul _) ?_
+      filter_upwards [hbound, hre] with t ht ht'
+      simp only [norm_mul, norm_pow, Complex.norm_exp, Complex.re_ofReal_mul]
+      have he : Real.exp (r * (g t).re) ≤ Real.exp (-b * r) := by
+        apply Real.exp_le_exp.mpr
+        nlinarith
+      calc
+        ‖g t‖ ^ n * ‖f t‖ * Real.exp (r * (g t).re) ≤
+            K ^ n * ‖f t‖ * Real.exp (-b * r) := by gcongr
+        _ = _ := by ring
+    _ = _ := by rw [integral_const_mul]; ring
 
 end TauCeti
