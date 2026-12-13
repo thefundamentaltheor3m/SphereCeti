@@ -7,7 +7,6 @@ Authors: SphereCeti contributors
 module
 
 public import Mathlib.Analysis.Fourier.FourierTransform
-public import Mathlib.Analysis.InnerProductSpace.Projection.Reflection
 
 /-!
 # The Fourier transform of radial and even functions
