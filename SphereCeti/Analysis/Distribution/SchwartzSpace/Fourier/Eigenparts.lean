@@ -7,7 +7,6 @@ Authors: SphereCeti contributors
 module
 
 public import SphereCeti.Analysis.Distribution.SchwartzSpace.Fourier.Basic
-import Mathlib.Tactic.Module
 
 /-!
 # The positive and negative Fourier eigenparts of radial Schwartz functions
