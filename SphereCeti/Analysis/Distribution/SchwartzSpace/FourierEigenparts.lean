@@ -6,7 +6,7 @@ Authors: SphereCeti contributors
 
 module
 
-public import SphereCeti.Analysis.Distribution.SchwartzSpace.Fourier
+public import SphereCeti.Analysis.Distribution.SchwartzSpace.Fourier.Basic
 import Mathlib.Tactic.Module
 
 /-!
@@ -105,17 +105,19 @@ theorem fourierMinusCLM_of_fourier_eq_neg {f : 𝓢(V, E)} (hf : 𝓕 f = -f) :
 theorem isRadial_fourierPlusCLM {f : 𝓢(V, E)} (hf : (⇑f).IsRadial) :
     (⇑(fourierPlusCLM 𝕜 f)).IsRadial := by
   rw [Function.isRadial_def]
+  have h𝓕 : (⇑(𝓕 f : 𝓢(V, E))).IsRadial := hf.fourier
   intro x y hxy
   simp only [fourierPlusCLM_apply, smul_apply, add_apply]
-  rw [hf hxy, isRadial_fourier hf hxy]
+  rw [hf hxy, h𝓕 hxy]
 
 /-- The negative Fourier eigenpart of a radial Schwartz function is radial. -/
 theorem isRadial_fourierMinusCLM {f : 𝓢(V, E)} (hf : (⇑f).IsRadial) :
     (⇑(fourierMinusCLM 𝕜 f)).IsRadial := by
   rw [Function.isRadial_def]
+  have h𝓕 : (⇑(𝓕 f : 𝓢(V, E))).IsRadial := hf.fourier
   intro x y hxy
   simp only [fourierMinusCLM_apply, smul_apply, sub_apply]
-  rw [hf hxy, isRadial_fourier hf hxy]
+  rw [hf hxy, h𝓕 hxy]
 
 /-- Any splitting into Fourier eigenfunctions with eigenvalues `+1` and `-1` is the splitting
 given by the two continuous linear maps. -/

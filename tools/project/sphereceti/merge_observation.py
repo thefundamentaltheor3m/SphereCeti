@@ -14,10 +14,11 @@ from urllib.parse import quote
 
 from .config import parse_policy, parse_project
 from .gate import blob, evaluate, tree
-from .local_review import object_source, prepare
+from .local_review import has_commit, prepare, pull_source
 from .merge_checks import assess_checks, latest_statuses, parse_checks, run_reference
 from .review_post import GitHub
-from .review_records import RecordError, assess_records
+from .carry_over import GitSource, carry
+from .review_records import RecordError, assess_records, collect_records
 
 
 class Reader(GitHub):
@@ -139,8 +140,9 @@ def collect(args, project, client, *, assess_review=mathematical_scope, evidence
     cache = args.cache_dir.expanduser().absolute()
     cache.mkdir(parents=True, exist_ok=True)
     if shutil.disk_usage(cache).free < 2 * 1024**3: raise RecordError('observation needs 2 GiB free reserve')
-    repo = ev['repo'] = object_source(args.source_repo, cache / 'SphereCeti.git', f'https://github.com/{project.repository}',
-                                      [refs[k] for k in ('tooling','head','base')], False)
+    # A fork's head is only under refs/pull/N/head; if the store lacks it, the cache fetches it there.
+    repo = ev['repo'] = pull_source(args.source_repo, cache / 'SphereCeti.git', f'https://github.com/{project.repository}',
+                                    args.pr, refs)
     approved = tree(repo, current)
     required = ('sphereceti.toml','policy/automation.toml','policy/merge-checks.toml')
     ev['missing'] = [p for p in required if p not in approved]
@@ -158,14 +160,29 @@ def collect(args, project, client, *, assess_review=mathematical_scope, evidence
     review = {'review_safe':False, 'reasons':['review assessment not needed for human-only scope'],
               'repository':project.repository,'pr':args.pr,'head':refs['head']}
     if assess_review(scope, ev):
+        # Pinned dependencies still come from an explicit store's packages when the cache serves the PR.
+        dependencies = args.dependencies_dir or (args.source_repo / '.lake' / 'packages' if args.source_repo else None)
         with tempfile.TemporaryDirectory(prefix='merge-evidence-', dir=cache) as scratch:
             root = Path(scratch); (root / 'workspace').mkdir()
-            prepared = SimpleNamespace(pr=args.pr, source_repo=repo, dependencies_dir=args.dependencies_dir,
+            prepared = SimpleNamespace(pr=args.pr, source_repo=repo, dependencies_dir=dependencies,
                                        local_sources=False)
             context = prepare(prepared, selected, refs, cache, root / 'workspace', root / 'engine')
         comments = ev['comments'] = client.comments(project.repository, args.pr)
-        review = assess_records(comments, context, policy,
-                                lambda rev:client.approved_revision(project.repository, rev, current), pr['user']['id'])
+        approve = lambda rev:client.approved_revision(project.repository, rev, current)
+        review = assess_records(comments, context, policy, approve, pr['user']['id'])
+        if review.get('review_safe') is not True:
+            def replay(head, base):
+                # The older head's context at current main, exactly as a review of it would bind now.
+                with tempfile.TemporaryDirectory(prefix='merge-carry-', dir=cache) as scratch:
+                    root = Path(scratch); (root / 'workspace').mkdir()
+                    prepared = SimpleNamespace(pr=args.pr, source_repo=repo, dependencies_dir=dependencies,
+                                               local_sources=False)
+                    return prepare(prepared, selected, {**refs, 'head': head, 'base': base}, cache,
+                                   root / 'workspace', root / 'engine')
+            carried, ev['carry_attempts'] = carry_review(repo, comments, context, policy, current, approve,
+                                                         pr['user']['id'], replay, current_review=review)
+            if carried is not None:
+                review = carried
     ev.update(context=context, review=review)
     statuses = ev['statuses'] = client.statuses(refs['head'])
     runs = {run_reference(s.get('target_url'), project.repository) for s in latest_statuses(statuses).values()}
@@ -177,6 +194,73 @@ def collect(args, project, client, *, assess_review=mathematical_scope, evidence
     bound = {**context, 'head_repository': ((pr['head'] or {}).get('repo') or {}).get('full_name')}
     ev.update(run=run, jobs=jobs, checks=assess_checks(statuses, run, jobs, bound, settings))
     return ev
+
+
+NOT_APPROVING = 'review requests changes or lacks an approval'
+
+
+def not_approving(review):
+    """Reviewers whose latest official record in this assessment does not approve."""
+    return sorted(r.split(': ', 1)[0] for r in review.get('reasons') or [] if r.endswith(': ' + NOT_APPROVING))
+
+
+def carry_review(repo, comments, context, policy, current, approve, author, replay, *, current_review):
+    """A review on an older head that carries over to this head through update-branch merges only.
+
+    Candidates are authorized, complete, non-advisory records on other heads, newest first. Each
+    must pass carry_over's rule; its record is then assessed unchanged against the older head's
+    context replayed at current main, so its own bindings, contests and verdicts still apply.
+    Every authorized reviewer's latest official record on this head must still approve: one that
+    does not (`current_review`, this head's own assessment) blocks every carry-over. Only the
+    newest reviewed head on the update-branch chain can carry over: an older head is refused when
+    a head between it and this one has official records, and if those do not approve, nothing
+    older carries. Returns (review or None, attempts with precise reasons).
+    """
+    heads = {}
+    for _, (_, record) in sorted(collect_records(comments, context, policy).items(), reverse=True):
+        if (record['head'] != context['head'] and not record['advisory'] and record['completion'] == 'complete'
+                and record['execution_mode'] in ('commit', 'manual')):
+            heads.setdefault(record['head'], []).append(record)
+    refusing = not_approving(current_review)
+    refused = 'a later record on the current head does not approve: ' + ', '.join(refusing)
+    attempts, source = [], GitSource(repo)
+    for older, records in heads.items():
+        if has_commit(repo, older):
+            result = carry(source, older, context['head'], current, [r['tooling_revision'] for r in records])
+        else:
+            # Only the current head's history is fetched (for a fork, through refs/pull/N/head). A head
+            # outside it, such as one force-pushed away, is no update-branch ancestor, so nothing carries.
+            result = {'carried': False, 'from': older, 'to': context['head'], 'via': [], 'changed_inputs': {},
+                      'library_root_only': False, 'unrelated_changes': [],
+                      'reason': f"the reviewed head {older[:12]} is not reachable from the current head "
+                                f"{context['head'][:12]} (refs/pull/{context['pr']}/head no longer contains it, "
+                                'e.g. after a force-push); its review cannot carry over'}
+        attempts.append(result)
+        if not result['carried']:
+            continue
+        if refusing:
+            result.update(carried=False, reason=refused)
+            continue
+        # `via` runs from this head back towards `older`; any head after the first lies in between.
+        newer = next((m['merge'] for m in result['via'][1:] if m['merge'] in heads), None)
+        if newer:
+            # Only the verdicts of its reviewers' latest records are read here; its own attempt
+            # assesses it in full.
+            against = not_approving(assess_records(comments, {**context, 'head': newer}, policy, lambda _: True,
+                                                   author))
+            result.update(carried=False, reason=(
+                f'a later record on {newer[:12]} does not approve: ' + ', '.join(against) if against else
+                f'{newer[:12]} is a newer reviewed head; only the newest reviewed head can carry over'))
+            continue
+        denied = []
+        for base in dict.fromkeys(r['base'] for r in records):
+            review = assess_records(comments, replay(older, base), policy, approve, author)
+            if review.get('review_safe') is True:
+                review.update(head=context['head'], carried_from=older, carry=result)
+                return review, attempts
+            denied += review.get('reasons') or []
+        result.update(carried=False, reason=f'the review of {older[:12]} is not accepted: ' + '; '.join(denied[:3]))
+    return None, attempts
 
 
 def observe(args, project, *, client=None):
