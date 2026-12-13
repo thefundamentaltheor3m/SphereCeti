@@ -7,11 +7,11 @@ Authors: Bakhyt Momunov
 module
 
 public import SphereCeti.Analysis.Distribution.SchwartzSpace.CompNormSq
-public import SphereCeti.Leech.PlusKernels
+public import SphereCeti.Leech.PlusKernels.Basic
 public import SphereCeti.Contour.SixPiece
 public import Mathlib.Analysis.Distribution.SchwartzSpace.Fourier
 import SphereCeti.Contour.SchwartzProfile
-import SphereCeti.Leech.PlusEigen
+import SphereCeti.Leech.Plus.Eigen
 
 /-!
 # The Leech plus component as a radial Schwartz function
