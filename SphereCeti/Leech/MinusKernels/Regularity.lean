@@ -23,15 +23,17 @@ its siblings), and the ray kernel is `-2 ψ_S(z)`. Moreover `ψ_S = O(exp(-π Im
 Let `E` be a finite-dimensional real inner product space. The kernels satisfy the absolute
 integrability of `g(z(t)) exp(-π ‖x‖² Im z(t))` on `E × (0, 1]` along the two left legs
 `-1 → -1 + i → i`, the two right legs `1 → 1 + i → i` and the central leg `0 → i` of the magic
-contour, and `t ↦ ψ_S(it)` is integrable on `(1, ∞)`. For every `r`, the transported left kernel
-`(i/z)¹² g_L(z) exp(πir (-1/z))` is continuous on the left legs, and the right kernel times
-`exp(πirz)` is holomorphic on the wedge `{0 < Im z, |Re z - 1| < Im z}` and continuous on its
-closure.
+contour, and `t ↦ ψ_S(it)`, hence the norm `‖g_Ray(it)‖` of the ray kernel, is integrable on
+`(1, ∞)`. For every `r`, the transported left kernel `(i/z)¹² g_L(z) exp(πir (-1/z))` is
+continuous on the left legs, and the right kernel times `exp(πirz)` is holomorphic on the wedge
+`{0 < Im z, |Re z - 1| < Im z}` and continuous on its closure.
 
 ## Main statements
 
 * `SphereCeti.Leech.isBigO_psiS`: `ψ_S = O(exp(-π Im τ))` at `i∞`.
 * `SphereCeti.Leech.integrableOn_psiSExt_mul_I`: `t ↦ ψ_S(it)` is integrable on `(1, ∞)`.
+* `SphereCeti.Leech.integrableOn_norm_minusKernelRay_mul_I`: `t ↦ ‖g_Ray(it)‖` is integrable on
+  `(1, ∞)`.
 * `SphereCeti.Leech.integrable_minusKernelLeft`, `SphereCeti.Leech.integrable_minusKernelRight`,
   `SphereCeti.Leech.integrable_minusKernelCentral`: absolute integrability of the left-leg,
   right-leg and central-leg kernels.
@@ -64,6 +66,12 @@ boundedness lemma `isBoundedAtImInfty_psiSExt` are adapted from those of
 `SphereCeti/Leech/PlusKernels/Continuity.lean`).  There the form is the Leech `φ`, with
 `φ = O(exp(-2π Im τ))`; here it is `ψ_S`, with `ψ_S = O(exp(-π Im τ))` (`isBigO_psiS`).  The
 cusp exponent `10` and the transport factor `(i/z)¹²` are unchanged.
+
+The proof of `integrableOn_norm_minusKernelRay_mul_I` is adapted from that of
+`SphereCeti.E8.integrableOn_norm_plusKernelRay_mul_I` at commit
+`e8f414c1296226cded667bf43ab736b3e437f380` (pull request #212), file
+`SphereCeti/E8/PlusKernel/Integrability.lean`.  There the ray kernel is `2 φ₀(z)`; here it is
+`-2 ψ_S(z)`, whose norm `2 ‖ψ_S(z)‖` is integrable along the ray by `integrableOn_psiSExt_mul_I`.
 -/
 
 public section
@@ -118,6 +126,14 @@ private lemma isBoundedAtImInfty_psiSExt : IsBoundedAtImInfty fun τ : ℍ ↦ p
 theorem integrableOn_psiSExt_mul_I : IntegrableOn (fun t : ℝ ↦ psiSExt (t * I)) (Ioi 1) :=
   UpperHalfPlane.integrableOn_mul_I_Ioi_of_isBigO one_pos Real.pi_pos continuousOn_psiSExt
     isBigO_psiSExt
+
+/-- The norm `t ↦ ‖g_Ray(it)‖` of the ray kernel on the imaginary axis is integrable on
+`(1, ∞)`. -/
+theorem integrableOn_norm_minusKernelRay_mul_I :
+    IntegrableOn (fun t : ℝ ↦ ‖minusKernelRay (t * I)‖) (Ioi 1) := by
+  refine IntegrableOn.congr_fun (integrableOn_psiSExt_mul_I.norm.const_mul 2) (fun t _ ↦ ?_)
+    measurableSet_Ioi
+  rw [minusKernelRay_def, norm_mul, norm_neg, Complex.norm_two]
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
   [MeasurableSpace E] [BorelSpace E]
