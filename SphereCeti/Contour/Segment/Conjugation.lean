@@ -8,19 +8,32 @@ module
 
 public import SphereCeti.Contour.ClosedOneForm
 public import Mathlib.MeasureTheory.Integral.CurveIntegral.Basic
-public import Mathlib.MeasureTheory.Integral.Bochner.ContinuousLinearMap
 
 /-!
-# Conjugation and reflection of contour integrals
+# Conjugation and reflection of segment integrals
 
-Reflection in the imaginary axis reverses the conjugated tangent vector. Consequently,
-the integrals of conjugate kernels on reflected segments have cancelling real parts.
-These are common contour ingredients for the reality of the E8 and Leech auxiliary functions.
+Reflection `z ↦ -conj z` in the imaginary axis reverses the conjugated tangent vector of a
+segment. Consequently, the integrals of conjugate kernels on reflected segments have cancelling
+real parts. These are common contour ingredients for the reality of the E8 and Leech auxiliary
+functions. No convergence assumption is needed: both identities hold for Mathlib's totalized
+integrals.
 
-The proofs are independent consequences of Mathlib's segment parametrization and
-conjugation of Bochner integrals, at Mathlib commit
-`1b1ccf4b088b32fa3f23f2de1127433254a81e1e`,
-`Mathlib/MeasureTheory/Integral/{CurveIntegral/Basic,Bochner/ContinuousLinearMap}.lean`.
+## Main statements
+
+* `SphereCeti.Contour.conj_curveIntegral_segment`: the conjugate of the integral of `F` along
+  `[a, b]` is minus the integral of `z ↦ conj (F (-conj z))` along `[-conj a, -conj b]`.
+* `SphereCeti.Contour.re_curveIntegral_segment_add_reflected`: if `G (-conj z) = conj (F z)`,
+  then the integrals of `F` along `[a, b]` and of `G` along `[-conj a, -conj b]` have real parts
+  summing to `0`.
+
+## Source
+
+The proofs are independent consequences of Mathlib's segment parametrization
+`curveIntegral_segment` and the conjugation identity `integral_conj` for Bochner integrals
+(repository `leanprover-community/mathlib4`, commit
+`1b1ccf4b088b32fa3f23f2de1127433254a81e1e`, files
+`Mathlib/MeasureTheory/Integral/CurveIntegral/Basic.lean` and
+`Mathlib/MeasureTheory/Integral/Bochner/ContinuousLinearMap.lean`).
 -/
 
 public section
