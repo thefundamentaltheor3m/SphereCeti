@@ -65,21 +65,25 @@ variable (𝕜 : Type*) [RCLike 𝕜]
   [NormedSpace 𝕜 E] [SMulCommClass ℂ 𝕜 E]
 
 /-- The positive part fixes a Fourier eigenfunction of eigenvalue `+1`. -/
+@[simp]
 theorem halfOneAdd_fourierCLM_of_fourier_eq {f : 𝓢(V, E)} (hf : 𝓕 f = f) :
     TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E)) f = f :=
   TauCeti.halfOneAdd_smul_of_smul_eq_self (ω := fourierCLM 𝕜 𝓢(V, E)) 𝕜 hf
 
 /-- The negative part kills a Fourier eigenfunction of eigenvalue `+1`. -/
+@[simp]
 theorem halfOneAdd_neg_fourierCLM_of_fourier_eq {f : 𝓢(V, E)} (hf : 𝓕 f = f) :
     TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f = 0 :=
   TauCeti.halfOneAdd_neg_smul_of_smul_eq_self (ω := fourierCLM 𝕜 𝓢(V, E)) 𝕜 hf
 
 /-- The positive part kills a Fourier eigenfunction of eigenvalue `-1`. -/
+@[simp]
 theorem halfOneAdd_fourierCLM_of_fourier_eq_neg {f : 𝓢(V, E)} (hf : 𝓕 f = -f) :
     TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E)) f = 0 :=
   TauCeti.halfOneAdd_smul_of_smul_eq_neg (ω := fourierCLM 𝕜 𝓢(V, E)) 𝕜 hf
 
 /-- The negative part fixes a Fourier eigenfunction of eigenvalue `-1`. -/
+@[simp]
 theorem halfOneAdd_neg_fourierCLM_of_fourier_eq_neg {f : 𝓢(V, E)} (hf : 𝓕 f = -f) :
     TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f = f :=
   TauCeti.halfOneAdd_neg_smul_of_smul_eq_neg (ω := fourierCLM 𝕜 𝓢(V, E)) 𝕜 hf
@@ -115,6 +119,7 @@ variable [CompleteSpace E]
 
 /-- The positive Fourier eigenpart of an even Schwartz function has Fourier eigenvalue `+1`.
 Radial inputs satisfy the hypothesis by `Function.IsRadial.even`. -/
+@[simp]
 theorem fourier_halfOneAdd_fourierCLM (f : 𝓢(V, E)) (hf : Function.Even ⇑f) :
     𝓕 (TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E)) f) =
       TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E)) f := by
@@ -124,6 +129,7 @@ theorem fourier_halfOneAdd_fourierCLM (f : 𝓢(V, E)) (hf : Function.Even ⇑f)
 
 /-- The negative Fourier eigenpart of an even Schwartz function has Fourier eigenvalue `-1`.
 Radial inputs satisfy the hypothesis by `Function.IsRadial.even`. -/
+@[simp]
 theorem fourier_halfOneAdd_neg_fourierCLM (f : 𝓢(V, E)) (hf : Function.Even ⇑f) :
     𝓕 (TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f) =
       -TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f := by
@@ -164,6 +170,41 @@ example (f : 𝓢(V, E)) (x : V) :
     TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E)) f x = (2⁻¹ : 𝕜) • (f x + 𝓕 f x) ∧
       TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f x = (2⁻¹ : 𝕜) • (f x - 𝓕 f x) := by
   simp [TauCeti.halfOneAdd_def, sub_eq_add_neg]
+
+/-- The eigenfunction laws are simp lemmas: `simp` discharges the eigenfunction hypothesis from
+the context. -/
+example {f : 𝓢(V, E)} (hf : 𝓕 f = f) :
+    TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E)) f = f ∧
+      TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f = 0 := by
+  simp [hf]
+
+/-- The laws for a Fourier eigenfunction of eigenvalue `-1`, by `simp`. -/
+example {f : 𝓢(V, E)} (hf : 𝓕 f = -f) :
+    TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E)) f = 0 ∧
+      TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f = f := by
+  simp [hf]
+
+/-- On an even input, `simp` evaluates the Fourier transforms of the two parts. -/
+example (f : 𝓢(V, E)) (hf : Function.Even ⇑f) :
+    𝓕 (TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E)) f) =
+        TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E)) f ∧
+      𝓕 (TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f) =
+        -TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f := by
+  simp [hf]
+
+/-- On an even input, `simp` applies each projection to the reconstruction of `f` by the two
+parts. Idempotence and the vanishing of the mixed compositions are not simp lemmas: `simp` proves
+them from the Fourier eigenfunction identities of the parts and the action on eigenfunctions. -/
+example (f : 𝓢(V, E)) (hf : Function.Even ⇑f) :
+    TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E))
+        (TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E)) f +
+          TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f) =
+        TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E)) f ∧
+      TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E))
+          (TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E)) f +
+            TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f) =
+        TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f := by
+  simp [hf]
 
 /-- The two parts reconstruct every Schwartz function, by TauCeti's complement law. -/
 example (f : 𝓢(V, E)) :

@@ -44,6 +44,7 @@ variable (R : Type*) {A M : Type*} [CommRing R] [Ring A] [Algebra R A] [Invertib
   [AddCommGroup M] [Module A M] {ω : A} {m : M}
 
 /-- `½ (1 + ω)` kills a `-1`-eigenvector of `ω`. -/
+@[simp]
 theorem halfOneAdd_smul_of_smul_eq_neg (hm : ω • m = -m) : halfOneAdd R ω • m = 0 := by
   simp [halfOneAdd_def, Algebra.smul_def, mul_smul, add_smul, hm]
 
@@ -53,6 +54,7 @@ theorem halfOneAdd_neg_smul_of_smul_eq_self (hm : ω • m = m) : halfOneAdd R (
 
 /-- `½ (1 + ω)` fixes a `1`-eigenvector of `ω`: the companion `½ (1 - ω)` kills it, and the two
 add up to the identity. -/
+@[simp]
 theorem halfOneAdd_smul_of_smul_eq_self (hm : ω • m = m) : halfOneAdd R ω • m = m := by
   simpa [halfOneAdd_neg_smul_of_smul_eq_self R hm] using
     halfOneAdd_smul_add_halfOneAdd_neg_smul R ω m
@@ -68,10 +70,19 @@ theorem eq_halfOneAdd_smul_and_eq_halfOneAdd_neg_smul {g h : M} (hsum : g + h = 
     (hg : ω • g = g) (hh : ω • h = -h) :
     g = halfOneAdd R ω • m ∧ h = halfOneAdd R (-ω) • m := by
   subst hsum
-  simp [halfOneAdd_smul_of_smul_eq_self R hg, halfOneAdd_smul_of_smul_eq_neg R hh,
-    halfOneAdd_neg_smul_of_smul_eq_self R hg, halfOneAdd_neg_smul_of_smul_eq_neg R hh]
+  simp [hg, hh]
 
 /-! ## Behavior checks -/
+
+/-- `simp` applies the eigenvector laws, discharging the eigenvector hypothesis from the context.
+Only the laws for `½ (1 + ω)` are simp lemmas: on `½ (1 - ω)` they fire with `-ω` in place of `ω`,
+reducing the hypothesis to the given one by `neg_smul`. -/
+example (hm : ω • m = m) : halfOneAdd R ω • m = m ∧ halfOneAdd R (-ω) • m = 0 := by
+  simp [hm]
+
+/-- The laws for a `-1`-eigenvector, by `simp`. -/
+example (hm : ω • m = -m) : halfOneAdd R ω • m = 0 ∧ halfOneAdd R (-ω) • m = m := by
+  simp [hm]
 
 /-- For an endomorphism `T`, the statements apply to function application once `ω := T` is
 named, since `T • x` unfolds to `T x`. -/
