@@ -36,7 +36,7 @@ legs, and the right kernel times `exp(πirz)` is holomorphic on the wedge
 * `SphereCeti.E8.integrableOn_psiSExt_mul_I`: `t ↦ ψ_S(it)` is integrable on `(1, ∞)`.
 * `SphereCeti.E8.integrableOn_norm_minusKernelRay_mul_I`: `t ↦ ‖g_Ray(it)‖` is integrable on
   `(1, ∞)`.
-* `SphereCeti.E8.integrable_psiI_Ioc`: `t ↦ ψ_I(it)` is integrable on `(0, 1]`.
+* `SphereCeti.E8.integrableOn_psiIExt_mul_I_Ioc`: `t ↦ ψ_I(it)` is integrable on `(0, 1]`.
 * `SphereCeti.E8.integrable_minusKernelLeft`, `SphereCeti.E8.integrable_minusKernelRight`,
   `SphereCeti.E8.integrable_minusKernelCentral`: absolute integrability of the left-leg,
   right-leg and central-leg kernels.
@@ -74,7 +74,7 @@ with `plusKernelRay` and `integrableOn_phi0Ext_mul_I` replaced by `minusKernelRa
 twin is in `SphereCeti/Leech/MinusEigen.lean` at commit `5ea1edc1e9700c869e64748531bf06ba67c9df52`
 (pull request #230).
 
-`integrable_psiI_Ioc` was written for the Schwartz construction in
+`integrableOn_psiIExt_mul_I_Ioc` was written for the Schwartz construction in
 `SphereCeti/E8/Minus/Schwartz.lean`; it follows from the cusp bound `psiI_cusp_bound` of
 `SphereCeti/E8/MinusKernel/Decay.lean`, whose provenance section records its sources.
 -/
@@ -103,7 +103,7 @@ theorem integrableOn_norm_minusKernelRay_mul_I :
   rw [minusKernelRay_def, norm_mul, norm_neg, Complex.norm_two]
 
 /-- `ψ_I` on the imaginary axis, `t ↦ ψ_I(it)`, is integrable on `(0, 1]`. -/
-theorem integrable_psiI_Ioc : IntegrableOn (fun t : ℝ ↦ psiIExt (t * I)) (Ioc 0 1) := by
+theorem integrableOn_psiIExt_mul_I_Ioc : IntegrableOn (fun t : ℝ ↦ psiIExt (t * I)) (Ioc 0 1) := by
   have hcont : ContinuousOn (fun t : ℝ ↦ psiIExt (t * I)) (Ioc (0 : ℝ) 1) :=
     continuousOn_psiIExt.comp (by fun_prop) fun t ht ↦ by simpa using ht.1
   refine (integrableOn_const measure_Ioc_lt_top.ne (C := psiSBound)).mono'

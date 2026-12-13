@@ -65,7 +65,7 @@ open scoped Topology Real SchwartzMap FourierTransform
 namespace SphereCeti.E8
 
 private noncomputable def centralSchwartz : 𝓢(ℝ, ℂ) :=
-  SchwartzMap.ofFiniteLaplace Real.pi_pos one_pos integrable_psiI_Ioc
+  SchwartzMap.ofFiniteLaplace Real.pi_pos one_pos integrableOn_psiIExt_mul_I_Ioc
     psiI_cusp_bound (π : ℂ) (by simpa using Real.pi_pos)
 
 private lemma centralSchwartz_apply {r : ℝ} (hr : 0 ≤ r) :
