@@ -13,8 +13,7 @@ public import SphereCeti.Contour.SixPiece
 import SphereCeti.Analysis.Distribution.SchwartzSpace.Laplace
 import SphereCeti.E8.Minus.Eigen
 import SphereCeti.E8.MinusKernel.Decay
-import TauCeti.Analysis.Asymptotics.Lemmas
-import TauCeti.Analysis.Complex.UpperHalfPlane.ResToImagAxis
+import SphereCeti.E8.MinusKernel.Regularity
 
 /-!
 # The Schwartz profile of the E8 `-1` eigencomponent
@@ -64,74 +63,6 @@ open Complex Filter MeasureTheory Set Asymptotics
 open scoped Topology Real SchwartzMap FourierTransform
 
 namespace SphereCeti.E8
-
-private lemma exists_psiS_exponential_bound : ∃ M : ℝ, 0 ≤ M ∧
-    ∀ t ∈ Ici (1 : ℝ), ‖psiSExt (t * I)‖ ≤ M * Real.exp (-π * t) := by
-  have htend : Tendsto (fun t : ℝ ↦ UpperHalfPlane.ofComplex (t * I)) atTop
-      UpperHalfPlane.atImInfty :=
-    UpperHalfPlane.tendsto_ofComplex_I_mul_atTop_atImInfty.congr fun t ↦ by rw [mul_comm]
-  have hcoe {t : ℝ} (ht : 0 < t) :
-      (UpperHalfPlane.ofComplex ((t : ℂ) * I) : ℂ) = (t : ℂ) * I := by
-    rw [UpperHalfPlane.ofComplex_apply_of_im_pos (z := (t : ℂ) * I) (by simpa using ht)]
-  have hO : (fun t : ℝ ↦ psiSExt (t * I)) =O[atTop] fun t ↦ Real.exp (-π * t) := by
-    refine (isBigO_psiSExt.comp_tendsto htend).congr' ?_ ?_ <;>
-      filter_upwards [eventually_gt_atTop (0 : ℝ)] with t ht
-    · simp only [Function.comp_apply, hcoe ht]
-    · simp only [Function.comp_apply, UpperHalfPlane.im,
-        hcoe ht]
-      simp
-  -- Remove the exponential rate: `‖ψ_S(it)‖ exp(πt)` is bounded at `∞` and continuous, hence
-  -- bounded on all of `[1, ∞)`.
-  have hW : (fun t : ℝ ↦ ‖psiSExt (t * I)‖ * Real.exp (π * t)) =O[atTop]
-      fun _ ↦ (1 : ℝ) :=
-    (hO.norm_left.mul (isBigO_refl (fun t : ℝ ↦ Real.exp (π * t)) atTop)).congr_right
-      fun t ↦ by rw [← Real.exp_add, neg_mul, neg_add_cancel, Real.exp_zero]
-  have hcont (b : ℝ) : ∃ B, ∀ t ∈ Icc 1 b, ‖‖psiSExt (t * I)‖ * Real.exp (π * t)‖ ≤ B :=
-    isCompact_Icc.exists_bound_of_continuousOn <|
-      (continuousOn_psiSExt.comp (by fun_prop) fun t ht ↦ by
-        simpa using zero_lt_one.trans_le ht.1).norm.mul (by fun_prop)
-  obtain ⟨M, hM, hMW⟩ :=
-    (hW.isBigO_principal_Ici one_pos (fun _ _ ↦ by simp) hcont).exists_nonneg
-  refine ⟨M, hM, fun t ht ↦ ?_⟩
-  have h := isBigOWith_principal.mp hMW t ht
-  rw [norm_one, mul_one, Real.norm_of_nonneg (by positivity)] at h
-  calc
-    ‖psiSExt (t * I)‖ = ‖psiSExt (t * I)‖ * Real.exp (π * t) * Real.exp (-π * t) := by
-      rw [mul_assoc, ← Real.exp_add, neg_mul, add_neg_cancel, Real.exp_zero, mul_one]
-    _ ≤ M * Real.exp (-π * t) := by gcongr
-
-private noncomputable def psiSBound : ℝ := Classical.choose exists_psiS_exponential_bound
-
-private lemma psiSBound_nonneg : 0 ≤ psiSBound :=
-  (Classical.choose_spec exists_psiS_exponential_bound).1
-
-private lemma psiS_bound {t : ℝ} (ht : 1 ≤ t) :
-    ‖psiSExt (t * I)‖ ≤ psiSBound * Real.exp (-π * t) :=
-  (Classical.choose_spec exists_psiS_exponential_bound).2 t ht
-
-private lemma psiI_cusp_bound (t : ℝ) (ht : t ∈ Ioc (0 : ℝ) 1) :
-    ‖psiIExt (t * I)‖ ≤ psiSBound * Real.exp (-π / t) := by
-  have hinv : -1 / ((t : ℂ) * I) = ((t⁻¹ : ℝ) : ℂ) * I := by field_simp; simp
-  rw [psiIExt_eq_psiSExt, hinv, norm_mul, norm_pow, norm_mul, Complex.norm_real,
-    Real.norm_eq_abs, abs_of_pos ht.1, norm_I, mul_one]
-  have htinv : 1 ≤ t⁻¹ := (one_le_inv₀ ht.1).mpr ht.2
-  calc
-    ‖psiSExt ((t⁻¹ : ℝ) * I)‖ * t ^ 2 ≤
-        (psiSBound * Real.exp (-π * t⁻¹)) * 1 :=
-      mul_le_mul (psiS_bound htinv) (pow_le_one₀ ht.1.le ht.2)
-        (pow_nonneg ht.1.le 2) (mul_nonneg psiSBound_nonneg (Real.exp_nonneg _))
-    _ = _ := by rw [mul_one, div_eq_mul_inv]
-
-private lemma integrable_psiI_Ioc : IntegrableOn (fun t : ℝ ↦ psiIExt (t * I)) (Ioc 0 1) := by
-  have hcont : ContinuousOn (fun t : ℝ ↦ psiIExt (t * I)) (Ioc (0 : ℝ) 1) :=
-    continuousOn_psiIExt.comp (by fun_prop) fun t ht ↦ by simpa using ht.1
-  refine (integrableOn_const measure_Ioc_lt_top.ne (C := psiSBound)).mono'
-    (hcont.aestronglyMeasurable measurableSet_Ioc) ?_
-  filter_upwards [ae_restrict_mem measurableSet_Ioc] with t ht
-  refine (psiI_cusp_bound t ht).trans ?_
-  have he : Real.exp (-π / t) ≤ 1 := Real.exp_le_one_iff.mpr
-    (div_nonpos_of_nonpos_of_nonneg (neg_nonpos.mpr Real.pi_pos.le) ht.1.le)
-  exact (mul_le_mul_of_nonneg_left he psiSBound_nonneg).trans_eq (mul_one _)
 
 private noncomputable def centralSchwartz : 𝓢(ℝ, ℂ) :=
   SchwartzMap.ofFiniteLaplace Real.pi_pos one_pos integrable_psiI_Ioc
