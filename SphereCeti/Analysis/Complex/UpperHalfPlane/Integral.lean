@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 SphereCeti contributors. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: SphereCeti contributors
+Authors: SphereCeti contributors, Bakhyt Momunov
 -/
 
 module
@@ -50,6 +50,22 @@ integrable there.
   `UpperHalfPlane.integrableOn_neg_one_div_mul_I_mul_pow_Ioc`: from a uniform bound on the
   imaginary ray, the cusp bound and the integrability of `t ↦ F (-1 / (t I)) (t I) ^ k` on
   `(0, 1]`.
+
+## Provenance
+
+`exists_norm_le_exp_mul_Ici`, `norm_neg_one_div_mul_I_mul_pow_le` and
+`integrableOn_neg_one_div_mul_I_mul_pow_Ioc` generalize, from the E8 function `ψ_S` and the rate
+`π` to an arbitrary `F` and rate, the proofs of `SphereCeti.E8.exists_psiS_exponential_bound` and
+`SphereCeti.E8.psiI_cusp_bound` in `SphereCeti/E8/MinusKernel/Decay.lean` and of
+`SphereCeti.E8.integrableOn_psiIExt_mul_I_Ioc` in `SphereCeti/E8/MinusKernel/Regularity.lean`, in
+`thefundamentaltheor3m/SphereCeti` at commit `a62f70f8802d521af32b7fc020a7227ded51dc99` (Bakhyt
+Momunov, Apache-2.0); the inversion power `2` becomes an arbitrary `k`.  Those bounds were written
+for the Schwartz construction in `SphereCeti/E8/Minus/Schwartz.lean`, whose contour decomposition
+is adapted from `thefundamentaltheor3m/Sphere-Packing-Lean` at commit
+`01f23eccf963c50250c9e48dd103e8cc88c36f85`, file `SpherePacking/MagicFunction/b/Schwartz/Basic.lean`
+(Sidharth Hariharan, Apache-2.0).  At that commit the same roles are played by
+`exists_bound_norm_ψS_resToImagAxis_exp_Ici_one` in `SpherePacking/MagicFunction/b/PsiBounds.lean`
+and by `exists_bound_norm_ψI'_z₅'` in the Schwartz file.
 -/
 
 public section
