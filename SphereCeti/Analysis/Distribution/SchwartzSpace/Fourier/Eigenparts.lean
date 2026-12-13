@@ -94,8 +94,7 @@ theorem isRadial_halfOneAdd_fourierCLM {f : 𝓢(V, E)} (hf : (⇑f).IsRadial) :
   rw [Function.isRadial_def]
   have h𝓕 : (⇑(𝓕 f : 𝓢(V, E))).IsRadial := hf.fourier
   intro x y hxy
-  simp only [TauCeti.halfOneAdd_def, smul_apply, add_apply, one_apply_eq_self, fourierCLM_apply]
-  rw [hf hxy, h𝓕 hxy]
+  simp [TauCeti.halfOneAdd_def, hf hxy, h𝓕 hxy]
 
 /-- The negative Fourier eigenpart of a radial Schwartz function is radial. -/
 theorem isRadial_halfOneAdd_neg_fourierCLM {f : 𝓢(V, E)} (hf : (⇑f).IsRadial) :
@@ -103,9 +102,7 @@ theorem isRadial_halfOneAdd_neg_fourierCLM {f : 𝓢(V, E)} (hf : (⇑f).IsRadia
   rw [Function.isRadial_def]
   have h𝓕 : (⇑(𝓕 f : 𝓢(V, E))).IsRadial := hf.fourier
   intro x y hxy
-  simp only [TauCeti.halfOneAdd_def, smul_apply, add_apply, neg_apply, one_apply_eq_self,
-    fourierCLM_apply]
-  rw [hf hxy, h𝓕 hxy]
+  simp [TauCeti.halfOneAdd_def, hf hxy, h𝓕 hxy]
 
 /-- Any splitting into Fourier eigenfunctions with eigenvalues `+1` and `-1` is the splitting
 given by the two continuous linear maps. -/
@@ -123,8 +120,7 @@ Radial inputs satisfy the hypothesis by `Function.IsRadial.even`. -/
 theorem fourier_halfOneAdd_fourierCLM (f : 𝓢(V, E)) (hf : Function.Even ⇑f) :
     𝓕 (TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E)) f) =
       TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E)) f := by
-  rw [TauCeti.halfOneAdd_def, smul_apply, add_apply, one_apply_eq_self, fourierCLM_apply,
-    FourierTransform.fourier_smul, FourierTransform.fourier_add, fourier_fourier_of_even f hf]
+  simp [TauCeti.halfOneAdd_def, fourier_fourier_of_even f hf]
   module
 
 /-- The negative Fourier eigenpart of an even Schwartz function has Fourier eigenvalue `-1`.
@@ -133,10 +129,7 @@ Radial inputs satisfy the hypothesis by `Function.IsRadial.even`. -/
 theorem fourier_halfOneAdd_neg_fourierCLM (f : 𝓢(V, E)) (hf : Function.Even ⇑f) :
     𝓕 (TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f) =
       -TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f := by
-  rw [TauCeti.halfOneAdd_def, smul_apply, add_apply, neg_apply, one_apply_eq_self, fourierCLM_apply,
-    FourierTransform.fourier_smul, FourierTransform.fourier_add, FourierTransform.fourier_neg,
-    fourier_fourier_of_even f hf]
-  module
+  simp [TauCeti.halfOneAdd_def, fourier_fourier_of_even f hf]
 
 /-- The positive projection is idempotent on even Schwartz functions. -/
 theorem halfOneAdd_fourierCLM_idempotent (f : 𝓢(V, E)) (hf : Function.Even ⇑f) :
