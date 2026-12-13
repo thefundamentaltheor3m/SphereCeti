@@ -345,12 +345,16 @@ class BatchTest(unittest.TestCase):
         self.assertTrue(result['stopped'].startswith('#2: publication unconfirmed'))
         self.assertEqual((result['untouched'], result['items'][0]['outcome']), ([3, 4], 'publication unconfirmed'))
 
-    def test_default_limit_is_one_and_the_cap_is_ten(self):
+    def test_default_limit_is_one_and_the_cap_is_fifty(self):
         api = SurveyAPI([pr(2), pr(3)])
         run = FakeRun(api)
         self.assertEqual(self.batch(api, run, new=True)['reviewed'], 1)
-        with self.assertRaises(ReviewError):
-            self.batch(api, run, new=True, limit=11)
+        for bad in (0, 51):
+            with self.assertRaises(ReviewError):
+                self.batch(api, run, new=True, limit=bad)
+        api = SurveyAPI([pr(n) for n in range(2, 14)])
+        run = FakeRun(api)
+        self.assertEqual(self.batch(api, run, new=True, limit=50)['reviewed'], 12)  # beyond the old cap of 10
 
     def test_provider_failure_stops_with_no_further_calls(self):
         api = SurveyAPI([pr(2, ago=timedelta(hours=3)), pr(3)])

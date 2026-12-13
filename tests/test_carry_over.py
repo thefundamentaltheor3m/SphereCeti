@@ -408,6 +408,137 @@ class DecisionCarryTests(unittest.TestCase):
                          (self.h1, [self.h.head], True))
         self.assertEqual(inputs['unrelated_changes'], ['docs/infrastructure/notes.md'])
 
+    def post_on_head(self, verdict, *, actor, number=20, **fields):
+        """A record on the update head, bound to that head; by default posted after the carried 10/10."""
+        from test_review_records import comment
+        h = self.h
+        bound = self.prepared(None, None, {'head': h.head, 'base': h.base, 'tooling': h.current})
+        verdicts = {r: 'approve' for r in RUBRICS} | {'correctness': verdict}
+        h.comments.append(comment({**bound, 'verdicts': verdicts, **fields}, number=number, actor=actor)[0])
+
+    def decisions(self):
+        """The controller's action, merge-observe's review and auto-approve-check's review requirement."""
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        from sphereceti.auto_approval import auto_approval
+        from sphereceti.merge_observation import Reader, observe
+        from sphereceti.review_post import GitHub
+        args = SimpleNamespace(pr=1, assume_proof_paths=None, cache_dir=Path(self.tmp.name) / 'c',
+                               source_repo=self.h.repo, dependencies_dir=None)
+        with patch.object(GitHub, 'call', side_effect=self.github), \
+                patch('sphereceti.merge_observation.prepare', side_effect=self.prepared):
+            observed = observe(args, self.h.project, client=Reader(REPO))['review']
+            report = auto_approval(args, self.h.project, client=Reader(REPO))
+        official = next(r for r in report['requirements'] if r['id'] == 'official_review')
+        result, writer, _ = self.run_controller()
+        return result['results'][0]['state'], writer.requests, observed, report['would_approve'], official
+
+    def test_a_later_non_approving_official_record_on_the_update_head_blocks_the_carried_review(self):
+        from test_auto_approval import OTHER
+        comments, pr = list(self.h.comments), dict(self.h.pr)
+        for actor in (self.reviewer, OTHER):  # the reviewer whose 10/10 carries, and another one
+            for verdict in ('request_changes', 'block'):
+                with self.subTest(actor=actor, verdict=verdict):
+                    self.h.comments, self.h.pr = list(comments), dict(pr)
+                    self.post_on_head(verdict, actor=actor)
+                    state, writes, observed, approve, official = self.decisions()
+                    self.assertEqual((state, writes), ('needs_review', []))
+                    self.assertFalse(observed['review_safe'])
+                    self.assertNotIn('carried_from', observed)
+                    self.assertIn(f'user:{actor}: review requests changes or lacks an approval', observed['reasons'])
+                    self.assertFalse(approve)
+                    self.assertEqual((official['status'], official['evidence']['carried_from']), ('fail', None))
+                    [attempt] = official['evidence']['carry_attempts']
+                    self.assertEqual((attempt['from'], attempt['carried']), (self.h1, False))
+                    self.assertEqual(attempt['reason'],
+                                     f'a later record on the current head does not approve: user:{actor}')
+
+    def test_only_an_official_authorized_record_on_the_update_head_counts(self):
+        from test_auto_approval import OTHER
+        comments, pr = list(self.h.comments), dict(self.h.pr)
+        for name, actor, fields in (('partial', self.reviewer, {'completion': 'partial'}),
+                                    ('partial', OTHER, {'completion': 'partial'}),
+                                    ('advisory', self.reviewer, {'tooling_approved': False}),
+                                    ('advisory', OTHER, {'execution_mode': 'shadow'}),
+                                    ('unauthorized', 55, {})):
+            with self.subTest(name=name, actor=actor):
+                self.h.comments, self.h.pr = list(comments), dict(pr)
+                self.post_on_head('block', actor=actor, **fields)
+                state, writes, observed, approve, official = self.decisions()
+                self.assertEqual(state, 'merged')
+                self.assertEqual(writes, [(f'repos/{REPO}/pulls/1/merge', {'sha': self.h.head, 'merge_method': 'squash'})])
+                self.assertEqual((observed['review_safe'], observed['carried_from']), (True, self.h1))
+                self.assertTrue(approve)
+                self.assertEqual((official['status'], official['evidence']['carried_from']), ('pass', self.h1))
+
+    def update_again(self):
+        """Main moves again with an unrelated change; "Update branch" merges it into the head: H3."""
+        h = self.h
+        h2 = h.head
+        git(h.repo, 'checkout', '-q', '--detach', h.current)
+        (h.repo / 'docs/infrastructure/notes.md').write_text('unrelated, again\n')
+        m2 = commit(h.repo)
+        git(h.repo, 'checkout', '-q', 'proof/e8')
+        tree = git(h.repo, 'merge-tree', '--write-tree', m2, h2).split()[0]
+        self.update(m2, git(h.repo, 'commit-tree', tree, '-p', h2, '-p', m2, '-m', 'Merge main into proof/e8'))
+        return h2
+
+    def test_a_non_approving_record_on_an_intermediate_head_blocks_carrying_an_older_review(self):
+        from test_auto_approval import OTHER
+        for actor in (self.reviewer, OTHER):  # the reviewer whose 10/10 is on H1, and another one
+            for verdict in ('request_changes', 'block'):
+                with self.subTest(actor=actor, verdict=verdict):
+                    self.setUp()
+                    self.post_on_head(verdict, actor=actor)
+                    h2 = self.update_again()
+                    state, writes, observed, approve, official = self.decisions()
+                    self.assertEqual((state, writes), ('needs_review', []))
+                    self.assertFalse(observed['review_safe'])
+                    self.assertNotIn('carried_from', observed)
+                    self.assertFalse(approve)
+                    self.assertEqual((official['status'], official['evidence']['carried_from']), ('fail', None))
+                    reasons = {a['from']: (a['carried'], a['reason']) for a in official['evidence']['carry_attempts']}
+                    self.assertEqual(reasons, {
+                        h2: (False, f'the review of {h2[:12]} is not accepted: user:{actor}: '
+                                    'review requests changes or lacks an approval'),
+                        self.h1: (False, f'a later record on {h2[:12]} does not approve: user:{actor}')})
+
+    def test_an_older_review_still_carries_past_an_unreviewed_head(self):
+        h2 = self.update_again()
+        state, writes, observed, approve, official = self.decisions()
+        self.assertEqual(state, 'merged')
+        self.assertEqual(writes, [(f'repos/{REPO}/pulls/1/merge', {'sha': self.h.head, 'merge_method': 'squash'})])
+        self.assertEqual((observed['review_safe'], observed['carried_from']), (True, self.h1))
+        self.assertEqual([m['merge'] for m in observed['carry']['via']], [self.h.head, h2])
+        self.assertTrue(approve)
+        self.assertEqual((official['status'], official['evidence']['carried_from']), ('pass', self.h1))
+
+    def test_the_newest_reviewed_head_carries_past_an_older_change_request(self):
+        from test_review_records import comment
+        h = self.h
+        changes = {r: 'approve' for r in RUBRICS} | {'correctness': 'request_changes'}
+        h.comments = [comment({**h.context, 'verdicts': changes}, number=10, actor=self.reviewer)[0]]
+        self.post_on_head('approve', actor=self.reviewer)
+        self.reviews[0]['commit_id'] = h.head
+        h2 = self.update_again()
+        state, writes, observed, approve, official = self.decisions()
+        self.assertEqual(state, 'merged')
+        self.assertEqual(writes, [(f'repos/{REPO}/pulls/1/merge', {'sha': self.h.head, 'merge_method': 'squash'})])
+        self.assertEqual((observed['review_safe'], observed['carried_from']), (True, h2))
+        self.assertTrue(approve)
+        self.assertEqual((official['status'], official['evidence']['carried_from']), ('pass', h2))
+
+    def test_only_the_newest_reviewed_head_carries_over(self):
+        # H2's 10/10 was posted before H1's (comment 5 < 10), so H1 is tried first; it still yields to H2.
+        self.post_on_head('approve', actor=self.reviewer, number=5)
+        h2 = self.update_again()
+        state, writes, observed, approve, official = self.decisions()
+        self.assertEqual(state, 'merged')
+        self.assertEqual((observed['review_safe'], observed['carried_from']), (True, h2))
+        self.assertEqual([(a['from'], a['carried'], a['reason']) for a in official['evidence']['carry_attempts']], [
+            (self.h1, False, f'{h2[:12]} is a newer reviewed head; only the newest reviewed head can carry over'),
+            (h2, True, None)])
+
     def test_an_extra_change_in_the_update_merge_needs_review_and_a_fresh_approval(self):
         h = self.h
         m1 = h.current

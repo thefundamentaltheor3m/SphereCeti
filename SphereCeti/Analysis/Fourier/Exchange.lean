@@ -9,6 +9,8 @@ module
 public import Mathlib.Analysis.Fourier.Inversion
 public import TauCeti.Analysis.Fourier.Continuous
 
+import SphereCeti.Analysis.Fourier.Inversion
+
 /-!
 # Fourier eigenfunctions from exchanged pairs
 
@@ -65,11 +67,7 @@ theorem fourier_reverse [CompleteSpace E] {s : ℂ} {F G : V → E} (hF : Integr
   have hint : Integrable (𝓕 F) := by
     rw [h]
     exact hG.smul s
-  have hinv : 𝓕 (𝓕 F) = F := by
-    funext ξ
-    calc 𝓕 (𝓕 F) ξ = 𝓕⁻ (𝓕 F) (-ξ) := by rw [Real.fourierInv_eq_fourier_neg, neg_neg]
-      _ = F (-ξ) := by rw [hFc.fourierInv_fourier_eq hF hint]
-      _ = F ξ := heven ξ
+  have hinv := hFc.fourier_fourier_eq_of_even hF hint heven
   rw [hGF, Real.fourier_const_smul, hinv]
 
 /-- If the Fourier transform exchanges integrable functions `F` and `G` up to a scalar `s`, then
