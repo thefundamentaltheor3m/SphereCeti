@@ -9,17 +9,17 @@ module
 public import SphereCeti.NumberTheory.ModularForms.JacobiTheta.LeadingTerm
 
 import SphereCeti.Analysis.Asymptotics.Pow
-import TauCeti.NumberTheory.ModularForms.JacobiTheta.OneVariable
 
 /-!
 # Exponential estimates for the fourth-power theta constants
 
 As the imaginary part tends to infinity, `H₂`, `H₃ - 1`, and `H₄ - 1` are all
 `O(exp(-π im τ))`. These estimates retain the exponential rate needed for integrability
-of rational theta kernels. They follow from the normalized leading term of `H₂`,
-Mathlib's one-variable theta estimate, and translation by one.
-
+of rational theta kernels.
 -/
+
+-- The estimates follow from the normalized leading term of `H₂`, Mathlib's one-variable theta
+-- estimate, and translation by one.
 
 public section
 

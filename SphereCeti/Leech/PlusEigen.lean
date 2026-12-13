@@ -7,12 +7,12 @@ Authors: SphereCeti contributors
 module
 
 public import SphereCeti.Contour.SixPiece
-public import SphereCeti.Leech.PlusKernels
+public import SphereCeti.Leech.PlusKernels.Basic
 
 import SphereCeti.Contour.Eigenfunction
 import SphereCeti.Contour.PieceRegularity
-import SphereCeti.Leech.PlusKernelContinuity
-import SphereCeti.Leech.PlusKernelIntegrability
+import SphereCeti.Leech.PlusKernels.Continuity
+import SphereCeti.Leech.PlusKernels.Integrability
 
 /-!
 # The `+1` eigencomponent of the Leech magic function is a Fourier eigenfunction
@@ -31,8 +31,6 @@ eigenfunction with eigenvalue `1`.
 
 ## Main statements
 
-* `SphereCeti.Leech.integrableOn_norm_plusKernelRay_mul_I`: `t ↦ ‖g_Ray(it)‖` is integrable on
-  `(1, ∞)`.
 * `SphereCeti.Leech.integrable_leftLegs_plusKernelLeft`,
   `SphereCeti.Leech.integrable_rightLegs_plusKernelRight`,
   `SphereCeti.Leech.integrable_centralLeg_plusKernelCentral`,
@@ -49,6 +47,16 @@ eigenfunction with eigenvalue `1`.
 
 * H. Cohn, A. Kumar, S. D. Miller, D. Radchenko and M. Viazovska, *The sphere packing problem in
   dimension 24*, Annals of Mathematics 185 (2017), 1017–1033, Section 2.
+
+## Provenance
+
+The module is adapted from `thefundamentaltheor3m/SphereCeti` at commit
+`e8f414c1296226cded667bf43ab736b3e437f380`, file `SphereCeti/E8/PlusEigen.lean`, where the same
+statements and proofs are given for the E8 kernels in the namespace `SphereCeti.E8`.  Here the
+kernels are the Leech ones from `SphereCeti/Leech/PlusKernels/` in place of
+`SphereCeti/E8/PlusKernel/`, so the form `φ₀` becomes `φ` and the cusp factors `(z ± 1)²` and
+`z²` become `(z ± 1)¹⁰` and `z¹⁰`; the dimension `8` becomes `24`, so the weight parameter
+`k := 4` of `fourier_sixPieceComponent_of_laws` becomes `k := 12`.
 -/
 
 public section
@@ -96,14 +104,6 @@ theorem closedOneFormOn_expKernel_plusKernelRight (r : ℝ) :
     Set.ext fun _ ↦ mem_wedgeSet.symm
   rw [hk, ← hw]
   exact ClosedOneFormOn.of_diffContOnCl (diffContOnCl_plusKernelRight_mul_cexp r)
-
-/-- The norm `t ↦ ‖g_Ray(it)‖` of the ray kernel on the imaginary axis is integrable on
-`(1, ∞)`. -/
-theorem integrableOn_norm_plusKernelRay_mul_I :
-    IntegrableOn (fun t : ℝ ↦ ‖plusKernelRay (t * I)‖) (Ioi 1) := by
-  refine IntegrableOn.congr_fun (integrableOn_varphiExt_mul_I.norm.const_mul 2) (fun t _ ↦ ?_)
-    measurableSet_Ioi
-  rw [plusKernelRay_def, norm_mul, Complex.norm_two]
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
   [MeasurableSpace E] [BorelSpace E]

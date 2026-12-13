@@ -7,8 +7,8 @@ Authors: SphereCeti contributors
 module
 
 public import SphereCeti.NumberTheory.ModularForms.JacobiTheta.SlashActions
-import Mathlib.NumberTheory.ModularForms.Identities
-import TauCeti.NumberTheory.ModularForms.Basic
+import TauCeti.Analysis.Complex.UpperHalfPlane.Topology
+import TauCeti.NumberTheory.ModularForms.Cusps.Basic
 
 /-!
 # The kernels of the `-1` eigencomponent of the E8 magic function
@@ -28,7 +28,10 @@ The `-1` eigencomponent of the E8 magic function is a six-piece contour integral
 built from these functions, extended by `0` to `ℂ`: `ψ_T(z)` on the left legs and on the right
 legs, `-2 ψ_I(z)` on the central leg and `-2 ψ_S(z)` on the vertical ray. They satisfy the signed
 transformation laws under `z ↦ -1/z` in dimension `8`, for every `z ∈ ℂ`:
-`(i/z)⁴ g_L(z) = -z⁻² g_R(-1/z)` and `(i/z)⁴ g_C(z) = z⁻² g_Ray(-1/z)`.
+`(i/z)⁴ g_L(z) = -z⁻² g_R(-1/z)` and `(i/z)⁴ g_C(z) = z⁻² g_Ray(-1/z)`. For the extensions,
+`ψ_I(z) = ψ_S(-1/z) z²` and `ψ_T(z) = ψ_I(z + 1) = ψ_I(z - 1)` for every `z ∈ ℂ`, so the left,
+right and central kernels are `ψ_S(-1/(z+1)) (z+1)²`, `ψ_S(-1/(z-1)) (z-1)²` and
+`-2 ψ_S(-1/z) z²`.
 
 ## Main definitions
 
@@ -50,6 +53,12 @@ transformation laws under `z ↦ -1/z` in dimension `8`, for every `z ∈ ℂ`:
   `SphereCeti.E8.psiT_slash_S`, `SphereCeti.E8.psiS_slash_T`: the slash relations.
 * `SphereCeti.E8.minusKernel_law_leftRight`, `SphereCeti.E8.minusKernel_law_centralRay`: the
   signed transformation laws of the kernels.
+* `SphereCeti.E8.psiIExt_eq_psiSExt`, `SphereCeti.E8.psiTExt_eq_psiIExt_add_one`,
+  `SphereCeti.E8.psiTExt_eq_psiIExt_sub_one`: `ψ_I(z) = ψ_S(-1/z) z²` and
+  `ψ_T(z) = ψ_I(z + 1) = ψ_I(z - 1)`.
+* `SphereCeti.E8.minusKernelLeft_eq_psiSExt`, `SphereCeti.E8.minusKernelRight_eq_psiSExt`,
+  `SphereCeti.E8.minusKernelCentral_eq_psiSExt`: the left, right and central kernels through
+  `ψ_S`.
 
 ## References
 
@@ -63,6 +72,17 @@ transformation laws under `z ↦ -1/z` in dimension `8`, for every `z ∈ ℂ`:
   `ψS'` there, and the four kernels are the functions integrated against `exp (π i x z) dz` in
   `J₁'`–`J₆'`, the central and ray kernels with the factor `-2` of `J₅'` and `J₆'`. The proofs in
   this file were written independently of that source; no proof text is copied from it.
+
+## Provenance
+
+The proofs of `psiIExt_eq_psiSExt`, `psiTExt_eq_psiIExt_add_one`, `psiTExt_eq_psiIExt_sub_one`,
+`minusKernelLeft_eq_psiSExt`, `minusKernelRight_eq_psiSExt` and `minusKernelCentral_eq_psiSExt`
+are adapted from those of the declarations of the same names in `SphereCeti.Leech`, in
+`thefundamentaltheor3m/SphereCeti` at commit `696f189844e811188b711352759ed35317d48f53`
+(pull request #213), file `SphereCeti/Leech/MinusKernelRegularity.lean`, where they are stated
+for the Leech `ψ_I`, `ψ_T`, `ψ_S`.  Here the weight `-10` becomes `-2`, so the factors `z¹⁰`,
+`(z+1)¹⁰` and `(z-1)¹⁰` become `z²`, `(z+1)²` and `(z-1)²`, and the sign of `Im(-1/z)` comes
+from `TauCeti.im_neg_inv_pos` instead of `normSq` arithmetic.
 -/
 
 public section
@@ -259,15 +279,11 @@ example {z : ℂ} (hz : z.im ≤ 0) : minusKernelCentral z + minusKernelRay z = 
 theorem minusKernel_law_leftRight (z : ℂ) :
     (I / z) ^ 4 * minusKernelLeft z = -(z ^ 2)⁻¹ * minusKernelRight (-z⁻¹) := by
   rcases le_or_gt z.im 0 with hz | hz
-  · have hz' : (-z⁻¹).im ≤ 0 := by
-      rw [neg_im, inv_im, neg_div, neg_neg]
-      exact div_nonpos_of_nonpos_of_nonneg hz (normSq_nonneg z)
+  · have hz' : (-z⁻¹).im ≤ 0 := le_of_not_gt fun hp ↦ hz.not_gt (TauCeti.im_neg_inv_pos.mp hp)
     rw [minusKernelLeft_def, minusKernelRight_def, psiTExt_of_im_nonpos hz,
       psiTExt_of_im_nonpos hz', mul_zero, mul_zero]
   · have hz0 : z ≠ 0 := fun h0 ↦ by simp [h0] at hz
-    have hz' : 0 < (-z⁻¹).im := by
-      rw [neg_im, inv_im, neg_div, neg_neg]
-      exact div_pos hz (normSq_pos.mpr hz0)
+    have hz' : 0 < (-z⁻¹).im := TauCeti.im_neg_inv_pos.mpr hz
     -- `ψ_T ∣[-2] S = -ψ_T` at `z` reads `ψ_T(-1/z) z² = -ψ_T(z)`
     have h := congrFun psiT_slash_S ⟨z, hz⟩
     simp only [SlashInvariantForm.slash_S_apply, Pi.neg_apply, inv_neg, neg_neg, zpow_ofNat] at h
@@ -282,15 +298,11 @@ theorem minusKernel_law_leftRight (z : ℂ) :
 theorem minusKernel_law_centralRay (z : ℂ) :
     (I / z) ^ 4 * minusKernelCentral z = (z ^ 2)⁻¹ * minusKernelRay (-z⁻¹) := by
   rcases le_or_gt z.im 0 with hz | hz
-  · have hz' : (-z⁻¹).im ≤ 0 := by
-      rw [neg_im, inv_im, neg_div, neg_neg]
-      exact div_nonpos_of_nonpos_of_nonneg hz (normSq_nonneg z)
+  · have hz' : (-z⁻¹).im ≤ 0 := le_of_not_gt fun hp ↦ hz.not_gt (TauCeti.im_neg_inv_pos.mp hp)
     rw [minusKernelCentral_def, minusKernelRay_def, psiIExt_of_im_nonpos hz,
       psiSExt_of_im_nonpos hz', mul_zero, mul_zero, mul_zero]
   · have hz0 : z ≠ 0 := fun h0 ↦ by simp [h0] at hz
-    have hz' : 0 < (-z⁻¹).im := by
-      rw [neg_im, inv_im, neg_div, neg_neg]
-      exact div_pos hz (normSq_pos.mpr hz0)
+    have hz' : 0 < (-z⁻¹).im := TauCeti.im_neg_inv_pos.mpr hz
     -- `ψ_S ∣[-2] S = ψ_I` at `z` reads `ψ_S(-1/z) z² = ψ_I(z)`
     have h := congrFun psiS_slash_S ⟨z, hz⟩
     simp only [SlashInvariantForm.slash_S_apply, inv_neg, neg_neg, zpow_ofNat] at h
@@ -301,5 +313,58 @@ theorem minusKernel_law_centralRay (z : ℂ) :
     rw [div_pow, I_pow_four]
     field_simp
     linear_combination h
+
+/-! ### The kernels through `ψ_S` -/
+
+/-- `ψ_I(z) = ψ_S(-1/z) z²` for every `z ∈ ℂ`, for the extensions by `0`. -/
+theorem psiIExt_eq_psiSExt (z : ℂ) : psiIExt z = psiSExt (-1 / z) * z ^ 2 := by
+  rw [neg_div, one_div]
+  rcases le_or_gt z.im 0 with hz | hz
+  · have hz' : (-z⁻¹).im ≤ 0 := le_of_not_gt fun hp ↦ hz.not_gt (TauCeti.im_neg_inv_pos.mp hp)
+    rw [psiIExt_of_im_nonpos hz, psiSExt_of_im_nonpos hz', zero_mul]
+  · have hz' : 0 < (-z⁻¹).im := TauCeti.im_neg_inv_pos.mpr hz
+    -- `ψ_S ∣[-2] S = ψ_I` at `z` reads `ψ_S(-1/z) z² = ψ_I(z)`
+    have h := congrFun psiS_slash_S ⟨z, hz⟩
+    simp only [SlashInvariantForm.slash_S_apply, inv_neg, neg_neg, zpow_ofNat] at h
+    rw [psiIExt_of_im_pos hz, psiSExt_of_im_pos hz', ← h]
+
+/-- `ψ_T(z) = ψ_I(z + 1)` for every `z ∈ ℂ`, for the extensions by `0`. -/
+theorem psiTExt_eq_psiIExt_add_one (z : ℂ) : psiTExt z = psiIExt (z + 1) := by
+  rcases le_or_gt z.im 0 with hz | hz
+  · rw [psiTExt_of_im_nonpos hz, psiIExt_of_im_nonpos (by simpa using hz)]
+  · have hz' : 0 < (z + 1).im := by simpa using hz
+    rw [psiTExt_of_im_pos hz, psiIExt_of_im_pos hz', psiT_def, ← zpow_one T,
+      slash_T_zpow_apply]
+    congr 1
+    ext
+    simp [add_comm]
+
+/-- `ψ_T(z) = ψ_I(z - 1)` for every `z ∈ ℂ`, for the extensions by `0`. -/
+theorem psiTExt_eq_psiIExt_sub_one (z : ℂ) : psiTExt z = psiIExt (z - 1) := by
+  rcases le_or_gt z.im 0 with hz | hz
+  · rw [psiTExt_of_im_nonpos hz, psiIExt_of_im_nonpos (by simpa using hz)]
+  · have hz' : 0 < (z - 1).im := by simpa using hz
+    -- `ψ_T ∣[-2] T = ψ_I` at `z - 1` reads `ψ_T(z) = ψ_I(z - 1)`
+    have h := congrFun psiT_slash_T ⟨z - 1, hz'⟩
+    rw [← zpow_one T, slash_T_zpow_apply] at h
+    rw [psiTExt_of_im_pos hz, psiIExt_of_im_pos hz', ← h]
+    congr 1
+    ext
+    simp
+
+/-- The left-leg kernel is `ψ_S(-1/(z+1)) (z+1)²`. -/
+theorem minusKernelLeft_eq_psiSExt (z : ℂ) :
+    minusKernelLeft z = psiSExt (-1 / (z + 1)) * (z + 1) ^ 2 := by
+  rw [minusKernelLeft_def, psiTExt_eq_psiIExt_add_one, psiIExt_eq_psiSExt]
+
+/-- The right-leg kernel is `ψ_S(-1/(z-1)) (z-1)²`. -/
+theorem minusKernelRight_eq_psiSExt (z : ℂ) :
+    minusKernelRight z = psiSExt (-1 / (z - 1)) * (z - 1) ^ 2 := by
+  rw [minusKernelRight_def, psiTExt_eq_psiIExt_sub_one, psiIExt_eq_psiSExt]
+
+/-- The central-leg kernel is `-2 ψ_S(-1/z) z²`. -/
+theorem minusKernelCentral_eq_psiSExt (z : ℂ) :
+    minusKernelCentral z = -2 * (psiSExt (-1 / z) * z ^ 2) := by
+  rw [minusKernelCentral_def, psiIExt_eq_psiSExt]
 
 end SphereCeti.E8
