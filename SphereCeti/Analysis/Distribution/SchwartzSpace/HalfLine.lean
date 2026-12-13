@@ -8,7 +8,7 @@ module
 
 public import SphereCeti.Analysis.Distribution.SchwartzSpace.SqrtExponentialDecay
 
-import Mathlib.Analysis.SpecialFunctions.SmoothTransition
+import TauCeti.Analysis.Calculus.BumpFunction.Cutoff
 
 /-!
 # Schwartz extensions of profiles on a half-line
@@ -63,17 +63,17 @@ private lemma halfLineCutoff_smooth (ε : ℝ) : ContDiff ℝ ∞ (halfLineCutof
   Real.smoothTransition.contDiff.comp
     ((contDiff_const.mul contDiff_id).div_const ε |>.add contDiff_const)
 
+private lemma tsupport_halfLineCutoff_subset {ε : ℝ} (hε : 0 < ε) :
+    tsupport (halfLineCutoff ε) ⊆ Ici (-ε / 2) :=
+  closure_minimal (fun _r hr ↦ le_of_not_gt fun h ↦ hr (halfLineCutoff_zero hε h.le))
+    isClosed_Ici
+
 private lemma halfLineCutoff_smul_smooth {ε : ℝ} (hε : 0 < ε) {f : ℝ → F}
     (hf : ContDiffOn ℝ ∞ f (Ioi (-ε))) :
-    ContDiff ℝ ∞ (fun r ↦ halfLineCutoff ε r • f r) := by
-  rw [contDiff_iff_contDiffAt]
-  intro r
-  by_cases hr : r < -ε / 2
-  · refine (contDiffAt_const : ContDiffAt ℝ ∞ (fun _ ↦ (0 : F)) r).congr_of_eventuallyEq ?_
-    filter_upwards [Iio_mem_nhds hr] with s hs
-    rw [halfLineCutoff_zero hε hs.le, zero_smul]
-  · have hr' : -ε < r := by linarith [le_of_not_gt hr]
-    exact (halfLineCutoff_smooth ε).contDiffAt.smul (hf.contDiffAt (isOpen_Ioi.mem_nhds hr'))
+    ContDiff ℝ ∞ (fun r ↦ halfLineCutoff ε r • f r) :=
+  (ContinuousLinearMap.lsmul ℝ ℝ).flip.contDiff_of_tsupport_subset_right hf
+    (halfLineCutoff_smooth ε).contDiffOn isOpen_Ioi
+    ((tsupport_halfLineCutoff_subset hε).trans (Ici_subset_Ioi.mpr (by linarith)))
 
 /-- Extend a smooth profile from `(-ε,∞)` to a Schwartz function agreeing on `[0,∞)`.
 Only derivative decay at positive infinity is required. -/

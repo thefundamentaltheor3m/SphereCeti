@@ -13,6 +13,7 @@ public import SphereCeti.Contour.SixPiece
 import SphereCeti.Analysis.Distribution.SchwartzSpace.Laplace
 import SphereCeti.E8.MinusEigen
 import SphereCeti.E8.MinusKernel.Decay
+import TauCeti.Analysis.Asymptotics.Lemmas
 import TauCeti.Analysis.Complex.UpperHalfPlane.ResToImagAxis
 
 /-!
@@ -78,25 +79,25 @@ private lemma exists_psiS_exponential_bound : ∃ M : ℝ, 0 ≤ M ∧
     · simp only [Function.comp_apply, UpperHalfPlane.im,
         hcoe ht]
       simp
-  obtain ⟨C, hC, hbound⟩ := hO.exists_nonneg
-  obtain ⟨N, hN⟩ := eventually_atTop.mp hbound.bound
-  have hcont : ContinuousOn (fun t : ℝ ↦ ‖psiSExt (t * I)‖ * Real.exp (π * t))
-      (Icc 1 (max 1 N)) := by
-    refine (continuousOn_psiSExt.comp (by fun_prop) fun t ht ↦ ?_).norm.mul (by fun_prop)
-    simpa using (zero_lt_one.trans_le ht.1)
-  obtain ⟨D, hD⟩ := isCompact_Icc.exists_bound_of_continuousOn hcont
-  refine ⟨max C D, hC.trans (le_max_left _ _), fun t ht ↦ ?_⟩
-  by_cases hNt : N ≤ t
-  · have h := hN t hNt
-    rw [Real.norm_of_nonneg (Real.exp_nonneg _)] at h
-    exact h.trans (mul_le_mul_of_nonneg_right (le_max_left C D) (Real.exp_nonneg _))
-  · have h := hD t ⟨ht, (lt_of_not_ge hNt).le.trans (le_max_right 1 N)⟩
-    rw [Real.norm_of_nonneg (by positivity)] at h
-    have h' := mul_le_mul_of_nonneg_right h (Real.exp_nonneg (-π * t))
-    have he : Real.exp (π * t) * Real.exp (-π * t) = 1 := by
-      rw [← Real.exp_add, show π * t + -π * t = 0 by ring, Real.exp_zero]
-    rw [mul_assoc, he, mul_one] at h'
-    exact h'.trans (mul_le_mul_of_nonneg_right (le_max_right C D) (Real.exp_nonneg _))
+  -- Remove the exponential rate: `‖ψ_S(it)‖ exp(πt)` is bounded at `∞` and continuous, hence
+  -- bounded on all of `[1, ∞)`.
+  have hW : (fun t : ℝ ↦ ‖psiSExt (t * I)‖ * Real.exp (π * t)) =O[atTop]
+      fun _ ↦ (1 : ℝ) :=
+    (hO.norm_left.mul (isBigO_refl (fun t : ℝ ↦ Real.exp (π * t)) atTop)).congr_right
+      fun t ↦ by rw [← Real.exp_add, neg_mul, neg_add_cancel, Real.exp_zero]
+  have hcont (b : ℝ) : ∃ B, ∀ t ∈ Icc 1 b, ‖‖psiSExt (t * I)‖ * Real.exp (π * t)‖ ≤ B :=
+    isCompact_Icc.exists_bound_of_continuousOn <|
+      (continuousOn_psiSExt.comp (by fun_prop) fun t ht ↦ by
+        simpa using zero_lt_one.trans_le ht.1).norm.mul (by fun_prop)
+  obtain ⟨M, hM, hMW⟩ :=
+    (hW.isBigO_principal_Ici one_pos (fun _ _ ↦ by simp) hcont).exists_nonneg
+  refine ⟨M, hM, fun t ht ↦ ?_⟩
+  have h := isBigOWith_principal.mp hMW t ht
+  rw [norm_one, mul_one, Real.norm_of_nonneg (by positivity)] at h
+  calc
+    ‖psiSExt (t * I)‖ = ‖psiSExt (t * I)‖ * Real.exp (π * t) * Real.exp (-π * t) := by
+      rw [mul_assoc, ← Real.exp_add, neg_mul, add_neg_cancel, Real.exp_zero, mul_one]
+    _ ≤ M * Real.exp (-π * t) := by gcongr
 
 private noncomputable def psiSBound : ℝ := Classical.choose exists_psiS_exponential_bound
 
