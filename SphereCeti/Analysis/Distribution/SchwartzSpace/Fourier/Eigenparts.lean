@@ -7,7 +7,7 @@ Authors: SphereCeti contributors
 module
 
 public import SphereCeti.Analysis.Distribution.SchwartzSpace.Fourier.Basic
-public import TauCeti.RingTheory.Idempotents.SquareRootOne
+public import SphereCeti.RingTheory.Idempotents.SquareRootOne
 
 /-!
 # The positive and negative Fourier eigenparts of radial Schwartz functions
@@ -23,7 +23,10 @@ The Fourier transform squares to the identity only on even Schwartz functions, s
 idempotent and eigenvector laws for a square root of one do not apply to the whole Schwartz space.
 This file proves them for even inputs: there the two maps are complementary projections onto the
 Fourier eigenspaces with eigenvalues `+1` and `-1`. They also preserve radiality, and give the
-unique such decomposition of a radial Schwartz function.
+unique such decomposition of a radial Schwartz function. The action on Fourier eigenfunctions and
+the uniqueness of the decomposition hold for any element of any algebra acting on a module, and
+are specializations of `TauCeti.halfOneAdd_smul_of_smul_eq_self`, its three companions, and
+`TauCeti.eq_halfOneAdd_smul_and_eq_halfOneAdd_neg_smul`.
 
 ## Main statements
 
@@ -63,27 +66,23 @@ variable (𝕜 : Type*) [RCLike 𝕜]
 
 /-- The positive part fixes a Fourier eigenfunction of eigenvalue `+1`. -/
 theorem halfOneAdd_fourierCLM_of_fourier_eq {f : 𝓢(V, E)} (hf : 𝓕 f = f) :
-    TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E)) f = f := by
-  rw [TauCeti.halfOneAdd_def, smul_apply, add_apply, one_apply_eq_self, fourierCLM_apply, hf,
-    invOf_eq_inv]
-  module
+    TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E)) f = f :=
+  TauCeti.halfOneAdd_smul_of_smul_eq_self (ω := fourierCLM 𝕜 𝓢(V, E)) 𝕜 hf
 
 /-- The negative part kills a Fourier eigenfunction of eigenvalue `+1`. -/
 theorem halfOneAdd_neg_fourierCLM_of_fourier_eq {f : 𝓢(V, E)} (hf : 𝓕 f = f) :
-    TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f = 0 := by
-  simp [TauCeti.halfOneAdd_def, hf]
+    TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f = 0 :=
+  TauCeti.halfOneAdd_neg_smul_of_smul_eq_self (ω := fourierCLM 𝕜 𝓢(V, E)) 𝕜 hf
 
 /-- The positive part kills a Fourier eigenfunction of eigenvalue `-1`. -/
 theorem halfOneAdd_fourierCLM_of_fourier_eq_neg {f : 𝓢(V, E)} (hf : 𝓕 f = -f) :
-    TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E)) f = 0 := by
-  simp [TauCeti.halfOneAdd_def, hf]
+    TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E)) f = 0 :=
+  TauCeti.halfOneAdd_smul_of_smul_eq_neg (ω := fourierCLM 𝕜 𝓢(V, E)) 𝕜 hf
 
 /-- The negative part fixes a Fourier eigenfunction of eigenvalue `-1`. -/
 theorem halfOneAdd_neg_fourierCLM_of_fourier_eq_neg {f : 𝓢(V, E)} (hf : 𝓕 f = -f) :
-    TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f = f := by
-  rw [TauCeti.halfOneAdd_def, smul_apply, add_apply, neg_apply, one_apply_eq_self, fourierCLM_apply,
-    hf, invOf_eq_inv]
-  module
+    TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f = f :=
+  TauCeti.halfOneAdd_neg_smul_of_smul_eq_neg (ω := fourierCLM 𝕜 𝓢(V, E)) 𝕜 hf
 
 /-- The positive Fourier eigenpart of a radial Schwartz function is radial. -/
 theorem isRadial_halfOneAdd_fourierCLM {f : 𝓢(V, E)} (hf : (⇑f).IsRadial) :
@@ -109,13 +108,8 @@ given by the two continuous linear maps. -/
 theorem fourier_eigenparts_unique {f g h : 𝓢(V, E)} (hsum : g + h = f)
     (hg : 𝓕 g = g) (hh : 𝓕 h = -h) :
     g = TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E)) f ∧
-      h = TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f := by
-  subst f
-  constructor
-  · rw [map_add, halfOneAdd_fourierCLM_of_fourier_eq 𝕜 hg,
-      halfOneAdd_fourierCLM_of_fourier_eq_neg 𝕜 hh, add_zero]
-  · rw [map_add, halfOneAdd_neg_fourierCLM_of_fourier_eq 𝕜 hg,
-      halfOneAdd_neg_fourierCLM_of_fourier_eq_neg 𝕜 hh, zero_add]
+      h = TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f :=
+  TauCeti.eq_halfOneAdd_smul_and_eq_halfOneAdd_neg_smul (ω := fourierCLM 𝕜 𝓢(V, E)) 𝕜 hsum hg hh
 
 variable [CompleteSpace E]
 
