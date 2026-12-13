@@ -20,7 +20,6 @@ rational expressions in the theta constants that define the sphere-packing modul
 Adapted from `thefundamentaltheor3m/Sphere-Packing-Lean` at commit
 `bad3de916074748eb88b7d1ee6dbf9494361ad17`,
 `SpherePacking/ModularForms/JacobiTheta/JacobiIdentity.lean` (Apache-2.0).
-The proof uses Mathlib's level-one slash-generator and dimension theorems directly.
 -/
 
 public section
@@ -33,6 +32,7 @@ namespace TauCeti.ModularForm
 
 -- The square of the defect is a weight-four cusp form for the full modular group.
 -- That cusp-form space is zero, so the defect vanishes.
+-- The proof uses Mathlib's level-one slash-generator and dimension theorems directly.
 private noncomputable def defect : ℍ → ℂ := H₂ + H₄ - H₃
 
 private theorem defect_apply (τ : ℍ) : defect τ = H₂ τ + H₄ τ - H₃ τ := rfl

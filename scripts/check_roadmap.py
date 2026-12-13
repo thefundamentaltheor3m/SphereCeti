@@ -42,7 +42,7 @@ for library in ("SphereCeti", "SphereCetiRoadmap"):
 FROZEN_ROOT_IMPORTS = [
     "SphereCeti.Basic",
     "SphereCeti.Analysis.Distribution.SchwartzSpace.CompNormSq",
-    "SphereCeti.Analysis.Distribution.SchwartzSpace.FourierPositivity",
+    "SphereCeti.Analysis.Distribution.SchwartzSpace.Fourier.Positivity",
     "SphereCeti.Analysis.ExactZeroOrder",
     "SphereCeti.Analysis.Fourier.Exchange",
     "SphereCeti.CohnElkies.Certificate",

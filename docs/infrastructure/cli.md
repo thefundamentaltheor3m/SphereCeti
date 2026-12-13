@@ -14,6 +14,7 @@ The `sphereceti` command supplies project diagnostics and the adapters credited 
 | `review N` | [Local review, posted by default](local-review.md#posting-by-default) |
 | `review N --no-approve` | [Opted-in maintainers: review without submitting the GitHub approval](local-review.md#approvals-by-opted-in-maintainers) |
 | `review --force-claim` | [Advisory review-in-progress claims](local-review.md#review-in-progress-claims) |
+| `review --run-timeout SECONDS` | Whole-run limit, 60–7200 s (else `SPHERECETI_RUN_TIMEOUT`, else 1800); the review-in-progress claim lasts as long |
 | `review --allow-advisory` | Do not ask before a review that can only be advisory (installed sphereceti is not approved main) |
 | `review --quiet`, `reviews --quiet` | [No progress lines on stderr](local-review.md#progress-lines) |
 | `reviews --no-cache`, `review --no-cache` | [Read the whole queue fresh](local-review.md#how-the-queue-is-read) |
@@ -84,6 +85,10 @@ advisory, not official. Update with: …`. On a terminal it then asks `Continue 
 review? [y/N]` before claiming the PR or calling a model; `--allow-advisory` skips the question.
 Runs off a terminal, `--json` runs and batches continue, and print the notice once per
 invocation.
+
+Codex reviews use Sol 6.1 (`gpt-6.1-sol`) at an explicit `high` reasoning effort by default
+(`--codex-model`, `--codex-effort {low,medium,high,xhigh}`). Personal Codex configuration no
+longer affects reviews; see [Codex model selection](local-review.md#codex-model-selection-and-accounting).
 
 Without `--offline`, both commands read the canonical repository's open PR queue through `gh`.
 They never post, create branches, spend provider credits, or change repository settings.

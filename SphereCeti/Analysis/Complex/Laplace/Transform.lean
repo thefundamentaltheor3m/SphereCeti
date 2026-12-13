@@ -7,8 +7,6 @@ Authors: The Tau Ceti contributors, Bakhyt Momunov
 module
 
 public import TauCeti.Analysis.Complex.LaplaceTransform
-public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
-public import Mathlib.Analysis.Complex.RealDeriv
 public import Mathlib.Analysis.InnerProductSpace.Calculus
 
 /-!
@@ -26,6 +24,23 @@ smoothness of the bounded-interval profiles used by the magic functions. Composi
 with squared norm is smooth even at the origin.
 
 Decay and Schwartz bounds for the dimension-specific magic functions require separate estimates.
+
+Along a vertical segment `t ↦ a + t i` of a magic-function contour the exponential
+`exp (π i r z)` factors as the phase `exp (π i a r)` times `exp (-π r t)`, so the contour
+integral becomes a phase times a truncated Laplace transform in the parameter `r`.
+
+## Main statements
+
+* `TauCeti.hasDerivAt_intervalIntegral_mul_cexp_neg_mul`,
+  `TauCeti.iteratedDeriv_intervalIntegral_mul_cexp_neg_mul`: complex derivatives of a truncated
+  Laplace transform.
+* `TauCeti.iteratedDeriv_intervalIntegral_mul_cexp_neg_mul_real`,
+  `TauCeti.contDiff_intervalIntegral_mul_cexp_neg_mul_real`: real derivatives and smoothness for
+  a complex coefficient.
+* `TauCeti.contDiff_integral_Ioc_mul_cexp_neg_pi_mul_norm_sq`: the profile on `(0, 1]` composed
+  with squared norm is smooth.
+* `TauCeti.integral_vertical_mul_cexp_pi_mul_I`: a vertical-segment integral of
+  `F(z) exp(π i r z)` is a phase times a Laplace-type integral.
 
 ## Provenance
 
@@ -152,6 +167,31 @@ theorem contDiff_intervalIntegral_mul_cexp_neg_mul_real
     (differentiable_intervalIntegral_mul_cexp_neg_mul hf).contDiff
   exact (h.restrict_scalars ℝ).comp (contDiff_const.mul Complex.ofRealCLM.contDiff)
 
+/-- The first derivative of the profile on `(0, 1]` in the sphere-packing normalization. -/
+theorem hasDerivAt_integral_Ioc_mul_cexp_neg_pi_mul
+    (hf : IntegrableOn f (Ioc 0 1)) (r : ℝ) :
+    HasDerivAt (fun r : ℝ ↦ ∫ t in Ioc (0 : ℝ) 1,
+        f t * cexp (-(Real.pi : ℂ) * (r : ℂ) * t))
+      (∫ t in Ioc (0 : ℝ) 1,
+        (-(Real.pi : ℂ) * (t : ℂ)) * f t * cexp (-(Real.pi : ℂ) * (r : ℂ) * t)) r := by
+  have hi := (intervalIntegrable_iff_integrableOn_Ioc_of_le (a := 0) (b := 1)
+    zero_le_one).mpr hf
+  simpa only [intervalIntegral.integral_of_le zero_le_one, neg_mul] using
+    hasDerivAt_intervalIntegral_mul_cexp_neg_mul_real hi (Real.pi : ℂ) r
+
+/-- All real derivatives of the profile on `(0, 1]` in the sphere-packing normalization. -/
+theorem iteratedDeriv_integral_Ioc_mul_cexp_neg_pi_mul
+    (hf : IntegrableOn f (Ioc 0 1)) (n : ℕ) (r : ℝ) :
+    iteratedDeriv n (fun r : ℝ ↦ ∫ t in Ioc (0 : ℝ) 1,
+        f t * cexp (-(Real.pi : ℂ) * (r : ℂ) * t)) r =
+      ∫ t in Ioc (0 : ℝ) 1,
+        (-(Real.pi : ℂ) * (t : ℂ)) ^ n * f t *
+          cexp (-(Real.pi : ℂ) * (r : ℂ) * t) := by
+  have hi := (intervalIntegrable_iff_integrableOn_Ioc_of_le (a := 0) (b := 1)
+    zero_le_one).mpr hf
+  simpa only [intervalIntegral.integral_of_le zero_le_one, neg_mul] using
+    iteratedDeriv_intervalIntegral_mul_cexp_neg_mul_real hi (Real.pi : ℂ) n r
+
 /-- The bounded-interval magic-function profile is smooth on all of `ℝ`, including `r = 0`. -/
 theorem contDiff_integral_Ioc_mul_cexp_neg_pi_mul (hf : IntegrableOn f (Ioc 0 1)) :
     ContDiff ℝ ∞ (fun r : ℝ ↦ ∫ t in Ioc (0 : ℝ) 1,
@@ -170,6 +210,28 @@ theorem contDiff_integral_Ioc_mul_cexp_neg_pi_mul_norm_sq
       f t * cexp (-(Real.pi : ℂ) * (‖x‖ ^ 2 : ℝ) * t)) :=
   (contDiff_integral_Ioc_mul_cexp_neg_pi_mul hf).comp (contDiff_norm_sq ℝ)
 
+/-! ## Vertical segments -/
+
+/-- On the vertical line `t ↦ a + t i`, the exponential `exp (π i r z)` is the unit phase
+`exp (π i a r)` times the Laplace factor `exp (-π r t)`. Hence the integral of
+`F(z) exp(π i r z) dz` along a vertical segment, against any measure in `t`, is that phase times
+a Laplace-type integral of `t ↦ F (a + t i)`. -/
+theorem integral_vertical_mul_cexp_pi_mul_I (F : ℂ → ℂ) (a r : ℝ) {μ : Measure ℝ} :
+    ∫ t : ℝ, F (a + t * Complex.I) *
+        cexp ((Real.pi : ℂ) * Complex.I * r * (a + t * Complex.I)) * Complex.I ∂μ =
+      Complex.I * cexp ((Real.pi * a * r : ℝ) * Complex.I) *
+        ∫ t : ℝ, F (a + t * Complex.I) * cexp (-((Real.pi : ℂ) * r) * t) ∂μ := by
+  rw [← integral_const_mul]
+  congr 1
+  funext t
+  have he : (Real.pi : ℂ) * Complex.I * r * (a + t * Complex.I) =
+      ((Real.pi * a * r : ℝ) : ℂ) * Complex.I + -((Real.pi : ℂ) * r) * t := by
+    push_cast
+    ring_nf
+    simp [sub_eq_add_neg]
+  rw [he, Complex.exp_add]
+  ring
+
 /-! ## Normalization checks -/
 
 /-- At the origin, the second derivative has the positive `π²`-weighted second moment. -/
@@ -177,19 +239,13 @@ example (hf : IntegrableOn f (Ioc 0 1)) :
     iteratedDeriv 2 (fun r : ℝ ↦ ∫ t in Ioc (0 : ℝ) 1,
         f t * cexp (-(Real.pi : ℂ) * (r : ℂ) * t)) 0 =
       ∫ t in Ioc (0 : ℝ) 1, ((Real.pi : ℂ) * (t : ℂ)) ^ 2 * f t := by
-  have hi := (intervalIntegrable_iff_integrableOn_Ioc_of_le (a := 0) (b := 1)
-    zero_le_one).mpr hf
-  simpa [intervalIntegral.integral_of_le zero_le_one] using
-    iteratedDeriv_intervalIntegral_mul_cexp_neg_mul_real hi (Real.pi : ℂ) 2 0
+  simpa using iteratedDeriv_integral_Ioc_mul_cexp_neg_pi_mul hf 2 0
 
 /-- At the origin, the first derivative is the negative `π`-weighted first moment of the kernel. -/
 example (hf : IntegrableOn f (Ioc 0 1)) :
     deriv (fun r : ℝ ↦ ∫ t in Ioc (0 : ℝ) 1,
         f t * cexp (-(Real.pi : ℂ) * (r : ℂ) * t)) 0 =
       ∫ t in Ioc (0 : ℝ) 1, (-(Real.pi : ℂ) * (t : ℂ)) * f t := by
-  have hi := (intervalIntegrable_iff_integrableOn_Ioc_of_le (a := 0) (b := 1)
-    zero_le_one).mpr hf
-  simpa [intervalIntegral.integral_of_le zero_le_one] using
-    (hasDerivAt_intervalIntegral_mul_cexp_neg_mul_real hi (Real.pi : ℂ) 0).deriv
+  simpa using (hasDerivAt_integral_Ioc_mul_cexp_neg_pi_mul hf 0).deriv
 
 end TauCeti

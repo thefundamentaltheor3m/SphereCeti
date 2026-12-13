@@ -7,11 +7,11 @@ Authors: SphereCeti contributors
 module
 
 public import SphereCeti.Contour.SixPiece
-public import SphereCeti.Leech.MinusKernels
+public import SphereCeti.Leech.MinusKernels.Basic
 
 import SphereCeti.Contour.Eigenfunction
 import SphereCeti.Contour.PieceRegularity
-import SphereCeti.Leech.MinusKernelRegularity
+import SphereCeti.Leech.MinusKernels.Regularity
 
 /-!
 # The `-1` eigencomponent of the Leech magic function is a Fourier eigenfunction
@@ -29,8 +29,6 @@ Fourier eigenfunction with eigenvalue `-1`.
 
 ## Main statements
 
-* `SphereCeti.Leech.integrableOn_norm_minusKernelRay_mul_I`: `t ↦ ‖g_Ray(it)‖` is integrable on
-  `(1, ∞)`.
 * `SphereCeti.Leech.integrable_leftLegs_minusKernelLeft`,
   `SphereCeti.Leech.integrable_rightLegs_minusKernelRight`,
   `SphereCeti.Leech.integrable_centralLeg_minusKernelCentral`,
@@ -47,6 +45,13 @@ Fourier eigenfunction with eigenvalue `-1`.
 
 * H. Cohn, A. Kumar, S. D. Miller, D. Radchenko and M. Viazovska, *The sphere packing problem in
   dimension 24*, Annals of Mathematics 185 (2017), 1017–1033, Section 3.
+
+## Provenance
+
+The module is adapted from `thefundamentaltheor3m/SphereCeti` at commit
+`e8f414c1296226cded667bf43ab736b3e437f380` (pull request #212), file `SphereCeti/E8/PlusEigen.lean`,
+where the same statements and proofs are given for the `+1` E8 kernels in dimension `8`.  Here the
+kernels are the Leech `-1` kernels, the dimension is `24` and the eigenvalue is `-1`.
 -/
 
 public section
@@ -94,14 +99,6 @@ theorem closedOneFormOn_expKernel_minusKernelRight (r : ℝ) :
     Set.ext fun _ ↦ mem_wedgeSet.symm
   rw [hk, ← hw]
   exact ClosedOneFormOn.of_diffContOnCl (diffContOnCl_minusKernelRight_mul_cexp r)
-
-/-- The norm `t ↦ ‖g_Ray(it)‖` of the ray kernel on the imaginary axis is integrable on
-`(1, ∞)`. -/
-theorem integrableOn_norm_minusKernelRay_mul_I :
-    IntegrableOn (fun t : ℝ ↦ ‖minusKernelRay (t * I)‖) (Ioi 1) := by
-  refine IntegrableOn.congr_fun (integrableOn_psiSExt_mul_I.norm.const_mul 2) (fun t _ ↦ ?_)
-    measurableSet_Ioi
-  rw [minusKernelRay_def, norm_mul, norm_neg, Complex.norm_two]
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
   [MeasurableSpace E] [BorelSpace E]
