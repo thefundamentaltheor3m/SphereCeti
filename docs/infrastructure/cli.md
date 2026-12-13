@@ -15,6 +15,7 @@ The `sphereceti` command supplies project diagnostics and the adapters credited 
 | `review N --no-approve` | [Opted-in maintainers: review without submitting the GitHub approval](local-review.md#approvals-by-opted-in-maintainers) |
 | `review --force-claim` | [Advisory review-in-progress claims](local-review.md#review-in-progress-claims) |
 | `review --run-timeout SECONDS` | Whole-run limit, 60–7200 s (else `SPHERECETI_RUN_TIMEOUT`, else 1800); the review-in-progress claim lasts as long |
+| `update [--check] [--json]` | [Update sphereceti from approved main with uv when it is not current, or only report](local-review.md#sphereceti-update) |
 | `review --update` | [If the installed sphereceti is not approved main, update it with uv and rerun, without asking](local-review.md#when-your-sphereceti-is-out-of-date) (also `SPHERECETI_AUTO_UPDATE=1`, or `auto_update = true`) |
 | `review --allow-advisory` | [Review anyway when the installed sphereceti is not approved main; the review is advisory](local-review.md#when-your-sphereceti-is-out-of-date) |
 | `review --quiet`, `reviews --quiet` | [No progress lines on stderr](local-review.md#progress-lines) |
@@ -70,7 +71,7 @@ Only a build of current approved main makes a review official. `doctor` checks t
 
 ```text
 installed: main@90b0860 · up to date with approved main
-installed: main@90b0860 · 3 commits behind approved main (90b0860 → abc1234); update with: uv tool install --force --refresh git+https://github.com/thefundamentaltheor3m/SphereCeti@main
+installed: main@90b0860 · 3 commits behind approved main (90b0860 → abc1234); update with: sphereceti update (or, on an install too old to have it: uv tool install --force --refresh git+https://github.com/thefundamentaltheor3m/SphereCeti@main)
 ```
 
 "Up to date" is the review path's own test, `installed_tooling_matches_T`: every installed tooling
@@ -86,9 +87,10 @@ When the installed tooling is not approved main, a review could only be advisory
 review` stops before any queue read, claim or model call. A single review on a terminal asks
 `Update sphereceti from main now and rerun? [Y/n]`, after discarding pasted input. Yes updates with
 uv and re-executes the same command. Batches, `--json` runs and runs off a terminal refuse and
-print the update command. `--update`, `SPHERECETI_AUTO_UPDATE=1` or `auto_update = true` update
+print how to update. `--update`, `SPHERECETI_AUTO_UPDATE=1` or `auto_update = true` update
 without asking; `--allow-advisory` reviews anyway, as advisory. `sphereceti reviews` and
-`sphereceti merge-ready` start with a one-line warning. See [When your sphereceti is out of date](local-review.md#when-your-sphereceti-is-out-of-date).
+`sphereceti merge-ready` start with a one-line warning. `sphereceti update` makes the same check
+and update on its own, and `sphereceti update --check` only reports. See [When your sphereceti is out of date](local-review.md#when-your-sphereceti-is-out-of-date).
 
 Codex reviews use Sol 6.1 (`gpt-6.1-sol`) at an explicit `high` reasoning effort by default
 (`--codex-model`, `--codex-effort {low,medium,high,xhigh}`). Personal Codex configuration no

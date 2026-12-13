@@ -23,6 +23,8 @@ MAIN = '90b086054294b549076792b59cf2e851c00ea511'
 NEWER = 'abc1234' + '0' * 33
 PACKAGE = Path(provenance.__file__).resolve().parent
 UPDATE = 'uv tool install --force --refresh git+https://github.com/thefundamentaltheor3m/SphereCeti@main'
+HINT = f'sphereceti update (or, on an install too old to have it: {UPDATE})'
+REFUSAL = f'Update with:\n  sphereceti update\nor, on an install too old to have it:\n  {UPDATE}\n'
 
 
 class FakeDistribution:
@@ -135,7 +137,7 @@ class CompareTest(unittest.TestCase):
         self.assertEqual((result['behind_by'], result['relation'], result['up_to_date']), (3, 'behind', False))
         self.assertEqual(provenance.doctor_line(result),
                          f'installed: main@90b0860 · 3 commits behind approved main (90b0860 → abc1234); '
-                         f'update with: {UPDATE}')
+                         f'update with: {HINT}')
 
     def test_behind_with_unchanged_tooling_is_still_official(self):
         # Consistent with the review path: only installed_tooling_matches_T decides officialness.
@@ -152,7 +154,7 @@ class CompareTest(unittest.TestCase):
         self.assertEqual((result['behind_by'], result['up_to_date']), (None, False))
         self.assertFalse(any('/compare/' in c for c in calls))
         self.assertEqual(provenance.doctor_line(result),
-                         f'installed: local build · not current approved main abc1234; update with: {UPDATE}')
+                         f'installed: local build · not current approved main abc1234; update with: {HINT}')
         call, _ = fake_github({}, behind=1, status='diverged')
         diverged = provenance.compare(self.project, call, info=self.git_install, files=self.files)
         self.assertIn('diverged from approved main (90b0860 → abc1234)', provenance.doctor_line(diverged))
@@ -188,7 +190,7 @@ class DoctorTest(unittest.TestCase):
         stale = dict(current, **{'tools/project/sphereceti/cli.py': '0' * 40})
         call, _ = fake_github(stale)
         code, text = self.doctor(github=lambda endpoint, **kw: call(endpoint))
-        self.assertIn('· not current approved main abc1234; update with: ' + UPDATE, text)
+        self.assertIn('· not current approved main abc1234; update with: ' + HINT, text)
 
     def test_github_failure_does_not_fail_doctor(self):
         code_offline, _ = self.doctor('--offline')
@@ -238,7 +240,7 @@ class ReviewNoticeTest(unittest.TestCase):
         self.assertEqual(events[0], 'claim posted')
         self.assertTrue(events[1].startswith('Review #54'))
         self.assertEqual(events[2], 'Your sphereceti is not current main (installed main@abc1234, approved main '
-                                    f'90b0860): this review will be advisory, not official. Update with: {UPDATE}')
+                                    f'90b0860): this review will be advisory, not official. Update with: {HINT}')
         self.assertEqual(events[3], 'provider called')
         self.assertEqual(sink['tooling_notice'], events[2])
         self.assertEqual(questions, [])
@@ -253,7 +255,7 @@ class ReviewNoticeTest(unittest.TestCase):
             message = str(refusal.exception)
             self.assertIn('not run: Your sphereceti (main@abc1234) is not current approved main 90b0860, and the '
                           'review tooling has changed', message)
-            self.assertIn(f'Nothing was claimed, run or posted. Update with:\n  {UPDATE}\n', message)
+            self.assertIn(f'Nothing was claimed, run or posted. {REFUSAL}', message)
             self.assertIn('--update (or SPHERECETI_AUTO_UPDATE=1)', message)
             self.assertIn('--allow-advisory', message)
 
@@ -266,8 +268,8 @@ class ReviewNoticeTest(unittest.TestCase):
         with self.assertRaises(StaleInstall) as no:
             self.run_guard(self.report(False), terminal=True, answer=False)
         self.assertFalse(no.exception.update)
-        self.assertEqual(str(no.exception), f'not run; nothing was claimed, run or posted. Update with: {UPDATE} '
-                                            '(or pass --allow-advisory to review anyway, as advisory)')
+        self.assertEqual(str(no.exception), f'not run; nothing was claimed, run or posted. Update with: {HINT}, '
+                                            'or pass --allow-advisory to review anyway, as advisory')
 
     def test_a_declined_update_claims_and_calls_nothing(self):
         from sphereceti.self_update import StaleInstall

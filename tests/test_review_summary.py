@@ -125,9 +125,9 @@ class SummaryTest(unittest.TestCase):
         self.assertTrue(is_advisory(report))
         result = self.summary(report)
         self.assertEqual(result['line'], f'10/10 approve · posted {url} · advisory (installed tooling is not '
-                                         'approved main; reinstall)')
+                                         'approved main; run `sphereceti update`)')
         self.assertEqual((result['official'], result['advisory_reasons']),
-                         (False, ['installed tooling is not approved main; reinstall']))
+                         (False, ['installed tooling is not approved main; run `sphereceti update`']))
         official = self.summary(self.report())
         self.assertEqual((official['official'], official['advisory_reasons']), (True, []))
         self.assertTrue(official['line'].endswith('· official'))

@@ -24,6 +24,12 @@ from urllib.parse import quote
 from . import __version__
 
 UPDATE = 'uv tool install --force --refresh git+https://github.com/{repository}@main'
+SELF_UPDATE = 'sphereceti update'  # runs UPDATE and confirms the result (self_update.run_update)
+
+
+def update_hint(command: str) -> str:
+    """How to update: `sphereceti update` first, and the uv command for an install too old to have it."""
+    return f'{SELF_UPDATE} (or, on an install too old to have it: {command})'
 
 
 def _git_head(directory: Path) -> str | None:
@@ -79,14 +85,18 @@ def tooling_matches(tree: dict[str, str], files: dict[str, bytes]) -> bool:
     return all(tree.get(path) == blob_id(body) for path, body in files.items())
 
 
+def approved_main(project, call) -> str:
+    """Approved main T's commit, resolved as `local_review.revisions` does."""
+    return call(f"repos/{project.repository}/commits/{quote(project.default_branch, safe='')}")['sha']
+
+
 def compare(project, call, *, info=None, files=None) -> dict:
     """Installed build against approved main T. `call(endpoint)` is a GET returning JSON."""
     info = info or installed()
     if files is None:
         from .review_resources import tooling_files
         files = tooling_files()
-    branch = quote(project.default_branch, safe='')
-    approved = call(f'repos/{project.repository}/commits/{branch}')['sha']
+    approved = approved_main(project, call)
     listing = call(f'repos/{project.repository}/git/trees/{approved}?recursive=1')
     if listing.get('truncated'):
         raise ValueError('approved main tree listing is truncated')
@@ -137,7 +147,7 @@ def doctor_line(result: dict) -> str:
             return (f'installed: {label} · {behind} commits behind approved main ({source} → {approved}), '
                     'but its tooling is unchanged: reviews are official')
         return f'installed: {label} · up to date with approved main'
-    return f"installed: {label} · {where(result)}; update with: {result['update']}"
+    return f"installed: {label} · {where(result)}; update with: {update_hint(result['update'])}"
 
 
 def stale_notice(result: dict) -> str:
@@ -149,7 +159,7 @@ def stale_notice(result: dict) -> str:
 def stale_warning(result: dict) -> str:
     """One line at the top of `sphereceti reviews`."""
     return (f"Your sphereceti ({result.get('installed_label') or 'local build'}) is {where(result)}, and the review "
-            f"tooling has changed: reviews from it are advisory. Update with: {result['update']}")
+            f"tooling has changed: reviews from it are advisory. Update with: {update_hint(result['update'])}")
 
 
 def review_notice(report: dict, repository: str, *, info=None) -> str | None:
@@ -160,4 +170,4 @@ def review_notice(report: dict, repository: str, *, info=None) -> str | None:
     target = f"approved main {report['tooling'][:7]}" if report.get('tooling_approved') else \
         f"tooling {report['tooling'][:7]}"
     return (f"Your sphereceti is not current main (installed {info['label']}, {target}): this review will be "
-            f"advisory, not official. Update with: {UPDATE.format(repository=repository)}")
+            f"advisory, not official. Update with: {update_hint(UPDATE.format(repository=repository))}")

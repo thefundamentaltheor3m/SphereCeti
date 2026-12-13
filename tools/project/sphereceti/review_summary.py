@@ -155,7 +155,7 @@ def advisory_why(report, publication) -> list[str]:
     if not report.get("tooling_approved"):
         reasons.append("reviewed tooling is not approved main")
     if not report.get("installed_tooling_matches_T"):
-        reasons.append("installed tooling is not approved main; reinstall")
+        reasons.append("installed tooling is not approved main; run `sphereceti update`")
     if report.get("missing_context"):
         reasons.append("missing approved context")
     if report.get("config_differences"):

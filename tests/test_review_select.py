@@ -412,8 +412,9 @@ class BareReviewCliTest(BareReviewHarness):
                                    r'will not post \(approved policy disables posting\)$')
         # The fixture's T is not this source tree, so the review says before inference that it is advisory.
         self.assertRegex(lines[2], r'^Your sphereceti is not current main \(installed local build[^)]*, approved main '
-                                   r'[0-9a-f]{7}\): this review will be advisory, not official\. Update with: uv tool '
-                                   r'install --force --refresh git\+https://github\.com/thefundamentaltheor3m/SphereCeti@main$')
+                                   r'[0-9a-f]{7}\): this review will be advisory, not official\. Update with: sphereceti '
+                                   r'update \(or, on an install too old to have it: uv tool install --force --refresh '
+                                   r'git\+https://github\.com/thefundamentaltheor3m/SphereCeti@main\)$')
         self.assertEqual(lines[3], 'Review #47: complete')
         for rubric in RUBRICS:
             self.assertIn(f'  {rubric.ljust(max(map(len, RUBRICS)))}  approve', lines)
@@ -503,7 +504,8 @@ class BareReviewCliTest(BareReviewHarness):
         process = self.run_cli(allow_advisory=False)
         self.assertEqual(process.returncode, 2, process.stderr)
         self.assertIn('sphereceti review: not run: Your sphereceti (local build', process.stderr)
-        self.assertIn('Nothing was claimed, run or posted. Update with:\n  uv tool install --force --refresh '
+        self.assertIn('Nothing was claimed, run or posted. Update with:\n  sphereceti update\nor, on an install '
+                      'too old to have it:\n  uv tool install --force --refresh '
                       'git+https://github.com/thefundamentaltheor3m/SphereCeti@main\n', process.stderr)
         self.assertIn('--allow-advisory', process.stderr)
         self.assertFalse(self.fixture.calls())  # no model call

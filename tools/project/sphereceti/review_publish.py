@@ -101,9 +101,9 @@ def eligibility(result, record, *, allow_advisory=False) -> list[str]:
     if result.get("installed_tooling_matches_T") is False and not allow_advisory:
         from .provenance import UPDATE
         reasons.append("the run was made with a sphereceti that was not approved main, so its record could only "
-                       "be advisory (no official record, no merge signal); update with "
-                       f"`{UPDATE.format(repository=record['repository'])}` and run a new review, "
-                       "or pass --allow-advisory to publish it as advisory")
+                       "be advisory (no official record, no merge signal); update with `sphereceti update` (or, "
+                       f"on an install too old to have it, `{UPDATE.format(repository=record['repository'])}`) "
+                       "and run a new review, or pass --allow-advisory to publish it as advisory")
     if result.get("source_mode") != "github":
         reasons.append("the run used local sources; only a live GitHub review can be published")
     if not result.get("tooling_approved"):

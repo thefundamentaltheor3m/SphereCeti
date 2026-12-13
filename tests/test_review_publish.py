@@ -107,6 +107,7 @@ class SavedRunPublicationTests(unittest.TestCase):
         self.assertEqual(r.returncode, 2, r.stderr)
         [reason] = json.loads(r.stdout)['reasons']
         self.assertIn('not approved main, so its record could only be advisory', reason)
+        self.assertIn('update with `sphereceti update` (or, on an install too old to have it, `uv tool install', reason)
         self.assertIn('uv tool install --force --refresh git+https://github.com/thefundamentaltheor3m/SphereCeti@main',
                       reason)
         self.assertEqual((self.f.posts(), self.f.api()['comments']), (0, []))

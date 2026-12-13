@@ -146,6 +146,8 @@ def main(argv: list[str] | None = None) -> int:
     add_maintenance(commands)
     from .verify import add_parser as add_verify, run as run_verify
     add_verify(commands)
+    from .self_update import add_parser as add_update
+    add_update(commands)
     for command in ('profile-plan', 'profile-run'):
         sub = commands.add_parser(command, help='local advisory exact-revision profiling')
         sub.add_argument('--repo', type=Path, required=True)
@@ -207,6 +209,11 @@ def main(argv: list[str] | None = None) -> int:
         setup_needed = needs_first_run(args, operator_path)
     except (ConfigError, OSError, tomllib.TOMLDecodeError) as error:
         parser.exit(2, f"sphereceti: configuration error: {error}\n")
+
+    if args.command == "update":
+        # The review's own staleness check, then the same install a stale review offers (self_update).
+        from .self_update import run_update
+        return run_update(args, project)
 
     if args.command in ("intentions", "intend"):
         from .intentions import (RegistrationRefused, lookup, observe, register, render as render_intentions,

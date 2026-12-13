@@ -97,18 +97,20 @@ Update sphereceti from main now and rerun? [Y/n]
 - **Pasted input is discarded first.** Before the question, pending terminal input is flushed
   (`termios.tcflush(stdin, TCIFLUSH)` where available). If you pasted several
   `sphereceti review N` lines, the next one is not taken as the answer; paste it again afterwards.
-- **Yes** (Enter, `y` or `yes`) runs
+- **Yes** (Enter, `y` or `yes`) makes the same update as [`sphereceti update`](#sphereceti-update):
+  it runs
   `uv tool install --force --refresh git+https://github.com/thefundamentaltheor3m/SphereCeti@main`
   with the `uv` on PATH. It then checks that the `sphereceti` on PATH now reports approved main
   (`sphereceti --version`) and re-executes the same command line with `os.execvp`. The review
   then runs with the new install.
 - **Anything else**, or end of input, refuses with exit 2. There is no advisory fallback on this
   path:
-  ``sphereceti review: not run; nothing was claimed, run or posted. Update with: uv tool install … (or pass --allow-advisory to review anyway, as advisory)``.
+  ``sphereceti review: not run; nothing was claimed, run or posted. Update with: sphereceti update (or, on an install too old to have it: uv tool install …), or pass --allow-advisory to review anyway, as advisory``.
 
 **Batches (`--new`, `--revised`, `--all`), `--json` runs and runs off a terminal refuse by
-default.** They exit 2 before reading the queue or claiming anything, and print the notice and the
-exact update command. They never ask, even on a terminal.
+default.** They exit 2 before reading the queue or claiming anything, and print the notice and how
+to update: `sphereceti update`, or the exact uv command on an install too old to have it. They
+never ask, even on a terminal.
 
 - **`--update`** updates and re-executes without asking, as yes does, on a terminal or not. So do
   **`SPHERECETI_AUTO_UPDATE=1`** and **`auto_update = true`** in `operator.toml`. An install that
@@ -121,7 +123,7 @@ exact update command. They never ask, even on a terminal.
 **One update per command.** The re-executed command carries `SPHERECETI_UPDATED=<approved main>`.
 If it is still not current, for example because another `sphereceti` comes first on PATH, it
 refuses with `still not current approved main after updating to <sha>; not updating again` rather
-than looping. Update failures also exit 2 and print the command: no `uv` on PATH, a failed
+than looping. Update failures also exit 2 and print the uv command: no `uv` on PATH, a failed
 `uv tool install`, or a `sphereceti` on PATH that does not report approved main afterwards.
 
 **Two checks, one decision.** The command first compares the install with approved main through the
@@ -158,8 +160,42 @@ Other commands:
   before the sweep reads or writes anything, and `--json` carries the check as `installed`. The
   check never fails the sweep.
 
-An install from before this check cannot offer the update, so update it once by hand. From then
-on the CLI offers the update itself.
+### `sphereceti update`
+
+`sphereceti update` updates the install on its own, without a review. It makes the same check as
+a review (approved main through the API, and `installed_tooling_matches_T`). When the install is
+stale, it runs the same update as the review's yes: the uv command above, with the `uv` on PATH,
+then a check of `sphereceti --version` on PATH.
+
+```text
+$ sphereceti update
+sphereceti is current (main@abc1234)
+
+$ sphereceti update
+sphereceti (main@90b0860) is 3 commits behind approved main (90b0860 → abc1234), and the review tooling has changed.
+Updating sphereceti: uv tool install --force --refresh git+https://github.com/thefundamentaltheor3m/SphereCeti@main
+…
+updated main@90b0860 → main@abc1234
+```
+
+- **Current** means current for reviews. An install that is behind main but has unchanged review
+  tooling is current, and the line says so: `sphereceti is current (main@90b0860; 3 commits behind
+  main@abc1234, with unchanged review tooling)`. A current install is never reinstalled.
+- **If main moves during the update**, uv installs the newer main. sphereceti then reads approved
+  main once more, and accepts the install if it matches. It never reads main a third time.
+- **Failures exit 2** with the same diagnostics as the review's update, followed by the uv command:
+  no `uv` on PATH, a failed `uv tool install`, a `sphereceti` earlier on PATH that does not report
+  approved main afterwards, or approved main that cannot be read (nothing is installed then).
+- **`--check`** only reports. It exits 0 when the install is current and 1 when it is not, and
+  never installs. It exits 2 when approved main cannot be read.
+- **`--json`** prints one object on stdout, with the keys `current`, `installed`,
+  `approved_main`, `behind_by` and `updated`. On exit 2 it adds `error`.
+  `current`, `installed` (a commit, or null for a local build) and `approved_main` describe the
+  install when the command ends. `behind_by` is the count from the first check, and `updated` says
+  whether this run installed. Progress and uv's output go to stderr.
+
+An install from before `sphereceti update` cannot run it or offer the update, so reinstall it once
+with the uv command above. After that, run `sphereceti update`, or let a review offer the update.
 
 ## Posting by default
 
@@ -875,8 +911,8 @@ official or advisory is said once, on the summary line.
   `publication interrupted`.
   - Official requires both: the posted record itself is not advisory (its `advisory` field), and
     the publisher is an authorized reviewer. Authorization alone never makes it official.
-  - The reasons come from the record's evidence. Examples: `installed tooling is not approved main;
-    reinstall`, `partial`, `reviewed tooling is not approved main`, `missing approved context`,
+  - The reasons come from the record's evidence. Examples: ``installed tooling is not approved main;
+    run `sphereceti update` ``, `partial`, `reviewed tooling is not approved main`, `missing approved context`,
     `not an authorized reviewer`.
   - `--json` carries `official` and `advisory_reasons`.
 - **Next action:** `author: address <rubrics> (see record); rerun after the head changes`, naming
