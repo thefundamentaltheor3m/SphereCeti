@@ -33,14 +33,9 @@ open scoped Topology Real SchwartzMap FourierTransform
 
 namespace SphereCeti.Leech
 
-private theorem varphiExt_decay : (fun τ : UpperHalfPlane ↦ varphiExt τ)
-    =O[UpperHalfPlane.atImInfty] fun τ ↦ Real.exp (-(2 * π) * τ.im) := by
-  exact (isBigO_varphi.congr_left fun τ ↦ (varphiExt_of_im_pos τ.im_pos).symm).congr_right
-    fun τ ↦ by ring_nf
-
 /-- The one-variable Schwartz profile of the Leech plus contour eigencomponent. -/
 noncomputable def magicPlusProfile : 𝓢(ℝ, ℂ) :=
-  Contour.schwartzProfileOfIsBigO 10 2 Real.two_pi_pos differentiableOn_varphiExt varphiExt_decay
+  Contour.schwartzProfileOfIsBigO 10 2 Real.two_pi_pos differentiableOn_varphiExt isBigO_varphiExt
 
 /-- At every nonnegative parameter, the profile is the prescribed six-piece contour. -/
 theorem magicPlusProfile_eq_contour {r : ℝ} (hr : 0 ≤ r) :
@@ -52,7 +47,7 @@ theorem magicPlusProfile_eq_contour {r : ℝ} (hr : 0 ≤ r) :
   rw [funext plusKernelLeft_def, funext plusKernelRight_def,
     funext plusKernelCentral_def, funext plusKernelRay_def]
   exact Contour.schwartzProfileOfIsBigO_eq_contour 10 2 Real.two_pi_pos
-    differentiableOn_varphiExt varphiExt_decay hr
+    differentiableOn_varphiExt isBigO_varphiExt hr
 
 section Radial
 

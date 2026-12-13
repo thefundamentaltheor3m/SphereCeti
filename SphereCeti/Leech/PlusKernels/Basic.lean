@@ -40,7 +40,8 @@ These kernels satisfy the signed transformation laws under `z ↦ -1/z` in dimen
 * `SphereCeti.Leech.varphiExt_add_one`: `φ` is `1`-periodic.
 * `SphereCeti.Leech.differentiableOn_varphiExt`, `SphereCeti.Leech.continuousOn_varphiExt`: `φ` is
   holomorphic, hence continuous, on the upper half-plane.
-* `SphereCeti.Leech.isBigO_varphi`: `φ = O(exp(-2π Im τ))` at `i∞`.
+* `SphereCeti.Leech.isBigO_varphi`, `SphereCeti.Leech.isBigO_varphiExt`: `φ = O(exp(-2π Im τ))` at
+  `i∞`.
 * `SphereCeti.Leech.plusKernel_law_leftRight`, `SphereCeti.Leech.plusKernel_law_centralRay`: the
   signed transformation laws of the kernels.
 
@@ -48,6 +49,12 @@ These kernels satisfy the signed transformation laws under `z ↦ -1/z` in dimen
 
 * H. Cohn, A. Kumar, S. D. Miller, D. Radchenko and M. Viazovska, *The sphere packing problem in
   dimension 24*, Annals of Mathematics 185 (2017), 1017–1033, Section 2.
+
+## Provenance
+
+`isBigO_varphiExt` is adapted from the private lemma `isBigO_phi0Ext` in
+`thefundamentaltheor3m/SphereCeti` at commit `920e532be4802dfe8ae30ffd3324fd3758dfa1f7`, file
+`SphereCeti/E8/PlusKernel/Integrability.lean`, with the E8 form `φ₀` replaced by the Leech `φ`.
 -/
 
 public section
@@ -203,6 +210,12 @@ theorem isBigO_varphi : varphi =O[atImInfty] fun τ ↦ Real.exp (-2 * π * τ.i
     rfl
   · have := (Real.exp_pos (-2 * π * τ.im)).ne'
     field_simp
+
+/-- `φ = O(exp(-2π Im τ))` at `i∞`, for `φ` extended by `0` to `ℂ`. -/
+theorem isBigO_varphiExt :
+    (fun τ : ℍ ↦ varphiExt τ) =O[atImInfty] fun τ ↦ Real.exp (-(2 * π) * τ.im) :=
+  (isBigO_varphi.congr_left fun τ ↦ (varphiExt_of_im_pos τ.im_pos).symm).congr_right
+    fun τ ↦ by ring_nf
 
 /-- `φ` is continuous on the upper half-plane. -/
 theorem continuousOn_varphiExt : ContinuousOn varphiExt {z : ℂ | 0 < z.im} :=
