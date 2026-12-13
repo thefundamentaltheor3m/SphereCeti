@@ -10,12 +10,17 @@ public import Mathlib.MeasureTheory.Integral.Asymptotics
 public import Mathlib.MeasureTheory.Integral.ExpDecay
 public import TauCeti.Analysis.Complex.UpperHalfPlane.ResToImagAxis
 
+import TauCeti.Analysis.Complex.UpperHalfPlane.MoebiusAction
+
 /-!
-# Integrability along the imaginary axis
+# Integrability along the imaginary axis and along paths in the upper half-plane
 
 Let `F : ℂ → ℂ` be continuous on the upper half-plane and `O(exp(-c Im τ))` at `i∞` for some
 `c > 0`.  Then `t ↦ F (t I) t ^ s` is integrable on `(a, ∞)` for every `a > 0` and every real `s`,
-and `t ↦ ‖F (i / t)‖ t ^ s` is integrable on `(0, 1]` for every real `s`.
+and `t ↦ ‖F (i / t)‖ t ^ s` and `t ↦ ‖F (-1 / (t I)) (t I) ^ k‖ t ^ s` are integrable on `(0, 1]`
+for every real `s` and every `k : ℕ`.  Without the decay hypothesis, `t ↦ ‖F (-1 / w t) (w t) ^ k‖`
+is integrable on `(a, b]` for every `w : ℝ → ℂ` that is continuous on `[a, b]` with values there
+in the upper half-plane.
 
 ## Main statements
 
@@ -23,10 +28,13 @@ and `t ↦ ‖F (i / t)‖ t ^ s` is integrable on `(0, 1]` for every real `s`.
   `t ↦ F (t I) t ^ s` is integrable on `(a, ∞)`.
 * `UpperHalfPlane.integrableOn_mul_I_Ioi_of_isBigO`: for `0 < a` and `0 < c`,
   `t ↦ F (t I)` is integrable on `(a, ∞)`.
-* `UpperHalfPlane.exists_norm_le_exp_mul_Ici`: a uniform exponential bound on the closed
-  imaginary ray, from cusp Big-O and continuity.
 * `UpperHalfPlane.integrableOn_norm_inv_mul_I_mul_rpow_Ioc_of_isBigO`: for `0 < c`,
   `t ↦ ‖F (i / t)‖ t ^ s` is integrable on `(0, 1]`.
+* `UpperHalfPlane.integrableOn_norm_neg_one_div_mul_I_mul_pow_mul_rpow_Ioc_of_isBigO`: for
+  `0 < c`, `t ↦ ‖F (-1 / (t I)) (t I) ^ k‖ t ^ s` is integrable on `(0, 1]`.
+* `UpperHalfPlane.integrableOn_norm_neg_one_div_mul_pow_comp_Ioc`: for `w` continuous on `[a, b]`
+  with values there in the upper half-plane, `t ↦ ‖F (-1 / w t) (w t) ^ k‖` is integrable on
+  `(a, b]`.
 -/
 
 public section
@@ -97,45 +105,31 @@ theorem integrableOn_norm_inv_mul_I_mul_rpow_Ioc_of_isBigO {F : ℂ → ℂ} {c 
     Real.rpow_neg hu0.le]
   ring
 
-/-- An exponential Big-O estimate at the infinite cusp gives a uniform bound on the
-closed imaginary ray starting at `i`. The exponent rate may have either sign. -/
-theorem exists_norm_le_exp_mul_Ici {F : ℂ → ℂ} {a : ℝ}
-    (hF : ContinuousOn F {z : ℂ | 0 < z.im})
-    (hO : (fun τ : ℍ ↦ F τ) =O[atImInfty] fun τ ↦ Real.exp (a * τ.im)) :
-    ∃ M : ℝ, 0 ≤ M ∧ ∀ t ∈ Set.Ici (1 : ℝ), ‖F (t * Complex.I)‖ ≤ M * Real.exp (a * t) := by
-  have htend : Tendsto (fun t : ℝ ↦ UpperHalfPlane.ofComplex (t * Complex.I)) atTop
-      UpperHalfPlane.atImInfty :=
-    UpperHalfPlane.tendsto_ofComplex_I_mul_atTop_atImInfty.congr fun t ↦ by rw [mul_comm]
-  have hcoe {t : ℝ} (ht : 0 < t) :
-      (UpperHalfPlane.ofComplex ((t : ℂ) * Complex.I) : ℂ) = (t : ℂ) * Complex.I := by
-    rw [UpperHalfPlane.ofComplex_apply_of_im_pos (z := (t : ℂ) * Complex.I) (by simpa using ht)]
-  have hO : (fun t : ℝ ↦ F (t * Complex.I)) =O[atTop] fun t ↦ Real.exp (a * t) := by
-    refine (hO.comp_tendsto htend).congr' ?_ ?_ <;>
-      filter_upwards [eventually_gt_atTop (0 : ℝ)] with t ht
-    · simp only [Function.comp_apply, hcoe ht]
-    · simp only [Function.comp_apply, UpperHalfPlane.im,
-        hcoe ht]
-      simp
-  obtain ⟨C, hC, hbound⟩ := hO.exists_nonneg
-  obtain ⟨N, hN⟩ := eventually_atTop.mp hbound.bound
-  have hcont : ContinuousOn (fun t : ℝ ↦ ‖F (t * Complex.I)‖ * Real.exp (-a * t))
-      (Set.Icc 1 (max 1 N)) := by
-    refine (hF.comp (by fun_prop) fun t ht ↦ ?_).norm.mul (by fun_prop)
-    simpa using (zero_lt_one.trans_le ht.1)
-  obtain ⟨D, hD⟩ := isCompact_Icc.exists_bound_of_continuousOn hcont
-  refine ⟨max C D, hC.trans (le_max_left _ _), fun t ht ↦ ?_⟩
-  by_cases hNt : N ≤ t
-  · have h := hN t hNt
-    rw [Real.norm_of_nonneg (Real.exp_nonneg _)] at h
-    exact h.trans (mul_le_mul_of_nonneg_right (le_max_left C D) (Real.exp_nonneg _))
-  · have h := hD t ⟨ht, (lt_of_not_ge hNt).le.trans (le_max_right 1 N)⟩
-    rw [Real.norm_of_nonneg (by positivity)] at h
-    have h' := mul_le_mul_of_nonneg_right h (Real.exp_nonneg (a * t))
-    have he : Real.exp (-a * t) * Real.exp (a * t) = 1 := by
-      rw [← Real.exp_add]
-      have hsum : -a * t + a * t = 0 := by ring
-      rw [hsum, Real.exp_zero]
-    rw [mul_assoc, he, mul_one] at h'
-    exact h'.trans (mul_le_mul_of_nonneg_right (le_max_right C D) (Real.exp_nonneg _))
+/-- A function `F : ℂ → ℂ` that is continuous on the upper half-plane and is `O(exp(-c Im τ))`
+at `i∞`, with `0 < c`, has `t ↦ ‖F (-1 / (t I)) (t I) ^ k‖ t ^ s` integrable on `(0, 1]` for every
+`k : ℕ` and every real `s`. -/
+theorem integrableOn_norm_neg_one_div_mul_I_mul_pow_mul_rpow_Ioc_of_isBigO {F : ℂ → ℂ} {c : ℝ}
+    (hc : 0 < c) (hF : ContinuousOn F {z : ℂ | 0 < z.im})
+    (hO : (fun τ : ℍ ↦ F τ) =O[atImInfty] fun τ ↦ Real.exp (-c * τ.im)) (k : ℕ) (s : ℝ) :
+    IntegrableOn (fun t : ℝ ↦ ‖F (-1 / (t * Complex.I)) * (t * Complex.I) ^ k‖ * t ^ s)
+      (Set.Ioc 0 1) := by
+  refine (integrableOn_norm_inv_mul_I_mul_rpow_Ioc_of_isBigO hc hF hO (k + s)).congr_fun
+    (fun t (ht : t ∈ Set.Ioc 0 1) ↦ ?_) measurableSet_Ioc
+  have h : -1 / ((t : ℂ) * Complex.I) = ((t⁻¹ : ℝ) : ℂ) * Complex.I := by
+    field_simp
+    simp
+  simp [h, Real.rpow_add ht.1, abs_of_pos ht.1, mul_assoc]
+
+/-- If `F : ℂ → ℂ` is continuous on the upper half-plane and `w : ℝ → ℂ` is continuous on `[a, b]`
+with values there in the upper half-plane, then `t ↦ ‖F (-1 / w t) (w t) ^ k‖` is integrable on
+`(a, b]` for every `k : ℕ`. -/
+theorem integrableOn_norm_neg_one_div_mul_pow_comp_Ioc {F : ℂ → ℂ}
+    (hF : ContinuousOn F {z : ℂ | 0 < z.im}) (k : ℕ) {w : ℝ → ℂ} {a b : ℝ}
+    (hw : ContinuousOn w (Set.Icc a b)) (him : ∀ t ∈ Set.Icc a b, 0 < (w t).im) :
+    IntegrableOn (fun t : ℝ ↦ ‖F (-1 / w t) * w t ^ k‖) (Set.Ioc a b) := by
+  have hcont : ContinuousOn (fun t : ℝ ↦ F (-1 / w t) * w t ^ k) (Set.Icc a b) :=
+    (hF.comp (continuousOn_const.div hw fun t ht h ↦ by simpa [h] using him t ht)
+      fun t ht ↦ TauCeti.im_neg_one_div_pos (him t ht)).mul (hw.pow k)
+  exact hcont.norm.integrableOn_Icc.mono_set Set.Ioc_subset_Icc_self
 
 end UpperHalfPlane

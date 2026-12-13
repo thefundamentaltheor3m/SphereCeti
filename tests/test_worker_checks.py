@@ -120,6 +120,41 @@ class WorkerCheckTests(unittest.TestCase):
         only_skips = [skip('deploy-pages'), skip('publish-cache'), scope]
         self.assertNotEqual(self.readiness(gh_pr(statusCheckRollup=only_skips), [])[0], 'passed')
 
+    def test_main_only_skipped_jobs_do_not_hide_green_ci_when_scope_passes(self):
+        """Regression: with the whole library on the automatic route (#249) trusted-scope passes on
+        most PRs, and the main-only SKIPPED jobs made green CI read as unknown, so every proof PR
+        showed "awaits CI (unknown)" and review batches found nothing (2026-11-28)."""
+        def skip(name, workflow='Documentation and cache', conclusion='SKIPPED'):
+            return {'__typename': 'CheckRun', 'name': name, 'workflowName': workflow,
+                    'status': 'COMPLETED', 'conclusion': conclusion}
+        passed = {'__typename': 'CheckRun', 'status': 'COMPLETED', 'conclusion': 'SUCCESS'}
+        scope = {'__typename': 'StatusContext', 'context': 'trusted-scope', 'state': 'SUCCESS'}
+        real = [passed]*8 + [skip('deploy-pages'), skip('publish-cache'), scope]
+        self.assertEqual(ci_summary(real), 'passed')  # the main-only jobs never run on a PR
+        value, api = self.readiness(gh_pr(statusCheckRollup=real), [])
+        self.assertEqual(value, 'passed')
+        self.assertEqual(api.calls, [])
+        for label, extra in (('other workflow', skip('deploy-pages', workflow='CI')),
+                             ('other skipped job', skip('build')),
+                             ('neutral main-only job', skip('deploy-pages', conclusion='NEUTRAL')),
+                             ('unnamed skipped run', {'__typename': 'CheckRun', 'status': 'COMPLETED',
+                                                      'conclusion': 'SKIPPED'})):
+            with self.subTest(still_unknown=label):
+                value, _ = self.readiness(gh_pr(statusCheckRollup=real + [extra]), [])
+                self.assertNotEqual(value, 'passed')
+        pending = dict(passed, status='IN_PROGRESS', conclusion=None)
+        self.assertEqual(self.readiness(gh_pr(statusCheckRollup=real + [pending]), [])[0], 'pending')
+        failing = dict(passed, conclusion='FAILURE')
+        self.assertEqual(self.readiness(gh_pr(statusCheckRollup=real + [failing]), [])[0], 'failed')
+        only_skips = [skip('deploy-pages'), skip('publish-cache')]
+        self.assertEqual(ci_summary(only_skips), 'unknown')
+        self.assertNotEqual(self.readiness(gh_pr(statusCheckRollup=only_skips), [])[0], 'passed')
+        # The survey's raw CI agrees, so review CI separates only a scope failure, as before.
+        api = FakeAPI([{'login': 'alice'}, gh_pr(statusCheckRollup=real)])
+        with patch('sphereceti.config.resource_text', return_value=POLICY):
+            observed = survey(PROJECT, (1,), api=api)['pull_requests'][0]
+        self.assertEqual((observed['ci'], observed['review_ci']), ('passed', 'passed'))
+
     def test_same_named_foreign_stale_or_wrong_scope_status_stays_failed(self):
         for change in ({'creator': {'id': 9, 'type': 'Bot'}},
                        {'creator': {'id': 42, 'type': 'User'}}, {'state': 'pending'},
