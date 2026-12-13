@@ -11,7 +11,7 @@ public import SphereCeti.E8.MinusKernel.Basic
 public import SphereCeti.Contour.SixPiece
 
 import SphereCeti.Analysis.Distribution.SchwartzSpace.Laplace
-import SphereCeti.E8.MinusEigen
+import SphereCeti.E8.Minus.Eigen
 import SphereCeti.E8.MinusKernel.Decay
 import TauCeti.Analysis.Asymptotics.Lemmas
 import TauCeti.Analysis.Complex.UpperHalfPlane.ResToImagAxis
@@ -21,10 +21,11 @@ import TauCeti.Analysis.Complex.UpperHalfPlane.ResToImagAxis
 
 Viazovska's `-1` Fourier eigenfunction `b` in dimension 8 is the six-piece contour component of
 the kernels `ψ_T`, `ψ_T`, `-2 ψ_I` and `-2 ψ_S`, whose eigenvalue is
-`SphereCeti.E8.fourier_sixPiece_minus`. This file constructs a Schwartz profile `magicMinusProfile : 𝓢(ℝ, ℂ)` whose value at every `r ≥ 0` is
-that contour integral with parameter `r`. Hence `magicMinus x = magicMinusProfile (‖x‖ ^ 2)` is
-a radial Schwartz function on every real inner product space, equal to the six-piece component,
-and in dimension 8 it is a `-1` eigenfunction of the Fourier transform on Schwartz space.
+`SphereCeti.E8.fourier_sixPiece_minus`. This file constructs a Schwartz profile
+`magicMinusProfile : 𝓢(ℝ, ℂ)` whose value at every `r ≥ 0` is that contour integral with
+parameter `r`. Hence `magicMinus x = magicMinusProfile (‖x‖ ^ 2)` is a radial Schwartz function
+on every real inner product space, equal to the six-piece component, and in dimension 8 it is a
+`-1` eigenfunction of the Fourier transform on Schwartz space.
 
 ## Main statements
 
