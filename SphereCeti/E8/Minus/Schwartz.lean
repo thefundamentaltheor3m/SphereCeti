@@ -157,8 +157,10 @@ private lemma horizontal_contour (a b r : ℝ) :
   have hd : (b + I : ℂ) - (a + I) = ((b - a : ℝ) : ℂ) := by push_cast; ring
   rw [Contour.expKernel_apply, hz, hd]
   unfold horizontalCoeff
-  rw [show (π : ℂ) * I * r * horizontalPoint a b t =
-    (r : ℂ) * ((π : ℂ) * I * horizontalPoint a b t) by ring]
+  -- Pull the frequency `r` out of the phase so it matches `horizontalCoeff`'s form.
+  have hphase : (π : ℂ) * I * r * horizontalPoint a b t =
+      (r : ℂ) * ((π : ℂ) * I * horizontalPoint a b t) := by ring
+  rw [hphase]
   ring
 
 private lemma left_vertical (r : ℝ) :

@@ -48,8 +48,9 @@ private noncomputable def halfLineCutoff (ε r : ℝ) : ℝ :=
 
 private lemma halfLineCutoff_zero {ε r : ℝ} (hε : 0 < ε) (hr : r ≤ -ε / 2) :
     halfLineCutoff ε r = 0 := by
+  have h2r : 2 * r ≤ (-1 : ℝ) * ε := by linarith
   have h : 2 * r / ε + 1 ≤ 0 := by
-    have := (div_le_iff₀ hε).mpr (show 2 * r ≤ (-1 : ℝ) * ε by linarith)
+    have := (div_le_iff₀ hε).mpr h2r
     linarith
   exact Real.smoothTransition.zero_of_nonpos h
 
