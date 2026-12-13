@@ -6,7 +6,7 @@ Authors: SphereCeti contributors
 
 module
 
-public import SphereCeti.Analysis.Distribution.SchwartzSpace.FourierPositivity
+public import SphereCeti.Analysis.Distribution.SchwartzSpace.Fourier.Positivity
 public import SphereCeti.CohnElkies.PeriodicBound
 public import SphereCeti.MeasureTheory.Measure.Haar.BoxAveraging
 public import SphereCeti.MeasureTheory.Measure.Haar.NormedSpace
