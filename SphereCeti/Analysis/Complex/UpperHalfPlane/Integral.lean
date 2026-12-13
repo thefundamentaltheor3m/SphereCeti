@@ -58,19 +58,14 @@ open Complex Filter Asymptotics MeasureTheory
 
 namespace UpperHalfPlane
 
-/-- If `F : ℂ → ℂ` is `O(exp(a Im τ))` at `i∞`, then `t ↦ F (t I)` is `O(exp(a t))` as `t → ∞`. -/
+/-- If `F : ℂ → ℂ` is `O(exp(a Im τ))` at `i∞`, then `t ↦ F (t I)` is `O(exp(a t))` as `t → ∞`.
+This is `Asymptotics.IsBigO.resToImagAxis` for a function on `ℂ`, read off the positive axis. -/
 theorem isBigO_mul_I_atTop_of_isBigO {F : ℂ → ℂ} {a : ℝ}
     (hO : (fun τ : ℍ ↦ F τ) =O[atImInfty] fun τ ↦ Real.exp (a * τ.im)) :
     (fun t : ℝ ↦ F (t * Complex.I)) =O[atTop] fun t ↦ Real.exp (a * t) := by
-  have him (t : ℝ) : ((t : ℂ) * Complex.I).im = t := by simp
-  have hcoe {t : ℝ} (ht : 0 < t) : (ofComplex ((t : ℂ) * Complex.I) : ℂ) = t * Complex.I := by
-    rw [ofComplex_apply_of_im_pos (by rwa [him])]
-  have htend : Tendsto (fun t : ℝ ↦ ofComplex ((t : ℂ) * Complex.I)) atTop atImInfty :=
-    tendsto_ofComplex_I_mul_atTop_atImInfty.congr fun t ↦ by rw [mul_comm]
-  refine (hO.comp_tendsto htend).congr' ?_ ?_ <;>
-    filter_upwards [eventually_gt_atTop 0] with t ht
-  · simp only [Function.comp_apply, hcoe ht]
-  · simp only [Function.comp_apply, UpperHalfPlane.im, hcoe ht, him]
+  refine hO.resToImagAxis.congr' ?_ ?_ <;> filter_upwards [eventually_gt_atTop 0] with t ht
+  · rw [resToImagAxis_of_pos _ ht, coe_mk, mul_comm]
+  · simp [ofComplex_apply_of_im_pos, ht]
 
 /-- A function `F : ℂ → ℂ` that is continuous on the upper half-plane and is `O(exp(-c Im τ))`
 at `i∞`, with `0 < c`, has `t ↦ F (t I) t ^ s` integrable on `(a, ∞)` for every `0 < a` and every

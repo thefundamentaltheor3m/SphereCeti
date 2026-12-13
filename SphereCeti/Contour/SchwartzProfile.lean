@@ -12,6 +12,7 @@ public import SphereCeti.Contour.SixPiece
 
 import SphereCeti.Analysis.Complex.UpperHalfPlane.Cone
 import SphereCeti.Analysis.Distribution.SchwartzSpace.Laplace
+import SphereCeti.Contour.Components
 
 /-!
 # Schwartz profiles of six-piece contour components
@@ -31,10 +32,8 @@ every `r ≥ 0`. The `±1` eigencomponents of the E8 and Leech magic functions a
 ## Main statements
 
 * `SphereCeti.Contour.curveIntegral_vertical_expKernel`,
-  `SphereCeti.Contour.curveIntegral_horizontal_expKernel`,
-  `SphereCeti.Contour.verticalRay_expKernel`: the integral of `g(z) exp(πirz)` along a vertical
-  segment, along a horizontal segment and along the vertical ray, as an integral in one real
-  variable.
+  `SphereCeti.Contour.curveIntegral_horizontal_expKernel`: the integral of `g(z) exp(πirz)` along
+  a vertical and along a horizontal segment, as an integral in one real variable.
 * `SphereCeti.Contour.schwartzProfile_eq_contour`,
   `SphereCeti.Contour.schwartzProfileOfIsBigO_eq_contour`: at every `r ≥ 0` the profile is the
   contour component, including the ray coefficient `c` with its sign.
@@ -92,19 +91,6 @@ theorem curveIntegral_horizontal_expKernel (g : ℂ → ℂ) (a b r : ℝ) :
   have hd : (b + I : ℂ) - (a + I) = ((b - a : ℝ) : ℂ) := by push_cast; ring
   rw [expKernel_apply, hz, hd]
   ring_nf
-
-/-- The integral of `g(z) exp(πirz)` along the vertical ray is `i` times the Laplace tail of
-`t ↦ g(ti)` over `(1, ∞)`. -/
-theorem verticalRay_expKernel (g : ℂ → ℂ) (r : ℝ) :
-    verticalRay (expKernel g r) =
-      I * ∫ t in Ioi (1 : ℝ), g (t * I) * cexp (-((π : ℂ) * r) * t) := by
-  rw [verticalRay_def]
-  congr 1
-  refine setIntegral_congr_fun measurableSet_Ioi fun t _ ↦ ?_
-  rw [expKernel_apply]
-  congr 2
-  ring_nf
-  simp
 
 /-! ### The Schwartz profile -/
 
@@ -216,8 +202,11 @@ private theorem central_cusp (F : ℂ → ℂ) (k : ℕ) (r : ℝ) :
 private theorem ray_cusp (F : ℂ → ℂ) (c : ℂ) (r : ℝ) :
     verticalRay (expKernel (fun z ↦ c * F z) r) =
       (c * I) * ∫ t in Ioi (1 : ℝ), F (t * I) * cexp (-((π : ℂ) * r) * t) := by
-  rw [verticalRay_expKernel, ← integral_const_mul, ← integral_const_mul]
+  rw [verticalRay_expKernel_eq, ← integral_const_mul, ← integral_const_mul]
   refine setIntegral_congr_fun measurableSet_Ioi fun t _ ↦ ?_
+  have he : (π : ℂ) * I * r * (t * I) = -((π : ℂ) * r) * t := by
+    linear_combination (π * r * t : ℂ) * I_mul_I
+  rw [he]
   ring
 
 /-- A Schwartz profile of the six-piece contour component with inversion power `k` and ray
