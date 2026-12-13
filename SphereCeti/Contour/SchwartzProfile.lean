@@ -276,7 +276,7 @@ theorem schwartzProfile_eq_contour (k : ℕ) (c : ℂ) (hb : 0 < b) (hM : 0 ≤ 
 
 /-- A Schwartz profile of the six-piece contour component with inversion power `k` and ray
 coefficient `c`, from `F = O(exp(-b Im τ))` at `i∞`. -/
-noncomputable def schwartzProfileOfIsBigO {b : ℝ} (k : ℕ) (c : ℂ) (hb : 0 < b)
+noncomputable def schwartzProfileOfIsBigO (k : ℕ) (c : ℂ) (hb : 0 < b)
     (hF : DifferentiableOn ℂ F {z : ℂ | 0 < z.im})
     (hO : (fun τ : UpperHalfPlane ↦ F τ) =O[UpperHalfPlane.atImInfty]
       fun τ ↦ Real.exp (-b * τ.im)) : 𝓢(ℝ, ℂ) :=
@@ -287,7 +287,7 @@ noncomputable def schwartzProfileOfIsBigO {b : ℝ} (k : ℕ) (c : ℂ) (hb : 0 
 component with kernels `F(-1/(z+1)) (z+1)ᵏ`, `F(-1/(z-1)) (z-1)ᵏ`, `-2 F(-1/z) zᵏ` and
 `c F(z)`. -/
 @[simp]
-theorem schwartzProfileOfIsBigO_eq_contour {b : ℝ} (k : ℕ) (c : ℂ) (hb : 0 < b)
+theorem schwartzProfileOfIsBigO_eq_contour (k : ℕ) (c : ℂ) (hb : 0 < b)
     (hF : DifferentiableOn ℂ F {z : ℂ | 0 < z.im})
     (hO : (fun τ : UpperHalfPlane ↦ F τ) =O[UpperHalfPlane.atImInfty]
       fun τ ↦ Real.exp (-b * τ.im)) {r : ℝ} (hr : 0 ≤ r) :
@@ -299,7 +299,7 @@ theorem schwartzProfileOfIsBigO_eq_contour {b : ℝ} (k : ℕ) (c : ℂ) (hb : 0
   schwartzProfile_eq_contour _ _ _ _ _ _ hr
 
 /-- Composed with a squared norm, the profile evaluates to the contour component by `simp`. -/
-example {E : Type*} [SeminormedAddCommGroup E] {b : ℝ} (hb : 0 < b)
+example {E : Type*} [SeminormedAddCommGroup E] (hb : 0 < b)
     (hF : DifferentiableOn ℂ F {z : ℂ | 0 < z.im})
     (hO : (fun τ : UpperHalfPlane ↦ F τ) =O[UpperHalfPlane.atImInfty]
       fun τ ↦ Real.exp (-b * τ.im)) (x : E) :
