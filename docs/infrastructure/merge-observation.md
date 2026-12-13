@@ -167,6 +167,9 @@ expected-head condition; an old observation file cannot authorize a merge.
 `merge_observation.Reader` is the only API reader of observation, auto-approval and the
 controller. It makes fixed-repository GETs and one fixed read-only GraphQL query (`GATES`: GitHub's
 review decision and review threads for one PR, which the controller reads for a merge candidate).
+For a merge candidate, the controller also reads through it the status checks that `main`'s rules
+require and what the head reports for them (`Reader.required_checks`;
+[halt #301](merge-controller.md#required-status-checks-halt-301)).
 It tries each read at most three times. Runs [48644672514](https://github.com/thefundamentaltheor3m/SphereCeti/actions/runs/48644672514)
 and [48646342637](https://github.com/thefundamentaltheor3m/SphereCeti/actions/runs/48646342637)
 showed why: a single failed or byte-different re-read refused an eligible PR without naming the
@@ -195,6 +198,8 @@ raises `Changed`, and the message names it: `changed: <fact>: <old> → <new>`.
 | `main` | `commits/main` | SHA |
 | `file list` | `pulls/N/files` | filename, status and previous filename of each file, in order |
 | `trusted status trusted-build`, `trusted status trusted-scope`, `trusted status trusted-merge` | `commits/<head>/statuses` | the newest status per trusted context, as `latest_statuses` picks it: ID, state, description (the tooling and tested-tree attestations), URL, target URL (run ID and attempt), creator, creation time |
+| `required status <context>` | `commits/<head>/statuses`, once the rules for `main` are read | the newest status of each required context that is not a trusted one: ID, state, creator, creation time |
+| `required check runs <context>` | `commits/<head>/check-runs?check_name=<context>&filter=all`, one listing per required context | every check run of that name: ID, name, head SHA, status, conclusion, App ID |
 | `run <id>` | `actions/runs/<id>` | the attested fields: ID, attempt, workflow ID and path, event, status, conclusion, head SHA and branch, run name, repository, head repository, PR associations, creation time |
 | `run <id> attempt <n> jobs` | the attempt's jobs | ID, name, run, attempt, status, conclusion, start and end |
 | `sphereceti comments on #N` | `issues/N/comments` | each comment with a review-record or contest marker, or a line starting `/sphereceti` or `@sphereceti` (contests and halt acknowledgements): ID, body digest, author ID and type, App ID, association, location, creation and edit times |
@@ -203,11 +208,12 @@ raises `Changed`, and the message names it: `changed: <fact>: <old> → <new>`.
 | `compare <a>...<b>`, `commit <sha>`, `tree <sha>` | ancestry and carry-over reads | status and merge base; tree and parents; the tree entries' digest |
 | `main activity` | `activity` | the last update of main (a diagnostic) |
 | `halt issues` | issues authored by `github-actions[bot]` | each halt issue's number, creation time and marker |
-| `repository settings`, `branch main`, `rules on main`, `rulesets`, `ruleset <id>` | setup reads | the squash setting and its visibility; protection summary; effective rules; listing; detail with enforcement, target, rules, bypass actors and the reader's bypass view |
+| `repository settings`, `branch main`, `rules on main`, `rulesets`, `ruleset <id>` | setup reads; the controller's required-check reads also read `rules on main` | the squash setting and its visibility; protection summary; effective rules; listing; detail with enforcement, target, rules, bypass actors and the reader's bypass view |
 | `open PRs` | the sweep listing | PR numbers |
 
 Nothing else in a response is a fact. That includes labels, `updated_at`, counters and URLs, an
-open PR's `merge_commit_sha`, other status contexts, COMMENTED reviews, unrelated comments, other
+open PR's `merge_commit_sha`, status contexts that are neither trusted nor required, check runs of
+other names (they are never read), COMMENTED reviews, unrelated comments, other
 bot issues and PRs, the repository's `pushed_at`, a ruleset's `updated_at`, and main's commit inside
 `branches/main`. A response without an extractor is one whole-response fact. A re-read that the
 parsing rejects counts as a change. Readers created without `decision=True`, such as the lifecycle

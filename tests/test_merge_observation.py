@@ -15,7 +15,7 @@ from sphereceti.config import parse_policy, parse_project, resource_text
 from sphereceti.merge_checks import assess_checks, parse_checks, WORKFLOW
 from sphereceti import controller_halt
 from sphereceti.merge_observation import (GATES, LONGEST_WAIT, Changed, Reader, Unreadable, decide, decision_facts,
-                                          observe, relevant_comment)
+                                          observe, relevant_comment, required_contexts)
 from sphereceti.review_post import GitHub, ReadFailure
 from sphereceti.review_records import RecordError, assess_records
 from test_review_records import result, comment, REPO
@@ -488,6 +488,83 @@ class FactTests(unittest.TestCase):
         with self.assertRaises(Changed) as raised:
             self.revalidated('branches/main/protection',{'url':'u','x':1},{'url':'u','x':2})
         self.assertEqual(raised.exception.reason,'changed: response branches/main/protection: x: 1 → 2')
+
+
+class RequiredCheckReadTests(unittest.TestCase):
+    """Halt #301: the checks main's rules require, read through the decision reader by name."""
+    HEAD='2'*40
+
+    def run_page(self,*runs):return [{'total_count':len(runs),'check_runs':list(runs)}]
+
+    def build(self,**change):
+        return {'id':5,'name':'build','head_sha':self.HEAD,'status':'completed','conclusion':'success',
+                'app':{'id':15368,'slug':'github-actions'},'html_url':'h','started_at':'a','output':{'title':'x'},**change}
+
+    def test_the_rules_each_required_name_and_the_statuses_are_read(self):
+        _,effective,_,_=live_rules()
+        effective[0][3]['parameters']['required_status_checks'].append({'context':'CI / lint'})
+        status={'id':9,'context':'CI / lint','state':'pending','creator':{'id':42,'type':'Bot'}}
+        answers={f'repos/{REPO}/rules/branches/main?per_page=100':effective,
+                 f'repos/{REPO}/commits/{self.HEAD}/check-runs?check_name=build&filter=all&per_page=100':self.run_page(self.build()),
+                 f'repos/{REPO}/commits/{self.HEAD}/check-runs?check_name=CI%20%2F%20lint&filter=all&per_page=100':self.run_page(),
+                 f'repos/{REPO}/commits/{self.HEAD}/statuses?per_page=100':[[status]]}
+        client=Reader(REPO,decision=True)
+        with patch.object(GitHub,'call',side_effect=lambda endpoint,**kw:deepcopy(answers[endpoint])) as api:
+            found=client.required_checks(self.HEAD)
+        self.assertEqual([c.args[0] for c in api.call_args_list],list(answers))
+        self.assertTrue(all(c.kwargs['paginate'] for c in api.call_args_list))
+        self.assertEqual(found['required'],[{'context':'build','integration_id':15368},{'context':'CI / lint','integration_id':None}])
+        self.assertEqual((found['check_runs']['build'][0]['id'],found['check_runs']['CI / lint'],found['statuses']),
+                         (5,[],[status]))
+        self.assertEqual(client.required,('build','CI / lint'))
+        facts=client.facts()
+        self.assertEqual(facts['required check runs build'],[{'id':5,'name':'build','head_sha':self.HEAD,'status':'completed',
+                                                              'conclusion':'success','app':15368}])
+        self.assertEqual((facts['required check runs CI / lint'],facts['required status CI / lint']['state'],
+                          facts['required status build']),([],'pending',None))
+        # Rules that require nothing: no check-run or status read at all.
+        _,effective,_,_=live_rules();effective[0].pop(3)
+        with patch.object(GitHub,'call',return_value=effective) as api:
+            self.assertEqual(Reader(REPO,decision=True).required_checks(self.HEAD),{'required':[],'check_runs':{},'statuses':[]})
+        self.assertEqual(api.call_count,1)
+
+    def test_malformed_rules_and_truncated_check_runs_raise(self):
+        rule=lambda entries:[{'type':'required_status_checks','parameters':{'required_status_checks':entries}}]
+        for entries in (None,[{'integration_id':15368}],[{'context':''}],[{'context':'build','integration_id':'15368'}],['build']):
+            with self.subTest(entries=entries),self.assertRaises(RecordError):required_contexts(rule(entries))
+        self.assertEqual(required_contexts(rule([{'context':'build'},{'context':'build','integration_id':None}])),
+                         [{'context':'build','integration_id':None}])
+        _,effective,_,_=live_rules()
+        for page in ([{'total_count':2,'check_runs':[self.build()]}],[{'check_runs':[self.build()]}],
+                     self.run_page(self.build(),self.build()),[]):
+            with self.subTest(page=str(page)[:50]),self.assertRaises(RecordError):
+                with patch.object(GitHub,'call',side_effect=[effective,page]):Reader(REPO).required_checks(self.HEAD)
+
+    def test_check_run_and_required_status_facts(self):
+        listing=f'commits/{self.HEAD}/check-runs?check_name=build&filter=all&per_page=100'
+        facts=FactTests.revalidated
+        # A field the gate never reads is no fact; a re-run, a new conclusion or another App is.
+        facts(self,listing,self.run_page(self.build()),self.run_page(self.build(html_url='x',started_at='b',output={})),
+              paginate=True)
+        for moved in (self.run_page(self.build(),self.build(id=6,status='queued',conclusion=None)),
+                      self.run_page(self.build(conclusion='failure')),self.run_page(self.build(app={'id':1}))):
+            with self.subTest(moved=str(moved)[:60]),self.assertRaises(Changed) as raised:
+                facts(self,listing,self.run_page(self.build()),moved,paginate=True)
+            self.assertTrue(raised.exception.reason.startswith('changed: required check runs build: '),raised.exception.reason)
+        with self.assertRaises(Changed) as raised:facts(self,listing,self.run_page(self.build()),[{'message':'x'}],paginate=True)
+        self.assertIn('readable → unreadable',raised.exception.reason)
+        # The statuses read carries a required context's newest status only once the rules name it.
+        statuses=f'repos/{REPO}/commits/{self.HEAD}/statuses?per_page=100'
+        status={'id':9,'context':'build','state':'pending','creator':{'id':42,'type':'Bot'},'created_at':'a'}
+        other={**status,'id':10,'context':'ci/other','state':'failure'}
+        self.assertNotIn('required status build',decision_facts(REPO,statuses,None,[[status]]))
+        found=decision_facts(REPO,statuses,None,[[status,other]],required=('build','trusted-build'))
+        self.assertEqual(found['required status build'],{'id':9,'state':'pending','created_at':'a',
+                                                         'creator':{'id':42,'type':'Bot'}})
+        self.assertNotIn('required status trusted-build',found)  # A trusted context is a fact already.
+        self.assertFalse(any('ci/other' in name for name in found))
+        newer=decision_facts(REPO,statuses,None,[[status,{**status,'id':11,'state':'success'}]],required=('build',))
+        self.assertEqual(newer['required status build']['state'],'success')
 
 
 def live_rules():

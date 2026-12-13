@@ -168,6 +168,9 @@ class Reader(GitHub):
         self.repository, self.decision = repository, decision
         self.sleep, self.clock = sleep or time.sleep, clock or time.time
         self.reads, self.failures = [], [] if log is None else log
+        # The status contexts main's rules require, once required_checks has read them: the statuses
+        # read then also carries a `required status <context>` fact for each (decision_facts).
+        self.required = ()
 
     def call(self, endpoint, *, payload=None, paginate=False):
         if payload is not None or (endpoint != f'repos/{self.repository}' and
@@ -224,7 +227,7 @@ class Reader(GitHub):
         """The facts one response carries: decision_facts, or the whole response for other readers."""
         if self.decision:
             try:
-                return decision_facts(self.repository, endpoint, payload, value)
+                return decision_facts(self.repository, endpoint, payload, value, required=self.required)
             except (RecordError, ValueError, KeyError, TypeError, AttributeError):
                 pass  # The decision rejected this shape as well; compare the whole response.
         return {f'response {self.label(endpoint, payload)}': value}
@@ -249,7 +252,7 @@ class Reader(GitHub):
             old = self.extract(endpoint, payload, value)
             if self.decision:
                 try:
-                    new = decision_facts(self.repository, endpoint, payload, fresh)
+                    new = decision_facts(self.repository, endpoint, payload, fresh, required=self.required)
                 except (RecordError, ValueError, KeyError, TypeError, AttributeError) as error:
                     if not any(name.startswith('response ') for name in old):
                         changes.append((self.label(endpoint, payload), 'readable', f'unreadable ({error})'))
@@ -271,6 +274,25 @@ class Reader(GitHub):
         pages = self.call(f'repos/{self.repository}/actions/runs/{rid}/attempts/{attempt}/jobs?per_page=100', paginate=True)
         return job_inventory(pages)
 
+    def required_checks(self, head, branch='main'):
+        """The status checks that the effective rules on `branch` require, and what `head` reports
+        for them: {'required': required_contexts, 'check_runs': {context: check runs of that name},
+        'statuses': the head's commit statuses}.
+
+        Halt #301: GitHub refused #126 because the required `build` had never run on its head. Each
+        read is retained like any other, so it is retried and revalidated, and its facts are compared:
+        the rules, one check-run listing per required name, and the statuses of required contexts.
+        """
+        from .merge_activation import pages  # merge_activation imports this module
+        rules = pages(self.call(f'repos/{self.repository}/rules/branches/{quote(branch, safe="")}?per_page=100',
+                                paginate=True), 'branch-rules')
+        required = required_contexts(rules)
+        names = tuple(dict.fromkeys(c['context'] for c in required))
+        self.required = tuple(dict.fromkeys((*self.required, *names)))
+        runs = {name: check_run_inventory(self.call(check_runs_endpoint(self.repository, head, name), paginate=True))
+                for name in names}
+        return {'required': required, 'check_runs': runs, 'statuses': self.statuses(head) if names else []}
+
 
 def status_inventory(pages):
     if not isinstance(pages, list) or not pages or any(not isinstance(p, list) for p in pages):
@@ -288,6 +310,52 @@ def job_inventory(pages):
             len({j['id'] for j in jobs}) != len(jobs)):
         raise RecordError('truncated or duplicate job inventory')
     return jobs
+
+
+def required_contexts(rules):
+    """[{'context', 'integration_id' or None}] of every required_status_checks rule among the effective
+    rules for a branch (each row as GitHub lists it); a malformed rule or entry raises."""
+    found = []
+    for rule in rules:
+        if not isinstance(rule, dict):
+            raise RecordError('invalid branch-rules inventory')
+        if rule.get('type') != 'required_status_checks':
+            continue
+        entries = (rule.get('parameters') or {}).get('required_status_checks')
+        if not isinstance(entries, list) or any(
+                not isinstance(e, dict) or not isinstance(e.get('context'), str) or not e['context'] or
+                not (e.get('integration_id') is None or type(e['integration_id']) is int) for e in entries):
+            raise RecordError('invalid required status checks')
+        found += [{'context': e['context'], 'integration_id': e.get('integration_id')} for e in entries]
+    return [dict(c) for c in dict.fromkeys(tuple(sorted(c.items())) for c in found)]
+
+
+def check_runs_endpoint(repository, head, name):
+    """The check runs of one name on one head, every attempt (`filter=all`): one listing per required
+    check, so its facts are exactly that check's runs and an unrelated job's progress is no fact."""
+    return f"repos/{repository}/commits/{head}/check-runs?check_name={quote(name, safe='')}&filter=all&per_page=100"
+
+
+def check_run_inventory(pages):
+    if not isinstance(pages, list) or not pages or any(not isinstance(p, dict) or
+            not isinstance(p.get('check_runs'), list) or type(p.get('total_count')) is not int for p in pages):
+        raise RecordError('incomplete check-run pages')
+    runs = [r for p in pages for r in p['check_runs']]
+    if (any(p['total_count'] != len(runs) for p in pages) or
+            any(not isinstance(r, dict) or type(r.get('id')) is not int for r in runs) or
+            len({r['id'] for r in runs}) != len(runs)):
+        raise RecordError('truncated or duplicate check-run inventory')
+    return runs
+
+
+def newest_statuses(statuses, contexts):
+    """{context: its newest commit status (highest ID)} for these contexts, validated as latest_statuses."""
+    latest_statuses(statuses)
+    newest = {}
+    for status in statuses:
+        if status['context'] in contexts and status['id'] > newest.get(status['context'], {}).get('id', 0):
+            newest[status['context']] = status
+    return newest
 
 
 def review_gates(value, number):
@@ -350,6 +418,23 @@ def status_facts(pages):
             {**{k: latest[name].get(k) for k in keep},
              'creator': {k: (latest[name].get('creator') or {}).get(k) for k in ('id', 'type')}}
             for name in (*CONTEXTS, MERGE_CONTEXT)}
+
+
+def required_status_facts(pages, required):
+    """The newest status of each ruleset-required context that is not a trusted one (those are facts
+    already): what the required-check gate reads from the statuses (merge_controller.required_states)."""
+    newest = newest_statuses(status_inventory(pages), required)
+    return {f'required status {name}': None if name not in newest else
+            {**{k: newest[name].get(k) for k in ('id', 'state', 'created_at')},
+             'creator': {k: (newest[name].get('creator') or {}).get(k) for k in ('id', 'type')}}
+            for name in required if name not in (*CONTEXTS, MERGE_CONTEXT)}
+
+
+def check_run_facts(pages):
+    """Each check run of the listed name: what the required-check gate reads (merge_controller.required_states)."""
+    return [{**{k: r.get(k) for k in ('id', 'name', 'head_sha', 'status', 'conclusion')},
+             'app': (r.get('app') or {}).get('id') if isinstance(r.get('app'), dict) else r.get('app')}
+            for r in sorted(check_run_inventory(pages), key=lambda r: r['id'])]
 
 
 RUN_FIELDS = ('id', 'run_attempt', 'workflow_id', 'path', 'event', 'status', 'conclusion', 'head_sha',
@@ -423,6 +508,7 @@ def gate_facts(number, value):
 
 
 SHORT = lambda sha: sha[:12]
+STATUSES = r'/commits/[0-9a-f]{40}/statuses\?per_page=100'
 EXTRACTORS = (
     (r'', lambda r, m, v: {'repository settings': {'full_name': v.get('full_name'),
                                                   'squash_visible': 'allow_squash_merge' in v,
@@ -433,7 +519,9 @@ EXTRACTORS = (
     (r'/pulls\?state=open&base=main&per_page=100',
      lambda r, m, v: {'open PRs': sorted(p['number'] for p in rows(v, 'sweep'))}),
     (r'/commits/(?P<ref>[^/?]+)', lambda r, m, v: {unquote(m['ref']): v['sha']}),
-    (r'/commits/[0-9a-f]{40}/statuses\?per_page=100', lambda r, m, v: status_facts(v)),
+    (STATUSES, lambda r, m, v: status_facts(v)),
+    (r'/commits/[0-9a-f]{40}/check-runs\?check_name=(?P<name>[^&]+)&filter=all&per_page=100',
+     lambda r, m, v: {f"required check runs {unquote(m['name'])}": check_run_facts(v)}),
     (r'/actions/runs/(?P<id>[1-9][0-9]*)', lambda r, m, v: run_facts(m['id'], v)),
     (r'/actions/runs/(?P<id>[1-9][0-9]*)/attempts/(?P<a>[1-9][0-9]*)/jobs\?per_page=100',
      lambda r, m, v: {f"run {m['id']} attempt {m['a']} jobs": [
@@ -465,9 +553,11 @@ EXTRACTORS = (
 )
 
 
-def decision_facts(repository, endpoint, payload, value):
+def decision_facts(repository, endpoint, payload, value, *, required=()):
     """{fact name: value} for one response; see EXTRACTORS. Malformed responses raise, as they do
-    for the decision; a response without an extractor is one fact holding the whole response."""
+    for the decision; a response without an extractor is one fact holding the whole response.
+    `required` names the status contexts main's rules require (Reader.required_checks): a statuses
+    read then also carries `required status <context>` for each one that is not a trusted context."""
     if endpoint == 'graphql' and payload is not None and payload.get('query') == GATES:
         return gate_facts(payload['variables']['number'], value)
     prefix = f'repos/{repository}'
@@ -476,7 +566,10 @@ def decision_facts(repository, endpoint, payload, value):
         for pattern, extract in EXTRACTORS:
             match = re.fullmatch(pattern, rest)
             if match:
-                return extract(repository, match, value)
+                facts = extract(repository, match, value)
+                if required and pattern == STATUSES:
+                    facts.update(required_status_facts(value, required))
+                return facts
     return {f"response {endpoint.removeprefix(prefix).lstrip('/') or 'repository'}": value}
 
 

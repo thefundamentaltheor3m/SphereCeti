@@ -141,6 +141,7 @@ Anything else is fixed before going on.
 - it has a current, complete 10/10 official review by an authorized reviewer other than its author;
 - it has the formal APPROVE of an opted-in maintainer (all authorized reviewers are opted in);
 - its trusted run (`trusted-build`, `trusted-scope`, `trusted-merge`) attests current main;
+- the ordinary CI's `build`, which the ruleset requires, has succeeded on its head;
 - its head contains current main.
 
 Find one, read-only:
@@ -191,6 +192,10 @@ gh api repos/thefundamentaltheor3m/SphereCeti/commits/main --jq .sha            
 
 **Not a proof:**
 - `probe_timeout`: main did not move within 20 minutes, and no PUT was sent. Repeat.
+- `rejected_waiting` or `rejected_blocked`: GitHub refused while `build` (or another required check)
+  was missing, pending or failing on B's head, so the race was not tested. Nothing halts; once
+  `build` has passed on B's head, repeat. Before the hold, the same cause shows as `waiting` or
+  `blocked` ([halt #301](merge-controller.md#required-status-checks-halt-301)).
 - B merged: enforcement is absent. Revert B, keep the schedule off, and investigate.
 - `rejected_unexpected` (for example a 403, or a missing approval): the race was not tested. This
   also opens a halt issue; after fixing the cause, a maintainer comments

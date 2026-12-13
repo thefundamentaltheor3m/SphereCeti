@@ -124,6 +124,10 @@ A PR is eligible only when every item holds:
 - **Formal approval:** an opted-in maintainer (`approving_reviewers`), not the PR author, has a latest review
   of APPROVE on the exact head (`commit_id`). The maintainer has a maintainer association. No
   reviewer has an outstanding change request. Comments do not change a reviewer's state.
+- **Ruleset-required checks:** for a PR that passes everything above, every status check that the
+  rules for `main` require (today only `build`, from the GitHub Actions App) must have succeeded on
+  the exact head. A missing or pending check leaves the PR `waiting`, and a failed one leaves it
+  `blocked` ([required status checks](#required-status-checks-halt-301)).
 - **GitHub's review gates:** for a PR that passes everything above, one fixed read-only GraphQL
   query (`merge_observation.GATES`) reads GitHub's own `reviewDecision` and review threads at the
   exact head. The decision must be `APPROVED` and no thread may be unresolved. The ruleset requires
@@ -134,6 +138,58 @@ A PR is eligible only when every item holds:
 An all-green record without the formal review, as `sphereceti review --no-approve` posts it, leaves
 the PR open with `no qualifying approval`. A formal approval without the decision's evidence does
 not merge either. An eligible PR gets exactly one squash-merge PUT whose `sha` is the reviewed head.
+
+### Required status checks (halt #301)
+
+On 2026-12-13, run [49067183737](https://github.com/thefundamentaltheor3m/SphereCeti/actions/runs/49067183737)
+tried to merge #126 at `00f0f3b`. GitHub refused the PUT with HTTP 405 `Repository rule violations
+found`. The controller classified the refusal as `rejected_unexpected` and opened halt
+[#301](https://github.com/thefundamentaltheor3m/SphereCeti/issues/301). The cause: ruleset 21449770
+requires the status check `build`, and no `ci.yml` run had ever been created for that head. GitHub
+had dropped the `pull_request` event while the PR's old base branch was being deleted. The trusted
+checks were green and the PR was approved, so nothing in the decision noticed. A maintainer
+acknowledged the halt and closed and reopened #126, which started `ci.yml` on the same head.
+
+The controller now never sends a PUT while a status check that the ruleset requires is missing,
+pending or failing on the PR head.
+
+- **Reads.** For a PR that would otherwise merge, the decision reader (`Reader.required_checks`)
+  reads the effective rules for `main` (`rules/branches/main`, as setup does). It takes every context
+  of their `required_status_checks` rules, with its `integration_id`. For each context it lists the
+  check runs of that name on the exact head (`commits/<head>/check-runs?check_name=<context>&filter=all`),
+  and it reads the head's commit statuses. These are ordinary reads: retried, read again by the
+  final check, and compared as the decision facts `rules on main`, `required check runs <context>`
+  and `required status <context>` ([table](merge-observation.md#reads-retries-and-decision-facts)).
+  So a check that starts or finishes between the first observation and the PUT is a `changed` fact.
+- **The latest per name.** Two reports count: the newest check run of that name on the head, and
+  the newest commit status of that context. The newest check run is the one with the highest ID,
+  so a re-run decides. When the rule names an integration, only check runs from that App count.
+  GitHub's REST API does not name a status's App, so a status counts whoever posted it. When both
+  reports exist, both must pass.
+- **States.**
+
+  | The head reports | PR state | Reason |
+  |---|---|---|
+  | no check run and no status of that name | `waiting` | `required check "build" has no run on 00f0f3b; push a commit or close and reopen the PR to start it` |
+  | queued, in progress or pending | `waiting` | `required check "build" is queued on 00f0f3b` |
+  | a conclusion other than success: failure, cancelled, timed out, skipped or neutral; or a status `failure` or `error` | `blocked` | `required check "build" concluded failure on 00f0f3b` |
+  | success | on to GitHub's review gates and the PUT | |
+
+  `waiting` is not terminal. No PUT is sent and nothing halts, the run state stays `completed`, and
+  the next run decides again. `blocked` is terminal for this head, like a failing trusted build.
+  Only `success` passes: GitHub would also accept `skipped` and `neutral`, but the controller does
+  not. The result lists each check's `state`, `observed` status or conclusion, and check-run and
+  status IDs under `required_checks`. GitHub's review gates are read only after every required
+  check has passed.
+- **Following the ruleset.** The checks are exactly those the rules require. The trusted contexts
+  (`trusted-build`, `trusted-scope`, `trusted-merge`) stay with the trusted-check logic above. They
+  are gated here too only if the ruleset ever lists them.
+- **After a refusal.** GitHub may still refuse with HTTP 405 `Repository rule violations found`. The
+  controller then reads the required checks again before classifying the refusal. If one is missing,
+  pending or failing at that moment, the refusal is `rejected_waiting` or `rejected_blocked` (run
+  state `rejected`), with the same `reasons`, and nothing halts. If all of them succeed, or the
+  re-read itself fails (`required_checks_error`), the refusal stays `rejected_unexpected` and halts
+  as before.
 
 ### Per-PR actions: stale build versus stale review
 
@@ -154,7 +210,11 @@ Each candidate gets one action, in `merge-control` results (`action`, `state`, `
    with an older main, or (with those) a scope verdict made under that older tooling.
 6. **`blocked`:** a misbound or failed build (another PR's binding, a tested tree other than the
    merge of current main and the head), an unmergeable PR, or no qualifying formal approval.
-7. **`merge`:** everything is current and the formal approval qualifies.
+7. **`waiting`** or **`blocked`:** a status check that the ruleset requires is missing or pending
+   on the exact head (`waiting`), or it failed (`blocked`)
+   ([required status checks](#required-status-checks-halt-301)). After that, GitHub's review gates
+   must pass, or the PR is `blocked`.
+8. **`merge`:** everything is current and the formal approval qualifies.
 
 **Option 2: when a review stays valid across main moves.** This is the maintainer's choice. A
 review stays valid when the reviewed change is provably the same and the trusted build and audit
@@ -272,7 +332,12 @@ merged) and `commits/main` (`main_after`, which does not contain the PR's change
 one PUT, and nothing is retried. Without strict, the same PUT would have landed
 `merge(new main, head)`, a tree nobody tested.
 
-**Refusal classification.** A definite HTTP 4xx that leaves the PR open is classified:
+**Refusal classification.** A definite HTTP 4xx that leaves the PR open is classified as below,
+with one exception to `rejected_unexpected`. A ruleset's HTTP 405 `Repository rule violations found`
+while a required status check is missing or pending on the head is `rejected_waiting`, and while
+one failed it is `rejected_blocked`. The controller reads the required checks again right after the
+refusal to tell ([halt #301](#required-status-checks-halt-301)). Both have run state `rejected`,
+report `reasons` and `required_checks`, and open no halt; the next run re-evaluates.
 
 - **`rejected_stale` (run state `rejected`):** an HTTP 405 whose message says the head is not up to
   date, the base branch was modified, or a required status check is missing. This is the expected
@@ -328,6 +393,11 @@ the run, PR, head and HTTP status, and the writer can create no other issue.
 Every applying run, scheduled or dispatched, reads the issues authored by `github-actions[bot]`
 (GET only). While any halt is unacknowledged, setup is not ready, with the reason `merge controller
 halted by an unexpected refusal ...`.
+
+A missing, pending or failing required check never halts. Halt #301 was such a case: `build` had
+never run on #126's head. The decision now waits for that check before any PUT, and a ruleset
+refusal while one is not green is `rejected_waiting` or `rejected_blocked`
+([required status checks](#required-status-checks-halt-301)).
 
 **Acknowledging a halt** is a maintainer action: an unedited comment whose first line is
 `/sphereceti acknowledge-halt`, posted after the halt, by a human in policy `authorized_reviewers`
@@ -568,8 +638,9 @@ read. Either could have caused the first refusal, but the logs do not show which
 - **The PUT.** It is never retried. If its answer is unclear (a timeout, a 5xx, a reset
   connection), the PR is read back with the same retries before anything else. The reconciliation
   (`merged`, `merged_observed`, `unconfirmed`) and the halt after `rejected_unexpected` are
-  unchanged. The race probe's final check is this last fact revalidation; its hold and proof
-  criteria are unchanged.
+  unchanged, except that a ruleset 405 while a required check is not green no longer halts
+  ([halt #301](#required-status-checks-halt-301)). The race probe's final check is this last fact
+  revalidation; its hold and proof criteria are unchanged.
 
 GitHub is the durable lifecycle authority. Restart or duplicate events inspect current PR state;
 local plans/receipts are never replayed as permission. No state branch, archive, persistent queue,
@@ -603,8 +674,18 @@ error recorded, and send no PUT. `Retry-After` is honoured, and a far primary-li
 reported without waiting. Irrelevant edits, between the observations or before the final check,
 still merge. Each decision fact, changed before the final check, blocks with `changed: <fact>`, and
 the fact set must equal the tested one. An unclear PUT is read back with retries, with no second
-PUT. The halt and the race probe work as before. Installed wheel/source tests run diagnostics and
-disabled apply/sweep paths from a foreign cwd against fake GitHub. No test invokes a real merge or
-provider.
+PUT. The halt and the race probe work as before. `RequiredCheckTests` cover halt #301:
+
+- a missing required check (as for #126, from another App, or on another head) waits;
+- a queued, in-progress or pending check waits;
+- a failed, cancelled, timed-out or skipped check blocks, and a newer re-run decides;
+- green checks proceed, and a context the ruleset adds is gated too;
+- a check that starts after the first observation is a changed fact;
+- a ruleset 405 re-reads the checks: not green gives `rejected_waiting` or `rejected_blocked`, while
+  green or unreadable halts;
+- transient read failures are retried, and three failures leave the PR pending.
+
+Installed wheel/source tests run diagnostics and disabled apply/sweep paths from a foreign cwd
+against fake GitHub. No test invokes a real merge or provider.
 
 See [tracking issue #23](https://github.com/thefundamentaltheor3m/SphereCeti/issues/23) for review order, prerequisites and landing status. All infrastructure lands before roadmap #1.

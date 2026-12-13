@@ -23,7 +23,7 @@ from .carry_over import ApiSource, carry
 from .merge_activation import Activation, pages
 from .merge_checks import MERGE_MISSING, MERGE_STALE, TOOLING_ATTESTATION
 from .merge_observation import (ABSENT, NO_RESPONSE, READ_ATTEMPTS, READ_BACKOFF, SECONDARY_LIMIT, SECONDARY_WAIT,
-                                Changed, Unreadable, decision_facts, describe, differences, digest)
+                                Changed, Unreadable, decision_facts, describe, differences, digest, newest_statuses)
 from .merge_observation import Reader, pull
 from .review_records import RecordError
 from .worker_checks import SCOPE_FAILURE, STALE_TOOLING
@@ -354,6 +354,74 @@ def gate_reasons(gates, head):
     return reasons
 
 
+# Halt #301 (2026-12-13, run 49067183737): GitHub refused #126 at 00f0f3b with HTTP 405 `Repository
+# rule violations found`. Ruleset 21449770 requires `build`, and no ci.yml run had ever been created for
+# that head: GitHub dropped the pull_request event while the PR's old base branch was being deleted.
+# The trusted checks were green and the PR was approved, so nothing in the decision noticed.
+RULE_VIOLATIONS = re.compile(r'repository rule violations found', re.I)
+
+
+def required_states(found, head):
+    """Each check that main's rules require, as the exact head reports it (Reader.required_checks):
+    [{'context', 'integration_id', 'state', 'observed', 'check_run', 'status'}].
+
+    Both the newest check run of that name on the head (highest ID, from the required integration when
+    the rule names one) and the newest commit status of that context count. GitHub's REST API does not
+    name a status's App, so a status counts whoever posted it. `state` is `missing` when neither
+    exists; `failed` when either concluded anything but success (a failure, cancellation, timeout,
+    skip, neutral result or error); `pending` when either is still queued, in progress or pending;
+    otherwise `success`. `observed` is that report's conclusion or status.
+    """
+    newest=newest_statuses(found['statuses'],{c['context'] for c in found['required']})
+    states=[]
+    for check in found['required']:
+        name,app=check['context'],check['integration_id']
+        runs=[r for r in found['check_runs'].get(name,[]) if r.get('name')==name and r.get('head_sha')==head and
+              (app is None or (isinstance(r.get('app'),dict) and r['app'].get('id')==app))]
+        run=max(runs,key=lambda r:r['id']) if runs else None
+        status=newest.get(name)
+        reports=[]
+        if run is not None:
+            reports.append(('pending',str(run.get('status'))) if run.get('status')!='completed' else
+                           ('success' if run.get('conclusion')=='success' else 'failed',str(run.get('conclusion'))))
+        if status is not None:
+            state=status.get('state')
+            reports.append(('success' if state=='success' else 'pending' if state=='pending' else 'failed',str(state)))
+        verdict=next((r for kind in ('failed','pending','success') for r in reports if r[0]==kind),('missing',None))
+        states.append({'context':name,'integration_id':app,'state':verdict[0],'observed':verdict[1],
+                       'check_run':run['id'] if run else None,'status':status['id'] if status else None})
+    return states
+
+
+def required_reasons(states, head):
+    """(waiting, failed): the reasons for each required check that is missing or pending on the head,
+    and for each one that concluded anything but success."""
+    sha=head[:7]
+    waiting=[f'required check "{s["context"]}" has no run on {sha}; push a commit or close and reopen the PR to start it'
+             if s['state']=='missing' else f'required check "{s["context"]}" is {s["observed"]} on {sha}'
+             for s in states if s['state'] in ('missing','pending')]
+    failed=[f'required check "{s["context"]}" concluded {s["observed"]} on {sha}' for s in states if s['state']=='failed']
+    return waiting,failed
+
+
+def recheck(backend, head):
+    """After a ruleset's generic HTTP 405, the required checks read again (halt #301): entry fields.
+
+    When one is missing, pending or failing on the head at that moment, the refusal is that check's:
+    `rejected_waiting` or `rejected_blocked`. Nothing landed, the next run decides again, and there is
+    no halt. When every required check succeeds, or the re-read fails, the refusal stays unexpected
+    and halts as before: nothing is assumed.
+    """
+    try: states=required_states(backend.required_checks(head),head)
+    except (RecordError,ValueError,KeyError,TypeError,AttributeError) as error:
+        return {'required_checks_error':str(error) or type(error).__name__}
+    waiting,failed=required_reasons(states,head)
+    if not waiting and not failed: return {'required_checks':states}
+    return {'state':'rejected_blocked' if failed else 'rejected_waiting','required_checks':states,'reasons':failed+waiting,
+            'reason':'GitHub refused while a required check is not green ('+'; '.join(failed+waiting)+'); nothing '
+                     'landed, nothing is retried, and the next run re-evaluates'}
+
+
 def changes(old, new):
     """[(fact, old, new)] between two observations or two setups: each decision fact, then any other
     field of the result. Equal facts give an equal decision, so another differing field fails closed."""
@@ -394,6 +462,10 @@ class Backend:
     def observation(self, number):
         """The auto-approval decision under approved policy (never hypothetical) and a formal approval.
 
+        A PR that would merge also needs every status check main's rules require to have succeeded on
+        its exact head (halt #301): a missing or pending one makes it `waiting`, a failed one
+        `blocked`. Then GitHub's review gates apply (gate_reasons).
+
         `facts` are the decision facts of every read (merge_observation.decision_facts); reconcile
         compares them, never whole responses, between this observation and the next."""
         args=copy(self.args);args.pr=number;args.assume_proof_paths=None
@@ -407,6 +479,16 @@ class Backend:
         approval=formal_approval(reviews,decision['author']['identity'],decision['head'],
                                  self.activation.policy.approving_reviewers,carried)
         action,reasons=classify(decision,approval)
+        checks=None
+        if action=='merge':
+            # Never a PUT while a ruleset-required check is missing, pending or failing on the head.
+            try: checks=required_states(client.required_checks(decision['head'],self.project.default_branch),decision['head'])
+            except Unreadable: raise
+            except RecordError as error: action,reasons='blocked',[f"main's required status checks are unreadable: {error}"]
+            else:
+                waiting,failed=required_reasons(checks,decision['head'])
+                if failed: action,reasons='blocked',failed+waiting
+                elif waiting: action,reasons='waiting',waiting
         if action=='merge':
             try: blocked=gate_reasons(client.gates(number),decision['head'])
             except Unreadable: raise
@@ -421,7 +503,7 @@ class Backend:
                 # Measurement: which review input changed on main since the review, per PR.
                 'review_inputs':{k:inputs.get(k) for k in ('reviewed_at_main','changed_inputs','library_root_only',
                                                          'change_identical','unrelated_changes')},
-                'tested_tree':merge.get('tree'),'head_tree':merge.get('head_tree'),
+                'tested_tree':merge.get('tree'),'head_tree':merge.get('head_tree'),'required_checks':checks,
                 'facts':facts,'fact_digest':digest(facts)}
 
     def refresh(self):
@@ -451,6 +533,10 @@ class Backend:
 
     def main(self):
         return self.reader().call(f'repos/{self.project.repository}/commits/{self.project.default_branch}')['sha']
+
+    def required_checks(self, head):
+        """The checks main's rules require and what `head` reports for them, read afresh with retries."""
+        return self.reader().required_checks(head,self.project.default_branch)
 
     def dispatch_refresh(self, number, head):
         return self.writer.dispatch_refresh(self.activation.checks['workflow_id'],number,head)
@@ -538,6 +624,7 @@ def reconcile(backend, numbers, *, applying=False, probe=None):
         if action!='merge':
             entry={'pr':number,'state':action,'action':action,'reasons':first['reasons']}
             if first.get('review_inputs'): entry['review_inputs']=first['review_inputs']  # Measurement.
+            if first.get('required_checks'): entry['required_checks']=first['required_checks']
             result['results'].append(entry);continue
         if not applying:
             result['results'].append({'pr':number,'state':'would_merge','action':action,'head':first['head']});continue
@@ -606,13 +693,18 @@ def reconcile(backend, numbers, *, applying=False, probe=None):
                          reason='GitHub refused the stale combination; nothing landed; the next run re-evaluates'
                          if stale else 'GitHub refused for another reason; the controller stops and reports, and '
                          'nothing is retried')
+        if (entry['state']=='rejected_unexpected' and rejected.status=='405' and
+                RULE_VIOLATIONS.search(rejected.message) is not None):
+            # A ruleset names no rule in its 405; a required check that is not green at this moment is
+            # this refusal's cause, not a halt (#301).
+            entry.update(recheck(backend,first['head']))
         if entry['state']=='rejected_unexpected':
             # Decision 3: halt every later run until a maintainer acknowledges (controller_halt).
             try: entry['halt_issue']=backend.record_halt(number,first['head'],entry['refusal'])
             except RecordError as error: entry.update(halt_issue=None,halt_error=str(error))
         result['results'].append(entry)
         result['state']=('completed' if merged else 'unconfirmed' if not refused else
-                         'rejected' if entry['state']=='rejected_stale' else 'stopped')
+                         'stopped' if entry['state']=='rejected_unexpected' else 'rejected')
         if probe=='race':
             result['probe'].update(outcome=entry['state'],proof=entry['state']=='rejected_stale',
                                    refusal=entry.get('refusal'))

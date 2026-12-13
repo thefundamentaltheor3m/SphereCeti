@@ -17,6 +17,7 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+from urllib.parse import unquote
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools/project'))
 from sphereceti.auto_approval import auto_approval, glob, proof_paths, pull_files
@@ -27,6 +28,7 @@ from sphereceti.review_post import GitHub
 from sphereceti.review_records import RecordError
 from sphereceti.worker_checks import HUMAN_SCOPE
 from review_fixture import ROOT, automation_policy, commit, git, init
+from ruleset_fixture import GITHUB_ACTIONS_APP, LIVE_EFFECTIVE
 from test_review_records import REPO, comment, result
 
 RUN, AUTHOR, REVIEWER, OTHER = 45184402931, 99, 7, 8
@@ -116,10 +118,19 @@ class Harness:
                      {'id': 137727780321, 'name': 'status', 'run_id': RUN, 'run_attempt': 1, 'head_sha': self.head,
                       'status': 'completed', 'conclusion': 'success',
                       'started_at': '2026-11-23T13:32:13Z', 'completed_at': '2026-11-23T13:32:22Z'}]
-        # Main-only docs-cache jobs that GitHub reports as skipped; no approval decision reads them.
-        self.check_runs = {'total_count': 2, 'check_runs': [
-            {'id': 1, 'name': 'deploy-pages', 'status': 'completed', 'conclusion': 'skipped', 'head_sha': self.head},
-            {'id': 2, 'name': 'publish-cache', 'status': 'completed', 'conclusion': 'skipped', 'head_sha': self.head}]}
+        # Main-only docs-cache jobs that GitHub reports as skipped; no approval decision reads them. The
+        # ordinary CI's `build`, which main's ruleset requires, passed: the controller reads it by name.
+        app = {'id': GITHUB_ACTIONS_APP, 'slug': 'github-actions'}
+        self.check_runs = {'total_count': 3, 'check_runs': [
+            {'id': 1, 'name': 'deploy-pages', 'status': 'completed', 'conclusion': 'skipped', 'head_sha': self.head,
+             'app': app},
+            {'id': 2, 'name': 'publish-cache', 'status': 'completed', 'conclusion': 'skipped', 'head_sha': self.head,
+             'app': app},
+            {'id': 3, 'name': 'build', 'status': 'completed', 'conclusion': 'success', 'head_sha': self.head,
+             'app': app}]}
+        # Main's effective rules, as the live ruleset 21449770 gives them: `build` from GitHub Actions.
+        self.rules = deepcopy(LIVE_EFFECTIVE)
+        self.rules[3]['parameters']['strict_required_status_checks_policy'] = True
         # Repository activity: the merge that last moved main, before the trusted run was created.
         self.activity = [{'id': 51507619776, 'before': 'd' * 40, 'after': self.tooling, 'ref': 'refs/heads/main',
                           'timestamp': '2026-11-23T13:10:09Z', 'activity_type': 'pr_merge'}]
@@ -159,6 +170,12 @@ class Harness:
         assert payload is None and method is None, 'GET only'
         self.calls.append(endpoint)
         prefix = f'repos/{REPO}/'
+        if endpoint.startswith(prefix + f'commits/{self.head}/check-runs?check_name='):
+            # The controller's per-name listing of a required check (merge_observation.check_runs_endpoint).
+            name, rest = endpoint.split('check_name=', 1)[1].split('&', 1)
+            assert rest == 'filter=all&per_page=100', endpoint
+            runs = [r for r in self.check_runs['check_runs'] if r['name'] == unquote(name)]
+            return [{'total_count': len(runs), 'check_runs': deepcopy(runs)}]
         if endpoint.startswith(prefix + 'compare/'):
             # The record's tooling is an ancestor of the advanced main (GitHub's compare shape).
             revision = endpoint.removeprefix(prefix + 'compare/').split('...')[0]
@@ -173,6 +190,7 @@ class Harness:
             f'actions/runs/{RUN}/attempts/1/jobs?per_page=100': [{'total_count': len(self.jobs), 'jobs': self.jobs}],
             f'commits/{self.head}/check-runs?per_page=100': self.check_runs,
             'activity?ref=refs%2Fheads%2Fmain&direction=desc&per_page=1': self.activity,
+            'rules/branches/main?per_page=100': [self.rules],
         }
         return deepcopy(table[endpoint.removeprefix(prefix)])
 

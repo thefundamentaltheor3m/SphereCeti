@@ -929,6 +929,9 @@ class ObservationFactTests(unittest.TestCase):
         self.reviews.append({'id':99,'user':{'id':5,'type':'User'},'state':'COMMENTED','commit_id':h.head,
                              'author_association':'CONTRIBUTOR'})
         h.run['updated_at']='2026-12-10T21:00:00Z'
+        # Another CI job's progress: only the required `build` is read, by name.
+        h.check_runs['check_runs'].append({'id':4,'name':'python-package','status':'in_progress','conclusion':None,
+                                           'head_sha':h.head,'app':{'id':GITHUB_ACTIONS_APP}})
         self.halts.append({**self.halts[1],'number':7,'body':'another bot PR'})
         self.halts[0]['updated_at']='2026-12-10T21:00:00Z'
 
@@ -978,7 +981,13 @@ class ObservationFactTests(unittest.TestCase):
             ('unresolved review threads',lambda:h.threads.append({'isResolved':False})),
             ('halt issues',lambda:self.halts.append({'number':8,'user':{'id':halt_records.BOT_ID,'type':'Bot'},
                                                      'body':new_halt['body'],'created_at':'2026-12-10T21:00:00Z'})),
-            ('sphereceti comments on #5',lambda:self.acks[0].update(updated_at='2026-12-10T21:00:00Z')))
+            ('sphereceti comments on #5',lambda:self.acks[0].update(updated_at='2026-12-10T21:00:00Z')),
+            # Main's required checks (halt #301): the rules, the `build` check runs and a `build` status.
+            ('rules on main',lambda:h.rules[3]['parameters'].update(do_not_enforce_on_create=True)),
+            ('required check runs build',lambda:next(r for r in h.check_runs['check_runs']
+                                                     if r['name']=='build').update(conclusion='failure')),
+            ('required status build',lambda:h.statuses.append({**h.statuses[0],'id':h.statuses[0]['id']+10**6,
+                                                                'context':'build','state':'success'})))
 
     def test_each_decision_fact_change_blocks_with_its_name(self):
         for fact,edit in self.decision_facts():
@@ -1085,3 +1094,175 @@ class ObservationFactTests(unittest.TestCase):
             'final_check':{'action':'merge','main':h.tooling,'tested_tree':git(h.repo,'rev-parse',h.head+'^{tree}'),'head':h.head},
             'main_moved_to':moved,'refusal':{'status':'405','message':'Head branch is not up to date with the base branch'}})
         self.assertEqual((result['state'],len(self.puts(writer)),self.sleeps),('rejected',1,[15,15]))
+
+
+MISSING='required check "build" has no run on {sha}; push a commit or close and reopen the PR to start it'
+
+
+class RequiredCheckTests(unittest.TestCase):
+    """Halt #301 (run 49067183737): GitHub refused #126 at 00f0f3b with HTTP 405 `Repository rule
+    violations found`. Ruleset 21449770 requires `build`, and no ci.yml run had ever been created for
+    that head; the trusted checks were green and the PR approved, so the decision noticed nothing.
+    The real decision through Backend, as in ObservationFactTests."""
+    setUp,merged,reconcile,puts=(ObservationFactTests.setUp,ObservationFactTests.merged,
+                                 ObservationFactTests.reconcile,ObservationFactTests.puts)
+
+    def build(self):return next(r for r in self.h.check_runs['check_runs'] if r['name']=='build')
+
+    def drop_build(self):
+        self.h.check_runs['check_runs']=[r for r in self.h.check_runs['check_runs'] if r['name']!='build']
+
+    def status(self,context,state,offset=1):
+        s=self.h.statuses[0]
+        return {**s,'id':s['id']+10**6+offset,'context':context,'state':state,'description':'CI'}
+
+    def assert_not_attempted(self,result,writer,state,reasons):
+        [item]=result['results']
+        self.assertEqual((result['state'],item['state'],item['reasons']),('completed',state,reasons),item)
+        self.assertEqual(writer.requests,[]);self.assertFalse(result['merge_attempted'])  # No PUT, no halt issue.
+        self.assertNotIn('graphql',self.h.calls)  # GitHub's review gates are read only for a PR that would merge.
+        return item
+
+    def test_a_missing_required_check_waits_and_never_halts(self):
+        cases=(('no build run at all (#126)',self.drop_build),
+               ('a build run from another App',lambda:self.build()['app'].update(id=99)),
+               ('a build run on another head',lambda:self.build().update(head_sha='4'*40)))
+        for name,edit in cases:
+            with self.subTest(name):
+                self.setUp();edit()
+                result,writer,_=self.reconcile()
+                item=self.assert_not_attempted(result,writer,'waiting',[MISSING.format(sha=self.h.head[:7])])
+                self.assertEqual(item['required_checks'],[{'context':'build','integration_id':GITHUB_ACTIONS_APP,
+                                                           'state':'missing','observed':None,'check_run':None,'status':None}])
+
+    def test_a_pending_required_check_waits(self):
+        for name,edit,observed in (('queued',lambda:self.build().update(status='queued',conclusion=None),'queued'),
+                                   ('in progress',lambda:self.build().update(status='in_progress',conclusion=None),'in_progress'),
+                                   ('a pending commit status',lambda:self.h.statuses.append(self.status('build','pending')),
+                                    'pending')):
+            with self.subTest(name):
+                self.setUp();edit()
+                result,writer,_=self.reconcile()
+                self.assert_not_attempted(result,writer,'waiting',[f'required check "build" is {observed} on {self.h.head[:7]}'])
+
+    def test_a_failed_required_check_blocks_without_a_halt(self):
+        concluded=lambda conclusion:[f'required check "build" concluded {conclusion} on {self.h.head[:7]}']
+        for conclusion in ('failure','cancelled','timed_out','skipped'):
+            with self.subTest(conclusion=conclusion):
+                self.setUp();self.build().update(conclusion=conclusion)
+                result,writer,_=self.reconcile()
+                self.assert_not_attempted(result,writer,'blocked',concluded(conclusion))
+        # A newer re-run decides, whichever way it went; a commit status of the same name counts too.
+        self.setUp();self.build().update(conclusion='failure')
+        self.h.check_runs['check_runs'].append({**self.build(),'id':9,'conclusion':'success'})
+        result,writer,_=self.reconcile()
+        self.assertEqual(result['results'][0]['state'],'merged');self.assertEqual(len(self.puts(writer)),1)
+        self.setUp();self.h.check_runs['check_runs'].append({**self.build(),'id':9,'conclusion':'failure'})
+        result,writer,_=self.reconcile()
+        self.assert_not_attempted(result,writer,'blocked',concluded('failure'))
+        self.setUp();self.h.statuses.append(self.status('build','error'))
+        result,writer,_=self.reconcile()
+        self.assert_not_attempted(result,writer,'blocked',concluded('error'))
+
+    def test_all_required_checks_green_proceed_and_the_ruleset_decides_which(self):
+        result,writer,backend=self.reconcile()
+        self.assertEqual(result['results'],[{'pr':1,'head':self.h.head,'state':'merged','merge_commit':M}])
+        self.assertEqual(len(self.puts(writer)),1)
+        first=f'commits/{self.h.head}/check-runs?check_name=build&filter=all&per_page=100'
+        for read in ('rules/branches/main?per_page=100',first):
+            # Read for the decision and again by each later observation and the final check.
+            self.assertGreaterEqual(self.h.calls.count(f'repos/{REPO}/{read}'),3,read)
+        # The ruleset, not the controller, names the checks: a trusted context it lists is gated too, and
+        # a context it requires from any producer can be a commit status.
+        for listed,extra,state,reason in (
+                ([{'context':'trusted-build','integration_id':GITHUB_ACTIONS_APP}],None,'merged',None),
+                ([{'context':'ci/lint'}],'success','merged',None),
+                ([{'context':'ci/lint'}],None,'waiting',MISSING.replace('build','ci/lint')),
+                ([{'context':'ci/lint'}],'failure','blocked','required check "ci/lint" concluded failure on {sha}')):
+            with self.subTest(listed=listed,extra=extra):
+                self.setUp()
+                if extra:self.h.statuses.append(self.status('ci/lint',extra))
+                self.h.rules[3]['parameters']['required_status_checks']+=listed
+                result,writer,_=self.reconcile()
+                if state=='merged':
+                    self.assertEqual(result['results'][0]['state'],'merged');self.assertEqual(len(self.puts(writer)),1)
+                else:self.assert_not_attempted(result,writer,state,[reason.format(sha=self.h.head[:7])])
+
+    def test_a_check_that_starts_after_the_first_observation_is_a_changed_fact(self):
+        for when in ('between','before_refresh'):
+            with self.subTest(when=when):
+                self.setUp()
+                result,writer,_=self.reconcile(**{when:lambda:self.h.check_runs['check_runs'].append(
+                    {**self.build(),'id':9,'status':'queued','conclusion':None})})
+                [item]=result['results']
+                self.assertEqual((result['state'],item['state']),('revalidation_required','changed'))
+                self.assertTrue(item['reason'].startswith('changed: required check runs build: '),item['reason'])
+                self.assertEqual(writer.requests,[])
+
+    def refusing(self,on_put):
+        """GitHub's ruleset refuses the PUT with its generic 405, as for #126; `on_put` is the moment."""
+        class RuleViolation(FakeWriter):
+            def run(writer,command,payload,env):
+                if payload is None:return super().run(command,payload,env)
+                writer.requests.append((command[4],payload))
+                if command[4].endswith('/issues'):return subprocess.CompletedProcess(command,0,'{"number": 31}','')
+                on_put()
+                return subprocess.CompletedProcess(command,1,'','gh: Repository rule violations found (HTTP 405)')
+        return RuleViolation()
+
+    def test_a_ruleset_refusal_rereads_the_required_checks_before_classifying(self):
+        rerun=lambda **change:lambda:self.h.check_runs['check_runs'].append({**self.build(),'id':9,**change})
+        for name,on_put,state,reason in (
+                ('a re-run queued after the final check',rerun(status='queued',conclusion=None),'rejected_waiting',
+                 'required check "build" is queued on {sha}'),
+                ('a re-run that failed',rerun(conclusion='failure'),'rejected_blocked',
+                 'required check "build" concluded failure on {sha}'),
+                ('no build run any more',self.drop_build,'rejected_waiting',MISSING)):
+            with self.subTest(name):
+                self.setUp()
+                with patch.dict(os.environ,{'GITHUB_RUN_ID':'100'}):
+                    result,writer,_=self.reconcile(writer=self.refusing(on_put))
+                [item]=result['results']
+                reason=reason.format(sha=self.h.head[:7])
+                self.assertEqual((result['state'],item['state'],item['reasons']),('rejected',state,[reason]),item)
+                self.assertEqual(item['refusal'],{'status':'405','message':'Repository rule violations found'})
+                self.assertIn(reason,item['reason']);self.assertNotIn('halt_issue',item)
+                self.assertEqual([r[0].rsplit('/',1)[-1] for r in writer.requests],['merge'])  # One PUT, no halt issue.
+        # Every required check green at that moment, or the re-read itself unreadable: unexpected, a halt.
+        for name,on_put,detail in (('green',lambda:None,None),
+                                   ('unreadable',lambda:self.faults.update({'rules/branches/main?per_page=100':
+                                                                            [ReadFailure('Bad Gateway',status=502)]*3}),
+                                    'required_checks_error')):
+            with self.subTest(name):
+                self.setUp()
+                with patch.dict(os.environ,{'GITHUB_RUN_ID':'100'}):
+                    result,writer,_=self.reconcile(writer=self.refusing(on_put))
+                item=result['results'][0]
+                self.assertEqual((result['state'],item['state'],item['halt_issue']),('stopped','rejected_unexpected',31))
+                self.assertEqual([r[0].rsplit('/',1)[-1] for r in writer.requests],['merge','issues'])
+                if detail:self.assertIn('rules/branches/main?per_page=100: Bad Gateway',item[detail])
+                else:self.assertEqual([c['state'] for c in item['required_checks']],['success'])
+
+    def test_transient_failures_of_the_required_check_reads_are_retried(self):
+        runs=f'commits/{self.h.head}/check-runs?check_name=build&filter=all&per_page=100'
+        for key,failure in (('rules/branches/main?per_page=100',ReadFailure('Bad Gateway',status=502)),
+                            (runs,ReadFailure('read tcp: connection reset by peer',kind='connection'))):
+            with self.subTest(read=key):
+                self.setUp()
+                runs=f'commits/{self.h.head}/check-runs?check_name=build&filter=all&per_page=100'
+                key=runs if key.startswith('commits/') else key
+                self.faults={key:[failure]}
+                result,writer,backend=self.reconcile()
+                self.assertEqual(result['results'][0]['state'],'merged');self.assertEqual(len(self.puts(writer)),1)
+                self.assertEqual(self.sleeps,[5])
+                [entry]=backend.read_failures
+                self.assertEqual((entry['read'],entry['attempt'],entry['retry_in']),(f'GET repos/{REPO}/{key}',1,5))
+        # Still failing after three attempts: the PR is pending, with the read named; no PUT, no halt.
+        self.setUp()
+        runs=f'commits/{self.h.head}/check-runs?check_name=build&filter=all&per_page=100'
+        self.faults={runs:[ReadFailure('Service Unavailable',status=503)]*3}
+        result,writer,backend=self.reconcile()
+        [item]=result['results']
+        self.assertEqual((result['state'],item['state'],writer.requests,self.sleeps),('completed','pending',[],[5,15]))
+        self.assertEqual(item['read'],{'read':f'GET repos/{REPO}/{runs}','error':'Service Unavailable','status':503,
+                                       'kind':'server error 503','attempts':3})

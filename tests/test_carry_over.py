@@ -347,6 +347,7 @@ class DecisionCarryTests(unittest.TestCase):
         h.run.update(head_sha=head)
         h.run['pull_requests'][0]['head']['sha'], h.run['pull_requests'][0]['base']['sha'] = head, main
         for job in h.jobs: job['head_sha'] = head
+        for run in h.check_runs['check_runs']: run['head_sha'] = head  # The ordinary CI ran on the new head too.
         h.activity[0]['after'] = main
 
     def github(self, endpoint, **kwargs):
