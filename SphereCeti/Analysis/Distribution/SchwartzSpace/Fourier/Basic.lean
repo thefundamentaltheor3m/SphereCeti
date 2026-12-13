@@ -7,6 +7,7 @@ Authors: SphereCeti contributors
 module
 
 public import Mathlib.Analysis.Distribution.SchwartzSpace.Fourier
+public import SphereCeti.Analysis.Fourier.FourierTransform
 public import SphereCeti.Analysis.Fourier.Inversion
 
 /-!
