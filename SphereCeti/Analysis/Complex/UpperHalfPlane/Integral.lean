@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 SphereCeti contributors. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: SphereCeti contributors
+Authors: SphereCeti contributors, Bakhyt Momunov
 -/
 
 module
@@ -10,23 +10,62 @@ public import Mathlib.MeasureTheory.Integral.Asymptotics
 public import Mathlib.MeasureTheory.Integral.ExpDecay
 public import TauCeti.Analysis.Complex.UpperHalfPlane.ResToImagAxis
 
+import TauCeti.Analysis.Asymptotics.Lemmas
+import TauCeti.Analysis.Complex.UpperHalfPlane.MoebiusAction
+
 /-!
-# Integrability along the imaginary axis
+# Integrability along the imaginary axis and along paths in the upper half-plane
 
 Let `F : ℂ → ℂ` be continuous on the upper half-plane and `O(exp(-c Im τ))` at `i∞` for some
 `c > 0`.  Then `t ↦ F (t I) t ^ s` is integrable on `(a, ∞)` for every `a > 0` and every real `s`,
-and `t ↦ ‖F (i / t)‖ t ^ s` is integrable on `(0, 1]` for every real `s`.
+and `t ↦ ‖F (i / t)‖ t ^ s` and `t ↦ ‖F (-1 / (t I)) (t I) ^ k‖ t ^ s` are integrable on `(0, 1]`
+for every real `s` and every `k : ℕ`.  Without the decay hypothesis, `t ↦ ‖F (-1 / w t) (w t) ^ k‖`
+is integrable on `(a, b]` for every `w : ℝ → ℂ` that is continuous on `[a, b]` with values there
+in the upper half-plane.
+
+A bound `F = O(exp(a Im τ))` at `i∞`, for `a` of either sign, is uniform on the closed imaginary
+ray: `‖F (t I)‖ ≤ M exp(a t)` for all `t ≥ 1` and one constant `M`.  Through the inversion
+`z ↦ -1 / z`, a bound `‖F (t I)‖ ≤ M exp(-b t)` on that ray becomes the cusp bound
+`‖F (-1 / (t I)) (t I) ^ k‖ ≤ M exp(-b / t)` on `(0, 1]`, which makes the inverted function
+integrable there.
 
 ## Main statements
 
+* `UpperHalfPlane.isBigO_mul_I_atTop_of_isBigO`: `F = O(exp(a Im τ))` at `i∞` restricts to
+  `t ↦ F (t I) = O(exp(a t))` as `t → ∞`.
 * `UpperHalfPlane.integrableOn_mul_I_mul_rpow_Ioi_of_isBigO`: for `0 < a` and `0 < c`,
   `t ↦ F (t I) t ^ s` is integrable on `(a, ∞)`.
 * `UpperHalfPlane.integrableOn_mul_I_Ioi_of_isBigO`: for `0 < a` and `0 < c`,
   `t ↦ F (t I)` is integrable on `(a, ∞)`.
-* `UpperHalfPlane.exists_norm_le_exp_mul_Ici`: a uniform exponential bound on the closed
-  imaginary ray, from cusp Big-O and continuity.
 * `UpperHalfPlane.integrableOn_norm_inv_mul_I_mul_rpow_Ioc_of_isBigO`: for `0 < c`,
   `t ↦ ‖F (i / t)‖ t ^ s` is integrable on `(0, 1]`.
+* `UpperHalfPlane.integrableOn_norm_neg_one_div_mul_I_mul_pow_mul_rpow_Ioc_of_isBigO`: for
+  `0 < c`, `t ↦ ‖F (-1 / (t I)) (t I) ^ k‖ t ^ s` is integrable on `(0, 1]`.
+* `UpperHalfPlane.integrableOn_norm_neg_one_div_mul_pow_comp_Ioc`: for `w` continuous on `[a, b]`
+  with values there in the upper half-plane, `t ↦ ‖F (-1 / w t) (w t) ^ k‖` is integrable on
+  `(a, b]`.
+* `UpperHalfPlane.exists_norm_le_exp_mul_Ici`: if `F` is continuous on the upper half-plane and
+  `O(exp(a Im τ))` at `i∞`, then `‖F (t I)‖ ≤ M exp(a t)` for all `t ≥ 1`.
+* `UpperHalfPlane.norm_neg_one_div_mul_I_mul_pow_le`,
+  `UpperHalfPlane.integrableOn_neg_one_div_mul_I_mul_pow_Ioc`: from a uniform bound on the
+  imaginary ray, the cusp bound and the integrability of `t ↦ F (-1 / (t I)) (t I) ^ k` on
+  `(0, 1]`.
+
+## Provenance
+
+`exists_norm_le_exp_mul_Ici`, `norm_neg_one_div_mul_I_mul_pow_le` and
+`integrableOn_neg_one_div_mul_I_mul_pow_Ioc` generalize, from the E8 function `ψ_S` and the rate
+`π` to an arbitrary `F` and rate, the proofs of `SphereCeti.E8.exists_psiS_exponential_bound` and
+`SphereCeti.E8.psiI_cusp_bound` in `SphereCeti/E8/MinusKernel/Decay.lean` and of
+`SphereCeti.E8.integrableOn_psiIExt_mul_I_Ioc` in `SphereCeti/E8/MinusKernel/Regularity.lean`, in
+`thefundamentaltheor3m/SphereCeti` at commit `a62f70f8802d521af32b7fc020a7227ded51dc99` (Bakhyt
+Momunov, Apache-2.0); the inversion power `2` becomes an arbitrary `k`.  Those bounds were written
+for the Schwartz construction in `SphereCeti/E8/Minus/Schwartz.lean`, whose contour decomposition
+is adapted from `thefundamentaltheor3m/Sphere-Packing-Lean` at commit
+`01f23eccf963c50250c9e48dd103e8cc88c36f85`, file `SpherePacking/MagicFunction/b/Schwartz/Basic.lean`
+(Sidharth Hariharan, Apache-2.0).  At that commit the same roles are played by
+`exists_bound_norm_ψS_resToImagAxis_exp_Ici_one` in `SpherePacking/MagicFunction/b/PsiBounds.lean`
+and by `exists_bound_norm_ψI'_z₅'` in the Schwartz file.
 -/
 
 public section
@@ -34,6 +73,15 @@ public section
 open Complex Filter Asymptotics MeasureTheory
 
 namespace UpperHalfPlane
+
+/-- If `F : ℂ → ℂ` is `O(exp(a Im τ))` at `i∞`, then `t ↦ F (t I)` is `O(exp(a t))` as `t → ∞`.
+This is `Asymptotics.IsBigO.resToImagAxis` for a function on `ℂ`, read off the positive axis. -/
+theorem isBigO_mul_I_atTop_of_isBigO {F : ℂ → ℂ} {a : ℝ}
+    (hO : (fun τ : ℍ ↦ F τ) =O[atImInfty] fun τ ↦ Real.exp (a * τ.im)) :
+    (fun t : ℝ ↦ F (t * Complex.I)) =O[atTop] fun t ↦ Real.exp (a * t) := by
+  refine hO.resToImagAxis.congr' ?_ ?_ <;> filter_upwards [eventually_gt_atTop 0] with t ht
+  · rw [resToImagAxis_of_pos _ ht, coe_mk, mul_comm]
+  · simp [ofComplex_apply_of_im_pos, ht]
 
 /-- A function `F : ℂ → ℂ` that is continuous on the upper half-plane and is `O(exp(-c Im τ))`
 at `i∞`, with `0 < c`, has `t ↦ F (t I) t ^ s` integrable on `(a, ∞)` for every `0 < a` and every
@@ -43,19 +91,10 @@ theorem integrableOn_mul_I_mul_rpow_Ioi_of_isBigO {F : ℂ → ℂ} {a c : ℝ} 
     (hO : (fun τ : ℍ ↦ F τ) =O[atImInfty] fun τ ↦ Real.exp (-c * τ.im)) (s : ℝ) :
     IntegrableOn (fun t : ℝ ↦ F (t * Complex.I) * (t ^ s : ℝ)) (Set.Ioi a) := by
   have him (t : ℝ) : ((t : ℂ) * Complex.I).im = t := by simp
-  have hcoe {t : ℝ} (ht : 0 < t) : (ofComplex ((t : ℂ) * Complex.I) : ℂ) = t * Complex.I := by
-    rw [ofComplex_apply_of_im_pos (by rwa [him])]
-  have htend : Tendsto (fun t : ℝ ↦ ofComplex ((t : ℂ) * Complex.I)) atTop atImInfty :=
-    tendsto_ofComplex_I_mul_atTop_atImInfty.congr fun t ↦ by rw [mul_comm]
-  have hO' : (fun t : ℝ ↦ F (t * Complex.I)) =O[atTop] fun t ↦ Real.exp (-c * t) := by
-    refine (hO.comp_tendsto htend).congr' ?_ ?_ <;>
-      filter_upwards [eventually_gt_atTop 0] with t ht
-    · simp only [Function.comp_apply, hcoe ht]
-    · simp only [Function.comp_apply, UpperHalfPlane.im, hcoe ht, him]
   -- `t ^ s = o(exp(c t / 2))`, so the weighted function is `O(exp(-c t / 2))`.
   have hO'' : (fun t : ℝ ↦ F (t * Complex.I) * (t ^ s : ℝ)) =O[atTop]
       fun t ↦ Real.exp (-(c / 2) * t) :=
-    (hO'.mul (Complex.isBigO_ofReal_left.mpr
+    ((isBigO_mul_I_atTop_of_isBigO hO).mul (Complex.isBigO_ofReal_left.mpr
       (isLittleO_rpow_exp_pos_mul_atTop s (half_pos hc)).isBigO)).congr_right fun t ↦ by
         rw [← Real.exp_add]
         ring_nf
@@ -97,45 +136,95 @@ theorem integrableOn_norm_inv_mul_I_mul_rpow_Ioc_of_isBigO {F : ℂ → ℂ} {c 
     Real.rpow_neg hu0.le]
   ring
 
-/-- An exponential Big-O estimate at the infinite cusp gives a uniform bound on the
-closed imaginary ray starting at `i`. The exponent rate may have either sign. -/
-theorem exists_norm_le_exp_mul_Ici {F : ℂ → ℂ} {a : ℝ}
-    (hF : ContinuousOn F {z : ℂ | 0 < z.im})
+/-- A function `F : ℂ → ℂ` that is continuous on the upper half-plane and is `O(exp(-c Im τ))`
+at `i∞`, with `0 < c`, has `t ↦ ‖F (-1 / (t I)) (t I) ^ k‖ t ^ s` integrable on `(0, 1]` for every
+`k : ℕ` and every real `s`. -/
+theorem integrableOn_norm_neg_one_div_mul_I_mul_pow_mul_rpow_Ioc_of_isBigO {F : ℂ → ℂ} {c : ℝ}
+    (hc : 0 < c) (hF : ContinuousOn F {z : ℂ | 0 < z.im})
+    (hO : (fun τ : ℍ ↦ F τ) =O[atImInfty] fun τ ↦ Real.exp (-c * τ.im)) (k : ℕ) (s : ℝ) :
+    IntegrableOn (fun t : ℝ ↦ ‖F (-1 / (t * Complex.I)) * (t * Complex.I) ^ k‖ * t ^ s)
+      (Set.Ioc 0 1) := by
+  refine (integrableOn_norm_inv_mul_I_mul_rpow_Ioc_of_isBigO hc hF hO (k + s)).congr_fun
+    (fun t (ht : t ∈ Set.Ioc 0 1) ↦ ?_) measurableSet_Ioc
+  have h : -1 / ((t : ℂ) * Complex.I) = ((t⁻¹ : ℝ) : ℂ) * Complex.I := by
+    field_simp
+    simp
+  simp [h, Real.rpow_add ht.1, abs_of_pos ht.1, mul_assoc]
+
+/-- If `F : ℂ → ℂ` is continuous on the upper half-plane and `w : ℝ → ℂ` is continuous on `[a, b]`
+with values there in the upper half-plane, then `t ↦ ‖F (-1 / w t) (w t) ^ k‖` is integrable on
+`(a, b]` for every `k : ℕ`. -/
+theorem integrableOn_norm_neg_one_div_mul_pow_comp_Ioc {F : ℂ → ℂ}
+    (hF : ContinuousOn F {z : ℂ | 0 < z.im}) (k : ℕ) {w : ℝ → ℂ} {a b : ℝ}
+    (hw : ContinuousOn w (Set.Icc a b)) (him : ∀ t ∈ Set.Icc a b, 0 < (w t).im) :
+    IntegrableOn (fun t : ℝ ↦ ‖F (-1 / w t) * w t ^ k‖) (Set.Ioc a b) := by
+  have hcont : ContinuousOn (fun t : ℝ ↦ F (-1 / w t) * w t ^ k) (Set.Icc a b) :=
+    (hF.comp (continuousOn_const.div hw fun t ht h ↦ by simpa [h] using him t ht)
+      fun t ht ↦ TauCeti.im_neg_one_div_pos (him t ht)).mul (hw.pow k)
+  exact hcont.norm.integrableOn_Icc.mono_set Set.Ioc_subset_Icc_self
+
+/-- A function `F : ℂ → ℂ` that is continuous on the upper half-plane and is `O(exp(a Im τ))` at
+`i∞` satisfies `‖F (t I)‖ ≤ M exp(a t)` for all `t ≥ 1`, with one constant `M ≥ 0`.  The rate `a`
+may have either sign. -/
+theorem exists_norm_le_exp_mul_Ici {F : ℂ → ℂ} {a : ℝ} (hF : ContinuousOn F {z : ℂ | 0 < z.im})
     (hO : (fun τ : ℍ ↦ F τ) =O[atImInfty] fun τ ↦ Real.exp (a * τ.im)) :
     ∃ M : ℝ, 0 ≤ M ∧ ∀ t ∈ Set.Ici (1 : ℝ), ‖F (t * Complex.I)‖ ≤ M * Real.exp (a * t) := by
-  have htend : Tendsto (fun t : ℝ ↦ UpperHalfPlane.ofComplex (t * Complex.I)) atTop
-      UpperHalfPlane.atImInfty :=
-    UpperHalfPlane.tendsto_ofComplex_I_mul_atTop_atImInfty.congr fun t ↦ by rw [mul_comm]
-  have hcoe {t : ℝ} (ht : 0 < t) :
-      (UpperHalfPlane.ofComplex ((t : ℂ) * Complex.I) : ℂ) = (t : ℂ) * Complex.I := by
-    rw [UpperHalfPlane.ofComplex_apply_of_im_pos (z := (t : ℂ) * Complex.I) (by simpa using ht)]
-  have hO : (fun t : ℝ ↦ F (t * Complex.I)) =O[atTop] fun t ↦ Real.exp (a * t) := by
-    refine (hO.comp_tendsto htend).congr' ?_ ?_ <;>
-      filter_upwards [eventually_gt_atTop (0 : ℝ)] with t ht
-    · simp only [Function.comp_apply, hcoe ht]
-    · simp only [Function.comp_apply, UpperHalfPlane.im,
-        hcoe ht]
-      simp
-  obtain ⟨C, hC, hbound⟩ := hO.exists_nonneg
-  obtain ⟨N, hN⟩ := eventually_atTop.mp hbound.bound
-  have hcont : ContinuousOn (fun t : ℝ ↦ ‖F (t * Complex.I)‖ * Real.exp (-a * t))
-      (Set.Icc 1 (max 1 N)) := by
-    refine (hF.comp (by fun_prop) fun t ht ↦ ?_).norm.mul (by fun_prop)
-    simpa using (zero_lt_one.trans_le ht.1)
-  obtain ⟨D, hD⟩ := isCompact_Icc.exists_bound_of_continuousOn hcont
-  refine ⟨max C D, hC.trans (le_max_left _ _), fun t ht ↦ ?_⟩
-  by_cases hNt : N ≤ t
-  · have h := hN t hNt
-    rw [Real.norm_of_nonneg (Real.exp_nonneg _)] at h
-    exact h.trans (mul_le_mul_of_nonneg_right (le_max_left C D) (Real.exp_nonneg _))
-  · have h := hD t ⟨ht, (lt_of_not_ge hNt).le.trans (le_max_right 1 N)⟩
-    rw [Real.norm_of_nonneg (by positivity)] at h
-    have h' := mul_le_mul_of_nonneg_right h (Real.exp_nonneg (a * t))
-    have he : Real.exp (-a * t) * Real.exp (a * t) = 1 := by
-      rw [← Real.exp_add]
-      have hsum : -a * t + a * t = 0 := by ring
-      rw [hsum, Real.exp_zero]
-    rw [mul_assoc, he, mul_one] at h'
-    exact h'.trans (mul_le_mul_of_nonneg_right (le_max_right C D) (Real.exp_nonneg _))
+  -- Remove the exponential rate: `‖F (t I)‖ exp(-a t)` is bounded at `∞` and continuous, hence
+  -- bounded on all of `[1, ∞)`.
+  have hW : (fun t : ℝ ↦ ‖F (t * Complex.I)‖ * Real.exp (-a * t)) =O[atTop] fun _ ↦ (1 : ℝ) :=
+    ((isBigO_mul_I_atTop_of_isBigO hO).norm_left.mul
+      (isBigO_refl (fun t : ℝ ↦ Real.exp (-a * t)) atTop)).congr_right
+      fun t ↦ by rw [← Real.exp_add, neg_mul, add_neg_cancel, Real.exp_zero]
+  have hcont (b : ℝ) :
+      ∃ B, ∀ t ∈ Set.Icc 1 b, ‖‖F (t * Complex.I)‖ * Real.exp (-a * t)‖ ≤ B :=
+    isCompact_Icc.exists_bound_of_continuousOn <|
+      (hF.comp (by fun_prop) fun t ht ↦ by simpa using zero_lt_one.trans_le ht.1).norm.mul
+        (by fun_prop)
+  obtain ⟨M, hM, hMW⟩ :=
+    (hW.isBigO_principal_Ici one_pos (fun _ _ ↦ by simp) hcont).exists_nonneg
+  refine ⟨M, hM, fun t ht ↦ ?_⟩
+  have h := isBigOWith_principal.mp hMW t ht
+  rw [norm_one, mul_one, Real.norm_of_nonneg (by positivity)] at h
+  calc
+    ‖F (t * Complex.I)‖ = ‖F (t * Complex.I)‖ * Real.exp (-a * t) * Real.exp (a * t) := by
+      rw [mul_assoc, ← Real.exp_add, neg_mul, neg_add_cancel, Real.exp_zero, mul_one]
+    _ ≤ M * Real.exp (a * t) := by gcongr
+
+/-- If `‖F (t I)‖ ≤ M exp(-b t)` for all `t ≥ 1`, then `‖F (-1 / (t I)) (t I) ^ k‖ ≤ M exp(-b / t)`
+for all `t ∈ (0, 1]`, since `-1 / (t I) = t⁻¹ I`. -/
+theorem norm_neg_one_div_mul_I_mul_pow_le {F : ℂ → ℂ} {b M : ℝ} (hM : 0 ≤ M)
+    (hbound : ∀ t ∈ Set.Ici (1 : ℝ), ‖F (t * Complex.I)‖ ≤ M * Real.exp (-b * t)) (k : ℕ)
+    {t : ℝ} (ht : t ∈ Set.Ioc 0 1) :
+    ‖F (-1 / (t * Complex.I)) * (t * Complex.I) ^ k‖ ≤ M * Real.exp (-b / t) := by
+  have hinv : -1 / ((t : ℂ) * Complex.I) = ((t⁻¹ : ℝ) : ℂ) * Complex.I := by
+    field_simp
+    simp
+  rw [hinv, norm_mul, norm_pow, norm_mul, Complex.norm_real, Real.norm_eq_abs, abs_of_pos ht.1,
+    Complex.norm_I, mul_one]
+  calc
+    ‖F ((t⁻¹ : ℝ) * Complex.I)‖ * t ^ k ≤ (M * Real.exp (-b * t⁻¹)) * 1 :=
+      mul_le_mul (hbound _ ((one_le_inv₀ ht.1).mpr ht.2)) (pow_le_one₀ ht.1.le ht.2)
+        (pow_nonneg ht.1.le k) (mul_nonneg hM (Real.exp_nonneg _))
+    _ = M * Real.exp (-b / t) := by rw [mul_one, div_eq_mul_inv]
+
+/-- If `F : ℂ → ℂ` is continuous on the upper half-plane and `‖F (t I)‖ ≤ M exp(-b t)` for all
+`t ≥ 1`, with `0 ≤ b`, then `t ↦ F (-1 / (t I)) (t I) ^ k` is integrable on `(0, 1]`. -/
+theorem integrableOn_neg_one_div_mul_I_mul_pow_Ioc {F : ℂ → ℂ} {b M : ℝ} (hb : 0 ≤ b)
+    (hM : 0 ≤ M) (hF : ContinuousOn F {z : ℂ | 0 < z.im})
+    (hbound : ∀ t ∈ Set.Ici (1 : ℝ), ‖F (t * Complex.I)‖ ≤ M * Real.exp (-b * t)) (k : ℕ) :
+    IntegrableOn (fun t : ℝ ↦ F (-1 / (t * Complex.I)) * (t * Complex.I) ^ k) (Set.Ioc 0 1) := by
+  have him {t : ℝ} (ht : t ∈ Set.Ioc (0 : ℝ) 1) : 0 < ((t : ℂ) * Complex.I).im := by
+    simpa using ht.1
+  have hcont : ContinuousOn (fun t : ℝ ↦ F (-1 / (t * Complex.I)) * (t * Complex.I) ^ k)
+      (Set.Ioc 0 1) :=
+    (hF.comp (continuousOn_const.div (by fun_prop) fun t ht h ↦ by simpa [h] using him ht)
+      fun t ht ↦ TauCeti.im_neg_one_div_pos (him ht)).mul (by fun_prop)
+  refine (integrableOn_const measure_Ioc_lt_top.ne (C := M)).mono'
+    (hcont.aestronglyMeasurable measurableSet_Ioc) ?_
+  filter_upwards [ae_restrict_mem measurableSet_Ioc] with t ht
+  refine (norm_neg_one_div_mul_I_mul_pow_le hM hbound k ht).trans ?_
+  have he : Real.exp (-b / t) ≤ 1 :=
+    Real.exp_le_one_iff.mpr (div_nonpos_of_nonpos_of_nonneg (neg_nonpos.mpr hb) ht.1.le)
+  exact (mul_le_mul_of_nonneg_left he hM).trans_eq (mul_one _)
 
 end UpperHalfPlane

@@ -10,15 +10,15 @@ public import SphereCeti.NumberTheory.ModularForms.JacobiTheta.LeadingTerm
 public import SphereCeti.NumberTheory.ModularForms.JacobiTheta.SlashActions
 public import Mathlib.NumberTheory.ModularForms.Discriminant
 
-import Mathlib.NumberTheory.ModularForms.LevelOne.DimensionFormula
 import TauCeti.NumberTheory.ModularForms.LevelOne.QExpansion
-import Mathlib.Geometry.Manifold.MFDeriv.SpecificFunctions
+import SphereCeti.NumberTheory.ModularForms.JacobiTheta.ImaginaryAxis
 
 /-!
 # The theta product and the modular discriminant
 
 The squared product of the three fourth-power theta constants is `256 Δ`.
-In particular, all three theta constants are nonzero throughout the upper half-plane.
+In particular, all three theta constants are nonzero throughout the upper half-plane, and `Δ`,
+like the theta constants, is a positive real number on the positive imaginary axis.
 
 Adapted from `thefundamentaltheor3m/Sphere-Packing-Lean` at commit
 `bad3de916074748eb88b7d1ee6dbf9494361ad17`,
@@ -30,7 +30,7 @@ public section
 
 open Complex Filter Topology ModularGroup SlashAction
 open UpperHalfPlane (atImInfty)
-open scoped UpperHalfPlane ModularForm MatrixGroups Manifold
+open scoped UpperHalfPlane ModularForm MatrixGroups Manifold ComplexOrder
 
 namespace TauCeti.ModularForm
 
@@ -152,6 +152,15 @@ theorem theta_constants_ne_zero (τ : ℍ) : H₂ τ ≠ 0 ∧ H₃ τ ≠ 0 ∧
     exact hd rfl
   exact ⟨(mul_ne_zero_iff.mp (mul_ne_zero_iff.mp hp).1).1,
     (mul_ne_zero_iff.mp (mul_ne_zero_iff.mp hp).1).2, (mul_ne_zero_iff.mp hp).2⟩
+
+/-- The modular discriminant `Δ` is a positive real number on the positive imaginary axis. -/
+theorem discriminant_pos_of_re_eq_zero (τ : ℍ) (hτ : τ.re = 0) :
+    0 < _root_.ModularForm.discriminant τ := by
+  rw [discriminant_eq_theta_product]
+  apply div_pos
+  · exact pow_pos (mul_pos (mul_pos (H₂_pos_of_re_eq_zero τ hτ)
+      (H₃_pos_of_re_eq_zero τ hτ)) (H₄_pos_of_re_eq_zero τ hτ)) 2
+  · norm_num [Complex.lt_def]
 
 -- The nonvanishing theorem permits the rational numerator used by the minus kernels.
 example : MDiff (fun τ => (H₃ τ + H₄ τ) / H₂ τ ^ 2) :=

@@ -9,10 +9,6 @@ module
 public import SphereCeti.E8.MinusKernel.Basic
 public import SphereCeti.NumberTheory.ModularForms.JacobiTheta.Discriminant
 
-import Mathlib.Geometry.Manifold.MFDeriv.SpecificFunctions
-import Mathlib.NumberTheory.ModularForms.Identities
-import TauCeti.NumberTheory.ModularForms.Basic
-
 /-!
 # Holomorphy of the E8 minus-component modular functions
 
@@ -23,7 +19,7 @@ Their extensions by zero remain holomorphic and continuous on the open upper hal
 The quotient argument uses the theta nonvanishing theorem and pinned Mathlib holomorphy.
 The extension and slash arguments are adapted from SphereCeti commit
 `926b247f07e0b9a2a7923e9763bed9f4ab785141`, `SphereCeti/Leech/MinusKernels.lean`
-(Apache-2.0, SphereCeti contributors).
+(since moved to `SphereCeti/Leech/MinusKernels/Basic.lean`; Apache-2.0, SphereCeti contributors).
 -/
 
 public section

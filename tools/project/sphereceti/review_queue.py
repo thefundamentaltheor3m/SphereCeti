@@ -29,7 +29,8 @@ SECTIONS = ("revised", "author_replied", "new", "waiting_on_author", "not_ready"
 TITLES = {"revised": "Revised since your review", "author_replied": "Author replied",
           "new": "New to you", "waiting_on_author": "Waiting on the author"}
 FOLLOW_UP = ("revised", "author_replied")  # yours first: you reviewed these before
-MAX_LIMIT = 10
+MAX_LIMIT = 50       # most PRs one batch may review (--limit)
+SUGGESTED_LIMIT = 10  # batch size the Next: line suggests; larger batches are an explicit choice
 CHANGES = ("request_changes", "block")
 
 
@@ -334,9 +335,9 @@ def next_command(report) -> str:
     if ready:
         return "sphereceti merge-ready --apply"
     if follow:
-        return f"sphereceti review --revised --limit {min(follow, MAX_LIMIT)}"
+        return f"sphereceti review --revised --limit {min(follow, SUGGESTED_LIMIT)}"
     if new:
-        return f"sphereceti review --new --limit {min(new, MAX_LIMIT)}"
+        return f"sphereceti review --new --limit {min(new, SUGGESTED_LIMIT)}"
     return "nothing needs your review now"
 
 
