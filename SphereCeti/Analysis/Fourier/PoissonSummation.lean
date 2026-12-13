@@ -12,7 +12,7 @@ import Mathlib.Analysis.SpecialFunctions.Gaussian.FourierTransform
 import TauCeti.Analysis.Distribution.SchwartzSpace.Gaussian
 
 /-!
-# Poisson summation for the unit Gaussian
+# Poisson summation for the unit Gaussian, and for a function vanishing off the origin of a lattice
 
 Let `E` be a finite-dimensional real inner product space, `Λ ⊆ E` a full lattice and
 `Λ^∨ = {y ∈ E | ⟪x, y⟫ ∈ ℤ for all x ∈ Λ}` its dual lattice.  The unit Gaussian
@@ -23,19 +23,26 @@ The identity holds in every dimension; no parity or integrality condition on `Λ
 It pins down the Fourier and covolume normalizations of the Poisson summation formula, and is the
 value at `τ = i` of the Jacobi theta transformation for the lattice theta series.
 
+If a Schwartz function `f` vanishes at the nonzero vectors of `Λ` and its Fourier transform
+vanishes at the nonzero vectors of `Λ^∨`, then in Poisson summation at the origin only the terms
+at the origin survive, and it becomes `𝓕 f 0 = covol(Λ) * f 0`.
+
 ## Main results
 
 * `SphereCeti.Poisson.gaussian_one`: unit-Gaussian Poisson summation for a full lattice in an
   arbitrary finite-dimensional real inner product space, in particular in
   `EuclideanSpace ℝ (Fin d)`.
+* `SchwartzMap.fourier_apply_zero_eq_covolume_mul`: if `f` vanishes on `Λ ∖ {0}` and `𝓕 f`
+  vanishes on `Λ^∨ ∖ {0}`, then `𝓕 f 0 = covol(Λ) * f 0`.
 
 ## Sources
 
 The proof specializes TauCeti's Poisson summation `SchwartzMap.tsum_eq_tsum_dual_fourier`
 (`TauCeti/Analysis/Fourier/PoissonSummation.lean`) to the Schwartz Gaussian
 `SchwartzMap.gaussian` (`TauCeti/Analysis/Distribution/SchwartzSpace/Gaussian.lean`) at the
-origin, using Mathlib's `fourier_gaussian_innerProductSpace` for its Fourier transform.  This is
-an independent formalization; no proof text is adapted from another repository.
+origin, using Mathlib's `fourier_gaussian_innerProductSpace` for its Fourier transform.
+`SchwartzMap.fourier_apply_zero_eq_covolume_mul` specializes the same TauCeti theorem at the
+origin.  This is an independent formalization; no proof text is adapted from another repository.
 -/
 
 public section
@@ -84,3 +91,26 @@ example {d : ℕ} (Λ : Submodule ℤ (EuclideanSpace ℝ (Fin d)))
   gaussian_one Λ
 
 end SphereCeti.Poisson
+
+namespace SchwartzMap
+
+variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
+  [MeasurableSpace E] [BorelSpace E]
+
+/-- If a Schwartz function `f` vanishes at the nonzero vectors of a full lattice `Λ` and its
+Fourier transform vanishes at the nonzero vectors of the dual lattice, then Poisson summation at
+the origin reduces to `𝓕 f 0 = covol(Λ) * f 0`. -/
+theorem fourier_apply_zero_eq_covolume_mul (f : 𝓢(E, ℂ)) (Λ : Submodule ℤ E)
+    [DiscreteTopology Λ] [IsZLattice ℝ Λ] (hf : ∀ x : Λ, x ≠ 0 → f x = 0)
+    (hfourier : ∀ y : ZLattice.dual Λ, y ≠ 0 → 𝓕 f (y : E) = 0) :
+    𝓕 f 0 = ZLattice.covolume Λ * f 0 := by
+  have h := f.tsum_eq_tsum_dual_fourier Λ 0
+  rw [tsum_eq_single 0 fun x hx ↦ by simpa using hf x hx,
+    tsum_eq_single 0 fun y hy ↦ by simpa [fourier_coe] using hfourier y hy] at h
+  have hcov : (ZLattice.covolume Λ : ℂ) ≠ 0 := by
+    exact_mod_cast (ZLattice.covolume_pos Λ MeasureTheory.volume).ne'
+  simp only [ZeroMemClass.coe_zero, zero_add, inner_zero_left, Complex.ofReal_zero, mul_zero,
+    Complex.exp_zero, mul_one] at h
+  rw [h, fourier_coe, mul_inv_cancel_left₀ hcov]
+
+end SchwartzMap

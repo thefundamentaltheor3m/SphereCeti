@@ -11,6 +11,8 @@ public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import SphereCeti.Lattice.IntegralPresentation
 public import TauCeti.LinearAlgebra.IntegralLattice.RootLattice.TypeE.Roots
 
+import SphereCeti.Lattice.MinNorm
+
 /-!
 # The Euclidean E8 lattice and its integral presentation
 
@@ -122,10 +124,17 @@ noncomputable def lattice : Submodule ℤ (EuclideanSpace ℝ (Fin 8)) where
 
 /-- A vector lies in the E8 lattice exactly when it is `a / 2` for an integer vector `a` whose
 coordinates all have the same parity and whose coordinate sum is divisible by `4`. -/
+@[simp]
 theorem mem_lattice_iff (x : EuclideanSpace ℝ (Fin 8)) :
     x ∈ lattice ↔ ∃ a : Fin 8 → ℤ, (∀ i, x i = (a i : ℝ) / 2) ∧
       (∀ i, a i ≡ a 0 [ZMOD 2]) ∧ ∑ i, a i ≡ 0 [ZMOD 4] :=
   Iff.rfl
+
+/-- Check that `simp` unfolds membership in the E8 lattice to its integer form. -/
+example {x : EuclideanSpace ℝ (Fin 8)} (h : x ∈ lattice) :
+    ∃ a : Fin 8 → ℤ, ∀ i, x i = (a i : ℝ) / 2 := by
+  simp at h
+  exact h.imp fun a ha => ha.1
 
 /-- **The coordinate-parity description of E8.**  A vector lies in the E8 lattice exactly when its
 coordinates are all integers or all of the form `n + 1/2` with `n` an integer, and its coordinate
@@ -219,11 +228,18 @@ theorem basisVector_apply (i j : Fin 8) :
 /-- Check that `simp` computes a coordinate of a basis vector. -/
 example : basisVector 7 3 = 1 / 2 := by simp [doubledBasisMatrix]
 
+-- `basisVector_mem` has `high` priority so that `simp` closes the membership of a basis vector
+-- before the general `mem_lattice_iff` unfolds it.
+
 /-- Each basis vector `bᵢ` lies in the E8 lattice. -/
+@[simp high]
 theorem basisVector_mem (i : Fin 8) : basisVector i ∈ lattice := by
   refine ⟨doubledBasisMatrix i, fun j => rfl, ?_, ?_⟩
   · unfold Int.ModEq; revert i; decide
   · unfold Int.ModEq; revert i; decide
+
+/-- Check that `simp` proves that a basis vector lies in the lattice. -/
+example (i : Fin 8) : basisVector i ∈ lattice := by simp
 
 /-- The doubled basis matrix times its transpose is `4 • gram`, entrywise. -/
 private theorem doubledBasisMatrix_mul_transpose :
@@ -231,6 +247,7 @@ private theorem doubledBasisMatrix_mul_transpose :
   decide
 
 /-- The inner product `⟪bᵢ, bⱼ⟫` is the `(i, j)` entry of `gram`. -/
+@[simp]
 theorem inner_basisVector (i j : Fin 8) :
     ⟪basisVector i, basisVector j⟫_ℝ = gram i j := by
   have h' : (∑ k, (doubledBasisMatrix i k : ℝ) * doubledBasisMatrix j k) = 4 * gram i j := by
@@ -240,6 +257,9 @@ theorem inner_basisVector (i j : Fin 8) :
       (doubledBasisMatrix i k : ℝ) * doubledBasisMatrix j k / 4 := fun k => by ring
   simp_rw [hterm, ← Finset.sum_div, h']
   ring
+
+/-- Check that `simp` evaluates the inner product of two basis vectors. -/
+example : ⟪basisVector 0, basisVector 7⟫_ℝ = 1 := by simp [gram]
 
 /-- The `k`-th coordinate of the integer combination `∑ i, cᵢ • bᵢ` is half the `k`-th entry of
 the row vector `c` times `doubledBasisMatrix`. -/
@@ -296,42 +316,6 @@ theorem coe_basis_apply (i : Fin 8) : (basis i : EuclideanSpace ℝ (Fin 8)) = b
 /-- Check that `simp` computes the coordinates of the vectors of `basis`. -/
 example : (basis 1 : EuclideanSpace ℝ (Fin 8)) 0 = -1 := by simp [doubledBasisMatrix]
 
-/-- The E8 lattice is discrete. -/
-instance lattice_discrete : DiscreteTopology lattice := by
-  -- A lattice vector `a / 2` of norm less than `1 / 2` has all `|a i| < 1`, so it is zero.
-  rw [discreteTopology_iff_isOpen_singleton_zero, Metric.isOpen_singleton_iff]
-  refine ⟨1 / 2, by norm_num, fun v hv => ?_⟩
-  rw [dist_zero_right] at hv
-  obtain ⟨a, hxa, -, -⟩ := v.2
-  apply Subtype.ext
-  ext i
-  have h1 : |(v : EuclideanSpace ℝ (Fin 8)) i| < 1 / 2 :=
-    lt_of_le_of_lt (PiLp.norm_apply_le (v : EuclideanSpace ℝ (Fin 8)) i) hv
-  rw [hxa, abs_div, abs_two] at h1
-  have h2 : |(a i : ℝ)| < 1 := by linarith
-  have h3 : |a i| < 1 := by exact_mod_cast h2
-  have h4 : a i = 0 := by rw [abs_lt] at h3; omega
-  simp [hxa, h4]
-
-/-- The E8 lattice is a full `ℤ`-lattice in `ℝ^8`. -/
-instance lattice_isZLattice : IsZLattice ℝ lattice where
-  span_top := by
-    -- The lattice contains `2 • eᵢ` for every `i`, whose real multiples give the standard basis.
-    set S := Submodule.span ℝ (lattice : Set (EuclideanSpace ℝ (Fin 8)))
-    rw [eq_top_iff, ← (EuclideanSpace.basisFun (Fin 8) ℝ).toBasis.span_eq, Submodule.span_le]
-    rintro _ ⟨i, rfl⟩
-    have hmem : WithLp.toLp 2 (fun j => ((Pi.single i 4 : Fin 8 → ℤ) j : ℝ) / 2) ∈ lattice :=
-      ⟨Pi.single i 4, fun j => rfl, by unfold Int.ModEq; revert i; decide, by
-        rw [Finset.sum_pi_single']; simp⟩
-    have heq : (EuclideanSpace.basisFun (Fin 8) ℝ).toBasis i =
-        (1 / 2 : ℝ) • WithLp.toLp 2 (fun j => ((Pi.single i 4 : Fin 8 → ℤ) j : ℝ) / 2) := by
-      ext j
-      by_cases hj : j = i
-      · subst hj; simp; norm_num
-      · simp [hj]
-    rw [heq]
-    exact S.smul_mem _ (Submodule.subset_span hmem)
-
 /-! ### The integral presentation -/
 
 /-- The integral presentation of the E8 lattice given by the basis `b₀, …, b₇` and its Gram
@@ -355,6 +339,30 @@ theorem integralPresentation_gram : integralPresentation.gram = gram := by
 example : integralPresentation.gram 0 7 = 1 ∧
     (integralPresentation.basis 0 : EuclideanSpace ℝ (Fin 8)) = basisVector 0 := by
   simp [gram]
+
+/-- The E8 lattice is discrete. -/
+instance lattice_discrete : DiscreteTopology lattice :=
+  -- An integral lattice is discrete; integrality comes from the integral presentation.
+  integralPresentation.isIntegral_real.discreteTopology
+
+/-- The E8 lattice is a full `ℤ`-lattice in `ℝ^8`. -/
+instance lattice_isZLattice : IsZLattice ℝ lattice where
+  span_top := by
+    -- The lattice contains `2 • eᵢ` for every `i`, whose real multiples give the standard basis.
+    set S := Submodule.span ℝ (lattice : Set (EuclideanSpace ℝ (Fin 8)))
+    rw [eq_top_iff, ← (EuclideanSpace.basisFun (Fin 8) ℝ).toBasis.span_eq, Submodule.span_le]
+    rintro _ ⟨i, rfl⟩
+    have hmem : WithLp.toLp 2 (fun j => ((Pi.single i 4 : Fin 8 → ℤ) j : ℝ) / 2) ∈ lattice :=
+      ⟨Pi.single i 4, fun j => rfl, by unfold Int.ModEq; revert i; decide, by
+        rw [Finset.sum_pi_single']; simp⟩
+    have heq : (EuclideanSpace.basisFun (Fin 8) ℝ).toBasis i =
+        (1 / 2 : ℝ) • WithLp.toLp 2 (fun j => ((Pi.single i 4 : Fin 8 → ℤ) j : ℝ) / 2) := by
+      ext j
+      by_cases hj : j = i
+      · subst hj; simp; norm_num
+      · simp [hj]
+    rw [heq]
+    exact S.smul_mem _ (Submodule.subset_span hmem)
 
 /-! ### Comparison with TauCeti's E8 root lattice -/
 
@@ -405,13 +413,8 @@ private theorem cartan_eq (i j : Fin 8) :
   simp [Matrix.mul_apply, Matrix.vecMul, dotProduct]
 
 /-- Right multiplication of row vectors by `simpleRootCoordinates`, an automorphism of `ℤ^8`. -/
-private noncomputable def coordinateEquiv : (Fin 8 → ℤ) ≃ₗ[ℤ] (Fin 8 → ℤ) :=
-  LinearEquiv.ofLinearMap (Matrix.vecMulLinear simpleRootCoordinates)
-    (Matrix.vecMulLinear simpleRootCoordinatesInv)
-    (LinearMap.ext fun w => by
-      simp [Matrix.vecMul_vecMul, inv_mul_simpleRootCoordinates])
-    (LinearMap.ext fun w => by
-      simp [Matrix.vecMul_vecMul, simpleRootCoordinates_mul_inv])
+private def coordinateEquiv : (Fin 8 → ℤ) ≃ₗ[ℤ] (Fin 8 → ℤ) :=
+  Matrix.toLinearEquivRight'OfInv inv_mul_simpleRootCoordinates simpleRootCoordinates_mul_inv
 
 /-- The basis of the Gram lattice of the Cartan matrix whose `i`-th vector has simple-root
 coordinates the `i`-th row of `simpleRootCoordinates`. -/
@@ -502,15 +505,11 @@ theorem covolume_lattice : ZLattice.covolume lattice = 1 :=
 
 /-- A nonzero vector of the E8 lattice has squared norm at least `2`. -/
 theorem two_le_norm_sq_of_mem_lattice {v : EuclideanSpace ℝ (Fin 8)} (hv : v ∈ lattice)
-    (hv0 : v ≠ 0) : 2 ≤ ‖v‖ ^ 2 := by
-  -- The lattice is even, so the squared norm is `2 * m` with `m` a positive integer.
-  obtain ⟨m, hm⟩ :=
-    ZLattice.isEven_iff.mp (integralPresentation.isEven_real integralPresentation_even) v hv
-  have hpos : 0 < ‖v‖ ^ 2 := by positivity
-  rw [hm] at hpos ⊢
-  have hm0 : (0 : ℤ) < m := by exact_mod_cast (by linarith : (0 : ℝ) < m)
-  have hm1 : (1 : ℝ) ≤ m := by exact_mod_cast hm0
-  linarith
+    (hv0 : v ≠ 0) : 2 ≤ ‖v‖ ^ 2 :=
+  -- The lattice is even, and nonzero vectors of an even lattice have squared norm at least `2`.
+  EuclideanLattice.normSq_lower_bound
+    (integralPresentation.isEven_real integralPresentation_even).minNormSqAtLeast_two ⟨v, hv⟩
+    fun h => hv0 (congrArg Subtype.val h)
 
 /-- The basis vector `b₁ = e₁ - e₀` has squared norm `2`. -/
 theorem norm_sq_basisVector_one : ‖basisVector 1‖ ^ 2 = 2 := by

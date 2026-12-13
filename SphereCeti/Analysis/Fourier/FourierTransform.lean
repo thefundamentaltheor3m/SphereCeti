@@ -7,7 +7,6 @@ Authors: SphereCeti contributors
 module
 
 public import Mathlib.Analysis.Fourier.FourierTransform
-public import Mathlib.Analysis.InnerProductSpace.Projection.Reflection
 import TauCeti.Analysis.Bochner.Fourier.Nonneg
 
 /-!

@@ -236,7 +236,8 @@ class Sweep:
         if self.required is None:
             self.required = required_checks(self.client, self.repo, self.main_branch)
         states = required_state(self.client, self.repo, head, self.required)
-        checks = raw.get("statusCheckRollup") or []
+        from .worker_cli import newest_attempts
+        checks = newest_attempts(raw.get("statusCheckRollup") or [])  # a superseded cancelled run does not count
         unfinished = sorted({name(c) for c in checks if not finished(c)}
                             | {k for k, v in states.items() if v in ("pending", "missing")})
         contexts = {c.get("context") for c in checks if c.get("__typename") == "StatusContext"}

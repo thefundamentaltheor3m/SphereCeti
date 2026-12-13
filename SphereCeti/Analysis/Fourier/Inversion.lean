@@ -7,7 +7,6 @@ Authors: SphereCeti contributors
 module
 
 public import Mathlib.Analysis.Fourier.Inversion
-public import SphereCeti.Analysis.Fourier.FourierTransform
 
 /-!
 # The Fourier transform applied twice

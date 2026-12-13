@@ -6,7 +6,7 @@ Authors: SphereCeti contributors
 
 module
 
-public import SphereCeti.Leech.Lattice
+public import SphereCeti.Leech.Lattice.Basic
 public import TauCeti.LinearAlgebra.IntegralLattice.Rank24.Leech.MinimalVectors
 
 /-!
