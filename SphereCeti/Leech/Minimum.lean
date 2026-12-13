@@ -18,9 +18,21 @@ Euclidean norm. Thus its lower bound of four transports to the Euclidean lattice
 embedded odd shift attains that bound. The resulting minimum gives the separation two used by
 the canonical unit-ball packing, independently of a choice of integral presentation.
 
-The rational lower bound and the odd-shift witness are from `TauCetiProject/TauCeti` at
-`83769e442d55cda9d85b3927a93b286831c595ff`,
-`TauCeti/LinearAlgebra/IntegralLattice/Rank24/Leech/Minimum.lean` and `Basic.lean`.
+## Main statements
+
+* `SphereCeti.Leech.four_le_norm_sq_of_mem_lattice`: every nonzero lattice vector has squared
+  norm at least `4`.
+* `SphereCeti.Leech.hasMinNormSq`: the minimum squared norm of the lattice is `4`.
+* `SphereCeti.Leech.two_le_norm_of_mem_lattice`: every nonzero lattice vector has norm at least
+  `2`, so distinct lattice points are at distance at least `2`.
+
+## Source
+
+The rational lower bound `TauCeti.four_le_norm_leechLattice` and the odd shift
+`TauCeti.leechShift`, a lattice vector of norm `4`, are TauCeti's (repository
+`TauCetiProject/TauCeti`, commit `83769e442d55cda9d85b3927a93b286831c595ff`, files
+`TauCeti/LinearAlgebra/IntegralLattice/Rank24/Leech/Minimum.lean` and
+`TauCeti/LinearAlgebra/IntegralLattice/Rank24/Leech/Basic.lean`).
 -/
 
 public section
