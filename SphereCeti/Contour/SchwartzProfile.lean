@@ -31,20 +31,17 @@ every `r ≥ 0`. The `±1` eigencomponents of the E8 and Leech magic functions a
 
 ## Main statements
 
-* `SphereCeti.Contour.curveIntegral_vertical_expKernel`,
-  `SphereCeti.Contour.curveIntegral_horizontal_expKernel`: the integral of `g(z) exp(πirz)` along
-  a vertical and along a horizontal segment, as an integral in one real variable.
 * `SphereCeti.Contour.schwartzProfile_eq_contour`,
   `SphereCeti.Contour.schwartzProfileOfIsBigO_eq_contour`: at every `r ≥ 0` the profile is the
   contour component, including the ray coefficient `c` with its sign.
 
 ## Construction
 
-Along the vertical segment over `a`, `exp(πirz)` is the phase `exp(πiar)` times `exp(-πrt)`.
-After the shift by `a`, the two finite vertical legs and the central leg are
-`i e^{-πir} L(r)`, `i e^{πir} L(r)` and `-2i L(r)` for the finite Laplace profile
-`L(r) = ∫ t in (0, 1], F(-1/(tI)) (tI)ᵏ e^{-πrt}`, whose kernel has cusp decay
-(`SchwartzMap.ofFiniteLaplace`). The two horizontal legs at height one have an exponential
+Along the vertical segment over `a`, `exp(πirz)` is the phase `exp(πiar)` times `exp(-πrt)`
+(`SphereCeti.Contour.curveIntegral_vertical_expKernel`). After the shift by `a`, the two finite
+vertical legs and the central leg are `i e^{-πir} L(r)`, `i e^{πir} L(r)` and `-2i L(r)` for the
+finite Laplace profile `L(r) = ∫ t in (0, 1], F(-1/(tI)) (tI)ᵏ e^{-πrt}`, whose kernel has cusp
+decay (`SchwartzMap.ofFiniteLaplace`). The two horizontal legs at height one have an exponential
 coefficient of real part `-π` (`SchwartzMap.ofExponentialIntegral`), and the ray is `c i` times
 the Laplace tail of `t ↦ F(it)` (`SchwartzMap.ofLaplaceTail`). The Schwartz extensions change no
 value at a nonnegative argument.
@@ -66,31 +63,6 @@ open Complex MeasureTheory Set
 open scoped Real SchwartzMap
 
 namespace SphereCeti.Contour
-
-/-! ### Contour pieces as integrals in one real variable -/
-
-/-- Along the vertical segment `[a, a + i]`, the integral of `g(z) exp(πirz) dz` is
-`i exp(πiar)` times the Laplace-type integral of `t ↦ g(a + ti)` over `(0, 1]`. -/
-theorem curveIntegral_vertical_expKernel (g : ℂ → ℂ) (a r : ℝ) :
-    (∫ᶜ z in Path.segment (a : ℂ) (a + I), scalarOneForm (expKernel g r) z) =
-      I * cexp ((π * a * r : ℝ) * I) *
-        ∫ t in Ioc (0 : ℝ) 1, g (a + t * I) * cexp (-((π : ℂ) * r) * t) := by
-  rw [curveIntegral_segment_scalarOneForm, intervalIntegral.integral_of_le zero_le_one]
-  simp only [expKernel_apply, add_sub_cancel_left]
-  exact TauCeti.integral_vertical_mul_cexp_pi_mul_I g a r
-
-/-- Along the horizontal segment `[a + i, b + i]`, the integral of `g(z) exp(πirz) dz` is an
-integral over `(0, 1]` in the affine parameter `t ↦ a + t (b - a) + i`. -/
-theorem curveIntegral_horizontal_expKernel (g : ℂ → ℂ) (a b r : ℝ) :
-    (∫ᶜ z in Path.segment ((a : ℂ) + I) ((b : ℂ) + I), scalarOneForm (expKernel g r) z) =
-      ∫ t in Ioc (0 : ℝ) 1, (g (a + t * (b - a) + I) * (b - a : ℝ)) *
-        cexp ((r : ℂ) * ((π : ℂ) * I * (a + t * (b - a) + I))) := by
-  rw [curveIntegral_segment_scalarOneForm, intervalIntegral.integral_of_le zero_le_one]
-  refine setIntegral_congr_fun measurableSet_Ioc fun t _ ↦ ?_
-  have hz : (a : ℂ) + I + t * ((b + I) - (a + I)) = a + t * (b - a) + I := by ring
-  have hd : (b + I : ℂ) - (a + I) = ((b - a : ℝ) : ℂ) := by push_cast; ring
-  rw [expKernel_apply, hz, hd]
-  ring_nf
 
 /-! ### The Schwartz profile -/
 
