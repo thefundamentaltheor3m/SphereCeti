@@ -237,6 +237,7 @@ noncomputable def schwartzProfile (k : ℕ) (c : ℂ) (hb : 0 < b) (hM : 0 ≤ M
 
 /-- At every `r ≥ 0` the Schwartz profile is the six-piece contour component with kernels
 `F(-1/(z+1)) (z+1)ᵏ`, `F(-1/(z-1)) (z-1)ᵏ`, `-2 F(-1/z) zᵏ` and `c F(z)`. -/
+@[simp]
 theorem schwartzProfile_eq_contour (k : ℕ) (c : ℂ) (hb : 0 < b) (hM : 0 ≤ M)
     (hF : DifferentiableOn ℂ F {z : ℂ | 0 < z.im})
     (hbound : ∀ t ∈ Ici (1 : ℝ), ‖F (t * I)‖ ≤ M * Real.exp (-b * t)) {r : ℝ} (hr : 0 ≤ r) :
@@ -285,6 +286,7 @@ noncomputable def schwartzProfileOfIsBigO {b : ℝ} (k : ℕ) (c : ℂ) (hb : 0 
 /-- At every `r ≥ 0` the profile constructed from the cusp bound is the six-piece contour
 component with kernels `F(-1/(z+1)) (z+1)ᵏ`, `F(-1/(z-1)) (z-1)ᵏ`, `-2 F(-1/z) zᵏ` and
 `c F(z)`. -/
+@[simp]
 theorem schwartzProfileOfIsBigO_eq_contour {b : ℝ} (k : ℕ) (c : ℂ) (hb : 0 < b)
     (hF : DifferentiableOn ℂ F {z : ℂ | 0 < z.im})
     (hO : (fun τ : UpperHalfPlane ↦ F τ) =O[UpperHalfPlane.atImInfty]
@@ -295,5 +297,17 @@ theorem schwartzProfileOfIsBigO_eq_contour {b : ℝ} (k : ℕ) (c : ℂ) (hb : 0
       centralLeg (expKernel (fun z ↦ -2 * (F (-1 / z) * z ^ k)) r) +
       verticalRay (expKernel (fun z ↦ c * F z) r) :=
   schwartzProfile_eq_contour _ _ _ _ _ _ hr
+
+/-- Composed with a squared norm, the profile evaluates to the contour component by `simp`. -/
+example {E : Type*} [SeminormedAddCommGroup E] {b : ℝ} (hb : 0 < b)
+    (hF : DifferentiableOn ℂ F {z : ℂ | 0 < z.im})
+    (hO : (fun τ : UpperHalfPlane ↦ F τ) =O[UpperHalfPlane.atImInfty]
+      fun τ ↦ Real.exp (-b * τ.im)) (x : E) :
+    schwartzProfileOfIsBigO 2 (-2) hb hF hO (‖x‖ ^ 2) =
+      leftLegs (expKernel (fun z ↦ F (-1 / (z + 1)) * (z + 1) ^ 2) (‖x‖ ^ 2)) +
+      rightLegs (expKernel (fun z ↦ F (-1 / (z - 1)) * (z - 1) ^ 2) (‖x‖ ^ 2)) +
+      centralLeg (expKernel (fun z ↦ -2 * (F (-1 / z) * z ^ 2)) (‖x‖ ^ 2)) +
+      verticalRay (expKernel (fun z ↦ -2 * F z) (‖x‖ ^ 2)) := by
+  simp
 
 end SphereCeti.Contour
