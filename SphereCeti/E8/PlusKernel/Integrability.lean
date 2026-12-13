@@ -30,16 +30,9 @@ the imaginary axis is integrable on `(1, ∞)`.
 public section
 
 open Complex MeasureTheory Set
-open UpperHalfPlane (atImInfty)
-open scoped Real UpperHalfPlane
+open scoped Real
 
 namespace SphereCeti.E8
-
-/-- `φ₀ = O(exp(-2π Im τ))` at `i∞`, for `φ₀` extended by `0` to `ℂ`. -/
-private lemma isBigO_phi0Ext :
-    (fun τ : ℍ ↦ phi0Ext τ) =O[atImInfty] fun τ ↦ Real.exp (-(2 * π) * τ.im) :=
-  (isBigO_phi0.congr_left fun τ ↦ (phi0Ext_of_im_pos τ.im_pos).symm).congr_right
-    fun τ ↦ by ring_nf
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
   [MeasurableSpace E] [BorelSpace E]
