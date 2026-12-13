@@ -241,7 +241,14 @@ def main(argv: list[str] | None = None) -> int:
             report = run_controller(args, project)
         except (RecordError, ReviewError, GateError, ConfigError, OSError, ValueError, KeyError,
                 TypeError, subprocess.SubprocessError) as error:
-            reason = str(error) if isinstance(error, (RecordError, ConfigError, ReviewError)) else 'incomplete or unavailable controller evidence'
+            if isinstance(error, (RecordError, ConfigError, ReviewError)):
+                reason = str(error)
+            else:
+                # Name the failure so a refused run is diagnosable from its log; the decision is
+                # unchanged (nothing merges), only the explanation is no longer generic.
+                detail = ' '.join(str(error).split())[:300] or 'no detail'
+                reason = (f'incomplete or unavailable controller evidence '
+                          f'({type(error).__name__}: {detail})')
             parser.exit(2, f"sphereceti {args.command}: {reason}\n")
         print(json.dumps(report, indent=2) if args.json else render_controller(report))
         return 2 if report.get('state') in ('unconfirmed', 'stopped') else 0
