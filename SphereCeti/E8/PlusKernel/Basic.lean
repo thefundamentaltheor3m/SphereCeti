@@ -36,7 +36,8 @@ These kernels satisfy the signed transformation laws under `z ↦ -1/z` in dimen
   `SphereCeti.E8.plusKernelLeft_def` and its siblings: the defining formulas.
 * `SphereCeti.E8.phi0Ext_add_one`: `φ₀` is `1`-periodic.
 * `SphereCeti.E8.differentiableOn_phi0Ext`: `φ₀` is holomorphic on the upper half-plane.
-* `SphereCeti.E8.isBigO_phi0`: `φ₀` decays like `exp(-2π Im τ)` at `i∞`.
+* `SphereCeti.E8.isBigO_phi0`, `SphereCeti.E8.isBigO_phi0Ext`: `φ₀` decays like `exp(-2π Im τ)`
+  at `i∞`.
 * `SphereCeti.E8.integrableOn_phi0Ext_mul_I`: `t ↦ φ₀(it)` is integrable on `(1, ∞)`.
 * `SphereCeti.E8.plusKernel_law_leftRight`, `SphereCeti.E8.plusKernel_law_centralRay`: the signed
   transformation laws of the kernels.
@@ -124,6 +125,12 @@ theorem isBigO_phi0 : phi0 =O[atImInfty] fun τ ↦ Real.exp (-2 * π * τ.im) :
   · rw [phi0, div_eq_mul_inv]
   · rw [pow_two, mul_assoc, mul_inv_cancel₀ (Real.exp_pos _).ne', mul_one]
 
+/-- `φ₀ = O(exp(-2π Im τ))` at `i∞`, for `φ₀` extended by `0` to `ℂ`. -/
+theorem isBigO_phi0Ext :
+    (fun τ : ℍ ↦ phi0Ext τ) =O[atImInfty] fun τ ↦ Real.exp (-(2 * π) * τ.im) :=
+  (isBigO_phi0.congr_left fun τ ↦ (phi0Ext_of_im_pos τ.im_pos).symm).congr_right
+    fun τ ↦ by ring_nf
+
 /-- `φ₀` is continuous on the upper half-plane. -/
 theorem continuousOn_phi0Ext : ContinuousOn phi0Ext {z : ℂ | 0 < z.im} :=
   differentiableOn_phi0Ext.continuousOn
@@ -132,8 +139,7 @@ theorem continuousOn_phi0Ext : ContinuousOn phi0Ext {z : ℂ | 0 < z.im} :=
 theorem integrableOn_phi0Ext_mul_I :
     MeasureTheory.IntegrableOn (fun t : ℝ ↦ phi0Ext (t * I)) (Set.Ioi 1) :=
   UpperHalfPlane.integrableOn_mul_I_Ioi_of_isBigO one_pos Real.two_pi_pos continuousOn_phi0Ext
-    ((isBigO_phi0.congr_left fun τ ↦ (phi0Ext_of_im_pos τ.im_pos).symm).congr_right
-      fun τ ↦ by ring_nf)
+    isBigO_phi0Ext
 
 /-- The left-leg kernel `φ₀(-1/(z+1)) (z+1)²` of the `+1` eigencomponent. -/
 noncomputable def plusKernelLeft (z : ℂ) : ℂ := phi0Ext (-1 / (z + 1)) * (z + 1) ^ 2

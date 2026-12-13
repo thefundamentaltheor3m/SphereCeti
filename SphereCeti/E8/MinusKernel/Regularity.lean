@@ -75,8 +75,10 @@ twin is in `SphereCeti/Leech/MinusEigen.lean` at commit `5ea1edc1e9700c869e64748
 (pull request #230).
 
 `integrableOn_psiIExt_mul_I_Ioc` was written for the Schwartz construction in
-`SphereCeti/E8/Minus/Schwartz.lean`; it follows from the cusp bound `psiI_cusp_bound` of
-`SphereCeti/E8/MinusKernel/Decay.lean`, whose provenance section records its sources.
+`SphereCeti/E8/Minus/Schwartz.lean`; it is the instance for `ψ_S` of
+`UpperHalfPlane.integrableOn_neg_one_div_mul_I_mul_pow_Ioc`, through the uniform bound
+`psiS_bound` of `SphereCeti/E8/MinusKernel/Decay.lean`, whose provenance section records its
+sources.
 -/
 
 public section
@@ -104,15 +106,8 @@ theorem integrableOn_norm_minusKernelRay_mul_I :
 
 /-- `ψ_I` on the imaginary axis, `t ↦ ψ_I(it)`, is integrable on `(0, 1]`. -/
 theorem integrableOn_psiIExt_mul_I_Ioc : IntegrableOn (fun t : ℝ ↦ psiIExt (t * I)) (Ioc 0 1) := by
-  have hcont : ContinuousOn (fun t : ℝ ↦ psiIExt (t * I)) (Ioc (0 : ℝ) 1) :=
-    continuousOn_psiIExt.comp (by fun_prop) fun t ht ↦ by simpa using ht.1
-  refine (integrableOn_const measure_Ioc_lt_top.ne (C := psiSBound)).mono'
-    (hcont.aestronglyMeasurable measurableSet_Ioc) ?_
-  filter_upwards [ae_restrict_mem measurableSet_Ioc] with t ht
-  refine (psiI_cusp_bound t ht).trans ?_
-  have he : Real.exp (-π / t) ≤ 1 := Real.exp_le_one_iff.mpr
-    (div_nonpos_of_nonpos_of_nonneg (neg_nonpos.mpr Real.pi_pos.le) ht.1.le)
-  exact (mul_le_mul_of_nonneg_left he psiSBound_nonneg).trans_eq (mul_one _)
+  simpa only [← psiIExt_eq_psiSExt] using UpperHalfPlane.integrableOn_neg_one_div_mul_I_mul_pow_Ioc
+    Real.pi_pos.le psiSBound_nonneg continuousOn_psiSExt (fun _ ht ↦ psiS_bound ht) 2
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
   [MeasurableSpace E] [BorelSpace E]

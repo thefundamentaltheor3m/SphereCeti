@@ -10,8 +10,7 @@ public import SphereCeti.E8.MinusKernel.Holomorphic
 public import SphereCeti.NumberTheory.ModularForms.JacobiTheta.Estimates
 
 import Mathlib.NumberTheory.ModularForms.Petersson
-import TauCeti.Analysis.Asymptotics.Lemmas
-import TauCeti.Analysis.Complex.UpperHalfPlane.ResToImagAxis
+import SphereCeti.Analysis.Complex.UpperHalfPlane.Integral
 
 /-!
 # Exponential decay of the E8 minus-component function `ψ_S`
@@ -46,7 +45,9 @@ decomposition is adapted from `thefundamentaltheor3m/Sphere-Packing-Lean` at com
 `01f23eccf963c50250c9e48dd103e8cc88c36f85`, file `SpherePacking/MagicFunction/b/Schwartz/Basic.lean`
 (Sidharth Hariharan, Apache-2.0). At that commit the same roles are played by
 `exists_bound_norm_ψS_resToImagAxis_exp_Ici_one` in `SpherePacking/MagicFunction/b/PsiBounds.lean`
-and by `exists_bound_norm_ψI'_z₅'` in the Schwartz file. Here the bound on `ψ_S` is derived from
+and by `exists_bound_norm_ψI'_z₅'` in the Schwartz file. Here they are the instances for `ψ_S` of
+the general `UpperHalfPlane.exists_norm_le_exp_mul_Ici` and
+`UpperHalfPlane.norm_neg_one_div_mul_I_mul_pow_le`: the bound on `ψ_S` comes from
 `isBigO_psiSExt` and continuity, and the bound on `ψ_I` keeps the factor `exp(-π/t)`.
 -/
 
@@ -114,39 +115,8 @@ open scoped Real
 /-- On the imaginary axis `ψ_S` decays uniformly: one nonnegative constant `M` gives
 `‖ψ_S(it)‖ ≤ M exp(-πt)` for every `t ≥ 1`. -/
 theorem exists_psiS_exponential_bound : ∃ M : ℝ, 0 ≤ M ∧
-    ∀ t ∈ Ici (1 : ℝ), ‖psiSExt (t * I)‖ ≤ M * Real.exp (-π * t) := by
-  have htend : Tendsto (fun t : ℝ ↦ UpperHalfPlane.ofComplex (t * I)) atTop
-      UpperHalfPlane.atImInfty :=
-    UpperHalfPlane.tendsto_ofComplex_I_mul_atTop_atImInfty.congr fun t ↦ by rw [mul_comm]
-  have hcoe {t : ℝ} (ht : 0 < t) :
-      (UpperHalfPlane.ofComplex ((t : ℂ) * I) : ℂ) = (t : ℂ) * I := by
-    rw [UpperHalfPlane.ofComplex_apply_of_im_pos (z := (t : ℂ) * I) (by simpa using ht)]
-  have hO : (fun t : ℝ ↦ psiSExt (t * I)) =O[atTop] fun t ↦ Real.exp (-π * t) := by
-    refine (isBigO_psiSExt.comp_tendsto htend).congr' ?_ ?_ <;>
-      filter_upwards [eventually_gt_atTop (0 : ℝ)] with t ht
-    · simp only [Function.comp_apply, hcoe ht]
-    · simp only [Function.comp_apply, UpperHalfPlane.im,
-        hcoe ht]
-      simp
-  -- Remove the exponential rate: `‖ψ_S(it)‖ exp(πt)` is bounded at `∞` and continuous, hence
-  -- bounded on all of `[1, ∞)`.
-  have hW : (fun t : ℝ ↦ ‖psiSExt (t * I)‖ * Real.exp (π * t)) =O[atTop]
-      fun _ ↦ (1 : ℝ) :=
-    (hO.norm_left.mul (isBigO_refl (fun t : ℝ ↦ Real.exp (π * t)) atTop)).congr_right
-      fun t ↦ by rw [← Real.exp_add, neg_mul, neg_add_cancel, Real.exp_zero]
-  have hcont (b : ℝ) : ∃ B, ∀ t ∈ Icc 1 b, ‖‖psiSExt (t * I)‖ * Real.exp (π * t)‖ ≤ B :=
-    isCompact_Icc.exists_bound_of_continuousOn <|
-      (continuousOn_psiSExt.comp (by fun_prop) fun t ht ↦ by
-        simpa using zero_lt_one.trans_le ht.1).norm.mul (by fun_prop)
-  obtain ⟨M, hM, hMW⟩ :=
-    (hW.isBigO_principal_Ici one_pos (fun _ _ ↦ by simp) hcont).exists_nonneg
-  refine ⟨M, hM, fun t ht ↦ ?_⟩
-  have h := isBigOWith_principal.mp hMW t ht
-  rw [norm_one, mul_one, Real.norm_of_nonneg (by positivity)] at h
-  calc
-    ‖psiSExt (t * I)‖ = ‖psiSExt (t * I)‖ * Real.exp (π * t) * Real.exp (-π * t) := by
-      rw [mul_assoc, ← Real.exp_add, neg_mul, add_neg_cancel, Real.exp_zero, mul_one]
-    _ ≤ M * Real.exp (-π * t) := by gcongr
+    ∀ t ∈ Ici (1 : ℝ), ‖psiSExt (t * I)‖ ≤ M * Real.exp (-π * t) :=
+  UpperHalfPlane.exists_norm_le_exp_mul_Ici continuousOn_psiSExt isBigO_psiSExt
 
 /-- A nonnegative constant `M` with `‖ψ_S(it)‖ ≤ M exp(-πt)` for every `t ≥ 1`, chosen by
 `exists_psiS_exponential_bound`. -/
@@ -165,16 +135,8 @@ theorem psiS_bound {t : ℝ} (ht : 1 ≤ t) :
 `ψ_I(z) = ψ_S(-1/z) z²`. -/
 theorem psiI_cusp_bound (t : ℝ) (ht : t ∈ Ioc (0 : ℝ) 1) :
     ‖psiIExt (t * I)‖ ≤ psiSBound * Real.exp (-π / t) := by
-  have hinv : -1 / ((t : ℂ) * I) = ((t⁻¹ : ℝ) : ℂ) * I := by field_simp; simp
-  rw [psiIExt_eq_psiSExt, hinv, norm_mul, norm_pow, norm_mul, Complex.norm_real,
-    Real.norm_eq_abs, abs_of_pos ht.1, norm_I, mul_one]
-  have htinv : 1 ≤ t⁻¹ := (one_le_inv₀ ht.1).mpr ht.2
-  calc
-    ‖psiSExt ((t⁻¹ : ℝ) * I)‖ * t ^ 2 ≤
-        (psiSBound * Real.exp (-π * t⁻¹)) * 1 :=
-      mul_le_mul (psiS_bound htinv) (pow_le_one₀ ht.1.le ht.2)
-        (pow_nonneg ht.1.le 2) (mul_nonneg psiSBound_nonneg (Real.exp_nonneg _))
-    _ = _ := by rw [mul_one, div_eq_mul_inv]
+  simpa only [← psiIExt_eq_psiSExt] using UpperHalfPlane.norm_neg_one_div_mul_I_mul_pow_le
+    psiSBound_nonneg (fun _ ht ↦ psiS_bound ht) 2 ht
 
 end ImagAxis
 

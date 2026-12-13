@@ -10,6 +10,8 @@ public import SphereCeti.Analysis.Fourier.Exchange
 public import SphereCeti.Contour.Legs
 public import SphereCeti.Contour.VerticalRay
 
+import SphereCeti.Analysis.Complex.Laplace.Transform
+
 /-!
 # The six-piece magic contour component
 
@@ -17,6 +19,11 @@ The magic contour of the E8 and Leech eigencomponents consists of the left legs
 `-1 → -1 + i → i`, the right legs `1 → 1 + i → i`, the central leg `0 → i` and the vertical ray
 from `i` to `i∞`.  For kernels `g_L, g_R, g_C, g_Ray : ℂ → ℂ`, the six-piece component at
 `x ∈ E` integrates `g(z) exp(πi ‖x‖² z)` over these pieces, each with its own kernel.
+
+Along a vertical segment `[a, a + i]` the exponential `exp(πirz)` is the phase `exp(πiar)` times
+`exp(-πrt)`, so the integral of `g(z) exp(πirz) dz` there is `i exp(πiar)` times a Laplace-type
+integral of `t ↦ g(a + ti)` over `(0, 1]`; along a horizontal segment at height one it is an
+integral over `(0, 1]` in the affine parameter.
 
 When each piece is integrable on `E` and the Fourier transform exchanges the left legs with the
 right legs and the central leg with the vertical ray, up to a common scalar `s`, the six-piece
@@ -34,6 +41,9 @@ the vertical ray is `SphereCeti.Contour.verticalRay`.
 
 ## Main statements
 
+* `SphereCeti.Contour.curveIntegral_vertical_expKernel`,
+  `SphereCeti.Contour.curveIntegral_horizontal_expKernel`: the integral of `g(z) exp(πirz)` along
+  a vertical and along a horizontal segment, as an integral in one real variable.
 * `SphereCeti.Contour.fourier_sixPieceComponent`: the six-piece assembly.
 
 ## References
@@ -52,7 +62,7 @@ the vertical ray is `SphereCeti.Contour.verticalRay`.
 
 public section
 
-open Complex MeasureTheory
+open Complex MeasureTheory Set
 open scoped Real FourierTransform
 
 namespace SphereCeti.Contour
@@ -72,6 +82,29 @@ theorem expKernel_apply (g : ℂ → ℂ) (r : ℝ) (z : ℂ) :
 -- contains no `expKernel`, so it cannot loop.  The contour pieces `leftLegs`, `rightLegs`,
 -- `centralLeg` and `verticalRay` take the kernel unapplied, so `simp` leaves them unchanged.
 example (g : ℂ → ℂ) (z : ℂ) : expKernel g 0 z = g z := by simp
+
+/-- Along the vertical segment `[a, a + i]`, the integral of `g(z) exp(πirz) dz` is
+`i exp(πiar)` times the Laplace-type integral of `t ↦ g(a + ti)` over `(0, 1]`. -/
+theorem curveIntegral_vertical_expKernel (g : ℂ → ℂ) (a r : ℝ) :
+    (∫ᶜ z in Path.segment (a : ℂ) (a + I), scalarOneForm (expKernel g r) z) =
+      I * cexp ((π * a * r : ℝ) * I) *
+        ∫ t in Ioc (0 : ℝ) 1, g (a + t * I) * cexp (-((π : ℂ) * r) * t) := by
+  rw [curveIntegral_segment_scalarOneForm, intervalIntegral.integral_of_le zero_le_one]
+  simp only [expKernel_apply, add_sub_cancel_left]
+  exact TauCeti.integral_vertical_mul_cexp_pi_mul_I g a r
+
+/-- Along the horizontal segment `[a + i, b + i]`, the integral of `g(z) exp(πirz) dz` is an
+integral over `(0, 1]` in the affine parameter `t ↦ a + t (b - a) + i`. -/
+theorem curveIntegral_horizontal_expKernel (g : ℂ → ℂ) (a b r : ℝ) :
+    (∫ᶜ z in Path.segment ((a : ℂ) + I) ((b : ℂ) + I), scalarOneForm (expKernel g r) z) =
+      ∫ t in Ioc (0 : ℝ) 1, (g (a + t * (b - a) + I) * (b - a : ℝ)) *
+        cexp ((r : ℂ) * ((π : ℂ) * I * (a + t * (b - a) + I))) := by
+  rw [curveIntegral_segment_scalarOneForm, intervalIntegral.integral_of_le zero_le_one]
+  refine setIntegral_congr_fun measurableSet_Ioc fun t _ ↦ ?_
+  have hz : (a : ℂ) + I + t * ((b + I) - (a + I)) = a + t * (b - a) + I := by ring
+  have hd : (b + I : ℂ) - (a + I) = ((b - a : ℝ) : ℂ) := by push_cast; ring
+  rw [expKernel_apply, hz, hd]
+  ring_nf
 
 /-- The central leg of the magic contour: the contour integral of `Ψ` along `[0, i]`. -/
 noncomputable def centralLeg (Ψ : ℂ → ℂ) : ℂ :=
