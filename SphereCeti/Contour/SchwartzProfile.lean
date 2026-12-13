@@ -10,14 +10,14 @@ public import Mathlib.Analysis.Distribution.SchwartzSpace.Basic
 public import SphereCeti.Analysis.Complex.UpperHalfPlane.Integral
 public import SphereCeti.Contour.SixPiece
 
-import SphereCeti.Analysis.Complex.UpperHalfPlane.Cone
 import SphereCeti.Analysis.Distribution.SchwartzSpace.Laplace
 import SphereCeti.Contour.Components
+import TauCeti.Analysis.Complex.UpperHalfPlane.MoebiusAction
 
 /-!
 # Schwartz profiles of six-piece contour components
 
-Let `F : ℂ → ℂ` be holomorphic on the upper half-plane, with `‖F (t I)‖ ≤ M exp(-b t)` for all
+Let `F : ℂ → ℂ` be continuous on the upper half-plane, with `‖F (t I)‖ ≤ M exp(-b t)` for all
 `t ≥ 1` and some `b > 0`. Fix an inversion power `k : ℕ` and a ray coefficient `c : ℂ`. The
 six-piece contour component with kernels `F(-1/(z+1)) (z+1)ᵏ` on the left legs,
 `F(-1/(z-1)) (z-1)ᵏ` on the right legs, `-2 F(-1/z) zᵏ` on the central leg and `c F(z)` on the
@@ -100,24 +100,25 @@ private noncomputable def cuspKernel (F : ℂ → ℂ) (k : ℕ) (z : ℂ) : ℂ
   F (-1 / z) * z ^ k
 
 private noncomputable def centralProfile (k : ℕ) (hb : 0 < b) (hM : 0 ≤ M)
-    (hF : DifferentiableOn ℂ F {z : ℂ | 0 < z.im})
+    (hF : ContinuousOn F {z : ℂ | 0 < z.im})
     (hbound : ∀ t ∈ Ici (1 : ℝ), ‖F (t * I)‖ ≤ M * Real.exp (-b * t)) : 𝓢(ℝ, ℂ) :=
   SchwartzMap.ofFiniteLaplace hb one_pos
-    (UpperHalfPlane.integrableOn_neg_one_div_mul_I_mul_pow_Ioc hb.le hM hF.continuousOn hbound k)
+    (UpperHalfPlane.integrableOn_neg_one_div_mul_I_mul_pow_Ioc hb.le hM hF hbound k)
     (fun _ ↦ UpperHalfPlane.norm_neg_one_div_mul_I_mul_pow_le hM hbound k) (π : ℂ)
     (by simpa using Real.pi_pos)
 
 private theorem centralProfile_apply (k : ℕ) (hb : 0 < b) (hM : 0 ≤ M)
-    (hF : DifferentiableOn ℂ F {z : ℂ | 0 < z.im})
+    (hF : ContinuousOn F {z : ℂ | 0 < z.im})
     (hbound : ∀ t ∈ Ici (1 : ℝ), ‖F (t * I)‖ ≤ M * Real.exp (-b * t)) {r : ℝ} (hr : 0 ≤ r) :
     centralProfile k hb hM hF hbound r =
       ∫ t in Ioc (0 : ℝ) 1, cuspKernel F k (t * I) * cexp (-((π : ℂ) * r) * t) :=
   SchwartzMap.ofFiniteLaplace_apply_of_nonneg _ _ _ _ _ _ hr
 
-private theorem continuousOn_shift (k : ℕ) (hF : DifferentiableOn ℂ F {z : ℂ | 0 < z.im})
-    (a : ℝ) : ContinuousOn (fun z : ℂ ↦ cuspKernel F k (z + a)) {z : ℂ | 0 < z.im} :=
-  (UpperHalfPlane.differentiableOn_neg_one_div_mul_pow hF k).continuousOn.comp (by fun_prop)
-    fun z hz ↦ by simpa using hz
+private theorem continuousOn_shift (k : ℕ) (hF : ContinuousOn F {z : ℂ | 0 < z.im})
+    (a : ℝ) : ContinuousOn (fun z : ℂ ↦ cuspKernel F k (z + a)) {z : ℂ | 0 < z.im} := by
+  have him {z : ℂ} (hz : z ∈ {z : ℂ | 0 < z.im}) : 0 < (z + a).im := by simpa using hz
+  exact (hF.comp (continuousOn_const.div (by fun_prop) fun z hz h ↦ by simpa [h] using him hz)
+    fun z hz ↦ TauCeti.im_neg_one_div_pos (him hz)).mul (by fun_prop)
 
 private noncomputable def horizontalPoint (a b t : ℝ) : ℂ := a + t * (b - a) + I
 
@@ -165,15 +166,15 @@ private lemma horizontalProfile_apply {g : ℂ → ℂ}
   SchwartzMap.ofExponentialIntegral_apply_of_nonneg _ _ _ _ _ _ hr
 
 private noncomputable def rayProfile (hb : 0 < b) (hM : 0 ≤ M)
-    (hF : DifferentiableOn ℂ F {z : ℂ | 0 < z.im})
+    (hF : ContinuousOn F {z : ℂ | 0 < z.im})
     (hbound : ∀ t ∈ Ici (1 : ℝ), ‖F (t * I)‖ ≤ M * Real.exp (-b * t)) : 𝓢(ℝ, ℂ) :=
   SchwartzMap.ofLaplaceTail
-    ((hF.continuousOn.comp (by fun_prop) fun t ht ↦ by
+    ((hF.comp (by fun_prop) fun t ht ↦ by
       simpa using zero_lt_one.trans ht).aestronglyMeasurable measurableSet_Ioi)
     hb hM (fun t ht ↦ hbound t (le_of_lt ht)) (π : ℂ) (by simpa using Real.pi_pos)
 
 private theorem rayProfile_apply (hb : 0 < b) (hM : 0 ≤ M)
-    (hF : DifferentiableOn ℂ F {z : ℂ | 0 < z.im})
+    (hF : ContinuousOn F {z : ℂ | 0 < z.im})
     (hbound : ∀ t ∈ Ici (1 : ℝ), ‖F (t * I)‖ ≤ M * Real.exp (-b * t)) {r : ℝ} (hr : 0 ≤ r) :
     rayProfile hb hM hF hbound r = ∫ t in Ioi (1 : ℝ), F (t * I) * cexp (-((π : ℂ) * r) * t) :=
   SchwartzMap.ofLaplaceTail_apply_of_nonneg _ _ _ _ _ _ hr
@@ -213,7 +214,7 @@ private theorem ray_cusp (F : ℂ → ℂ) (c : ℂ) (r : ℝ) :
 coefficient `c`, from a uniform exponential bound on `F` along the imaginary ray. Its values at
 nonnegative arguments are the contour component (`schwartzProfile_eq_contour`). -/
 noncomputable def schwartzProfile (k : ℕ) (c : ℂ) (hb : 0 < b) (hM : 0 ≤ M)
-    (hF : DifferentiableOn ℂ F {z : ℂ | 0 < z.im})
+    (hF : ContinuousOn F {z : ℂ | 0 < z.im})
     (hbound : ∀ t ∈ Ici (1 : ℝ), ‖F (t * I)‖ ≤ M * Real.exp (-b * t)) : 𝓢(ℝ, ℂ) :=
   (I : ℂ) • (SchwartzMap.smulLeftCLM ℂ (fun r : ℝ ↦ cexp ((-π * r : ℝ) * I))
       (centralProfile k hb hM hF hbound) +
@@ -228,7 +229,7 @@ noncomputable def schwartzProfile (k : ℕ) (c : ℂ) (hb : 0 < b) (hM : 0 ≤ M
 `F(-1/(z+1)) (z+1)ᵏ`, `F(-1/(z-1)) (z-1)ᵏ`, `-2 F(-1/z) zᵏ` and `c F(z)`. -/
 @[simp]
 theorem schwartzProfile_eq_contour (k : ℕ) (c : ℂ) (hb : 0 < b) (hM : 0 ≤ M)
-    (hF : DifferentiableOn ℂ F {z : ℂ | 0 < z.im})
+    (hF : ContinuousOn F {z : ℂ | 0 < z.im})
     (hbound : ∀ t ∈ Ici (1 : ℝ), ‖F (t * I)‖ ≤ M * Real.exp (-b * t)) {r : ℝ} (hr : 0 ≤ r) :
     schwartzProfile k c hb hM hF hbound r =
       leftLegs (expKernel (fun z ↦ F (-1 / (z + 1)) * (z + 1) ^ k) r) +
@@ -266,10 +267,10 @@ theorem schwartzProfile_eq_contour (k : ℕ) (c : ℂ) (hb : 0 < b) (hM : 0 ≤ 
 /-- A Schwartz profile of the six-piece contour component with inversion power `k` and ray
 coefficient `c`, from `F = O(exp(-b Im τ))` at `i∞`. -/
 noncomputable def schwartzProfileOfIsBigO (k : ℕ) (c : ℂ) (hb : 0 < b)
-    (hF : DifferentiableOn ℂ F {z : ℂ | 0 < z.im})
+    (hF : ContinuousOn F {z : ℂ | 0 < z.im})
     (hO : (fun τ : UpperHalfPlane ↦ F τ) =O[UpperHalfPlane.atImInfty]
       fun τ ↦ Real.exp (-b * τ.im)) : 𝓢(ℝ, ℂ) :=
-  let h := UpperHalfPlane.exists_norm_le_exp_mul_Ici hF.continuousOn hO
+  let h := UpperHalfPlane.exists_norm_le_exp_mul_Ici hF hO
   schwartzProfile k c hb (Classical.choose_spec h).1 hF (Classical.choose_spec h).2
 
 /-- At every `r ≥ 0` the profile constructed from the cusp bound is the six-piece contour
@@ -277,7 +278,7 @@ component with kernels `F(-1/(z+1)) (z+1)ᵏ`, `F(-1/(z-1)) (z-1)ᵏ`, `-2 F(-1/
 `c F(z)`. -/
 @[simp]
 theorem schwartzProfileOfIsBigO_eq_contour (k : ℕ) (c : ℂ) (hb : 0 < b)
-    (hF : DifferentiableOn ℂ F {z : ℂ | 0 < z.im})
+    (hF : ContinuousOn F {z : ℂ | 0 < z.im})
     (hO : (fun τ : UpperHalfPlane ↦ F τ) =O[UpperHalfPlane.atImInfty]
       fun τ ↦ Real.exp (-b * τ.im)) {r : ℝ} (hr : 0 ≤ r) :
     schwartzProfileOfIsBigO k c hb hF hO r =
@@ -289,7 +290,7 @@ theorem schwartzProfileOfIsBigO_eq_contour (k : ℕ) (c : ℂ) (hb : 0 < b)
 
 /-- Composed with a squared norm, the profile evaluates to the contour component by `simp`. -/
 example {E : Type*} [SeminormedAddCommGroup E] (hb : 0 < b)
-    (hF : DifferentiableOn ℂ F {z : ℂ | 0 < z.im})
+    (hF : ContinuousOn F {z : ℂ | 0 < z.im})
     (hO : (fun τ : UpperHalfPlane ↦ F τ) =O[UpperHalfPlane.atImInfty]
       fun τ ↦ Real.exp (-b * τ.im)) (x : E) :
     schwartzProfileOfIsBigO 2 (-2) hb hF hO (‖x‖ ^ 2) =

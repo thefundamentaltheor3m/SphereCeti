@@ -51,7 +51,7 @@ namespace SphereCeti.E8
 values are the six-piece contour integral; the extension at negative arguments is immaterial
 when the profile is composed with squared norm. -/
 noncomputable def magicPlusProfile : 𝓢(ℝ, ℂ) :=
-  Contour.schwartzProfileOfIsBigO 2 2 Real.two_pi_pos differentiableOn_phi0Ext isBigO_phi0Ext
+  Contour.schwartzProfileOfIsBigO 2 2 Real.two_pi_pos continuousOn_phi0Ext isBigO_phi0Ext
 
 /-- At a nonnegative profile parameter, the Schwartz profile is exactly the prescribed six-piece
 contour integral. -/
@@ -64,7 +64,7 @@ theorem magicPlusProfile_eq_contour {r : ℝ} (hr : 0 ≤ r) :
   rw [funext plusKernelLeft_def, funext plusKernelRight_def,
     funext plusKernelCentral_def, funext plusKernelRay_def]
   exact Contour.schwartzProfileOfIsBigO_eq_contour 2 2 Real.two_pi_pos
-    differentiableOn_phi0Ext isBigO_phi0Ext hr
+    continuousOn_phi0Ext isBigO_phi0Ext hr
 
 section Radial
 

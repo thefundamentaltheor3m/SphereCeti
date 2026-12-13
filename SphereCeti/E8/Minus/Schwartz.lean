@@ -64,7 +64,7 @@ namespace SphereCeti.E8
 values are the six-piece contour integral; the extension at negative arguments is immaterial
 when the profile is composed with squared norm. -/
 noncomputable def magicMinusProfile : 𝓢(ℝ, ℂ) :=
-  Contour.schwartzProfileOfIsBigO 2 (-2) Real.pi_pos differentiableOn_psiSExt isBigO_psiSExt
+  Contour.schwartzProfileOfIsBigO 2 (-2) Real.pi_pos continuousOn_psiSExt isBigO_psiSExt
 
 /-- At a nonnegative profile parameter, the Schwartz profile is exactly the prescribed
 six-piece contour integral, including the negative ray coefficient. -/
@@ -75,7 +75,7 @@ theorem magicMinusProfile_eq_contour {r : ℝ} (hr : 0 ≤ r) :
       Contour.verticalRay (Contour.expKernel minusKernelRay r) := by
   rw [funext minusKernelLeft_eq_psiSExt, funext minusKernelRight_eq_psiSExt,
     funext minusKernelCentral_eq_psiSExt, funext minusKernelRay_def]
-  exact Contour.schwartzProfileOfIsBigO_eq_contour 2 (-2) Real.pi_pos differentiableOn_psiSExt
+  exact Contour.schwartzProfileOfIsBigO_eq_contour 2 (-2) Real.pi_pos continuousOn_psiSExt
     isBigO_psiSExt hr
 
 section Radial
