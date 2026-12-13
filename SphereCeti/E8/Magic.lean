@@ -6,21 +6,47 @@ Authors: Bakhyt Momunov
 
 module
 
-public import SphereCeti.E8.PlusSchwartz
-public import SphereCeti.E8.MinusSchwartz
+public import SphereCeti.E8.Minus.Schwartz
+public import SphereCeti.E8.Plus.Schwartz
 
 /-!
 # The E8 auxiliary function and its Fourier transform
 
-The final function combines the two already constructed Schwartz eigencomponents as
-`g = (π i / 8640) a - (i / (240 π)) b`. Its Fourier transform changes the sign of the minus
-component. Both functions retain explicit squared-norm profiles and radiality.
+Viazovska's auxiliary function in dimension 8 is `g = (πi/8640) a - (i/(240π)) b`, where
+`a = magicPlus` and `b = magicMinus` are the radial Schwartz `+1` and `-1` Fourier
+eigencomponents. This file defines its squared-norm profile `magicProfile` and the radial
+Schwartz function `magic x = magicProfile (‖x‖ ^ 2)` on every real inner product space. In
+dimension 8 the Fourier transform fixes `a` and negates `b`, so `𝓕 g = (πi/8640) a + (i/(240π)) b`,
+the radial Schwartz function with squared-norm profile `fourierMagicProfile`.
 
-This is the assembly part of Layer 9 / MIGRATION K5, with exactly the coefficients in
-`SphereCetiRoadmap/Suggested.lean` at `4ce30e4e79aa0e810e81ea38371b3fb41c2a5f6e`.
-The negative coefficient of `b` follows Viazovska's equations (52), (53) and (62), consistently
-with the corrected negative ray kernel; see the roadmap's `E8.magicProfile` sign calculation.
-The normalization, sign inequalities, exact zeros and certificate require further results.
+## Main definitions
+
+* `SphereCeti.E8.magicProfile`, `SphereCeti.E8.fourierMagicProfile`: the squared-norm profiles of
+  `g` and of `𝓕 g`.
+* `SphereCeti.E8.magic`: the auxiliary function `g`.
+
+## Main statements
+
+* `SphereCeti.E8.magic_apply`, `SphereCeti.E8.isRadial_magic`: `g` is radial, with profile
+  `magicProfile`.
+* `SphereCeti.E8.magic_eq_smul_magicPlus_sub_smul_magicMinus`: `g` is the stated combination of
+  the eigencomponents.
+* `SphereCeti.E8.fourier_magic`, `SphereCeti.E8.fourier_magic_apply_profile`: in dimension 8,
+  `𝓕 g = (πi/8640) a + (i/(240π)) b`, with profile `fourierMagicProfile`.
+
+## Sign convention
+
+Theorem 4 of Viazovska's paper prints `+` before the `b` term, consistently with its (58) but not
+with (52)–(53). For `r > √2`, (53) gives the `ψ_I` integral in `b` the prefactor
+`-4i sin²(πr²/2)`; multiplied by `-i/(240π)` this is `-sin²(πr²/2)/(60π)`, which is exactly the
+`ψ_I` coefficient `(π/2160)(-36/π²)` of `A(t)` in (62). So `-` is the sign that makes `g` the
+function of (62), with `g ≤ 0` beyond `√2`; with `b` fixed, the other sign gives `𝓕 g`.
+Sphere-Packing-Lean pull request #504 makes the same correction.
+
+## References
+
+* M. Viazovska, *The sphere packing problem in dimension 8*, Annals of Mathematics 185 (2017),
+  991–1015, Section 4: Theorem 4 and equations (52), (53), (58) and (62).
 -/
 
 public section
@@ -55,7 +81,7 @@ theorem magic_apply (x : E) : magic x = magicProfile (‖x‖ ^ 2) :=
 theorem isRadial_magic : Function.IsRadial (magic (E := E)) :=
   SchwartzMap.isRadial_compNormSqCLM magicProfile
 
-/-- The profile construction is exactly the prescribed combination of the eigencomponents. -/
+/-- The auxiliary function is `(πi/8640) a - (i/(240π)) b` in terms of the eigencomponents. -/
 theorem magic_eq_smul_magicPlus_sub_smul_magicMinus :
     magic (E := E) = (((Real.pi : ℂ) * Complex.I) / 8640) • magicPlus -
       (Complex.I / (240 * (Real.pi : ℂ))) • magicMinus := by
