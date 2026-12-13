@@ -41,7 +41,8 @@ noncomputable def ofFiniteLaplace {f : ℝ → ℂ} {a T M : ℝ}
       simpa only [intervalIntegral.integral_of_le hT.le] using
         (TauCeti.contDiff_intervalIntegral_mul_cexp_neg_mul_real hi c).contDiffOn)
     (fun n ↦ ⟨2 * Real.sqrt a * Real.sqrt c.re, by positivity,
-      TauCeti.isBigO_iteratedDeriv_integral_Ioc_mul_cexp_neg_mul_sqrt ha hT hf hbound c hc n⟩)
+      TauCeti.isBigO_iteratedDeriv_integral_Ioc_mul_cexp_neg_mul_exp_neg_mul_sqrt ha.le hT hf
+        hbound c hc.le n⟩)
 
 /-- The finite Laplace Schwartz profile agrees with its defining integral for `r ≥ 0`. -/
 theorem ofFiniteLaplace_apply_of_nonneg {f : ℝ → ℂ} {a T M : ℝ}
@@ -159,7 +160,7 @@ noncomputable def ofLaplaceTail {f : ℝ → ℂ} {b c M : ℝ}
   mkOfHalfLineSqrtDecay (b / (2 * c)) (by positivity)
     (fun r : ℝ ↦ ∫ (t : ℝ) in Ioi 1, f t * cexp (-((c : ℂ) * (r : ℂ)) * t))
     (by
-      apply (TauCeti.contDiffOn_integral_Ioi_mul_cexp_neg_mul_real zero_le_one hf
+      apply (TauCeti.contDiffOn_integral_Ioi_mul_cexp_neg_mul_real hf
         (integrable_laplace_tail_weight hf hb hbound) (c : ℂ)).mono
       intro r hr
       change -(b / (2 * c)) < r at hr
@@ -176,7 +177,7 @@ noncomputable def ofLaplaceTail {f : ℝ → ℂ} {b c M : ℝ}
           fun t ht ↦ by positivity [zero_le_one.trans ht.le])
       refine ⟨c, hc, Asymptotics.IsBigO.of_bound C ?_⟩
       filter_upwards [eventually_ge_atTop (1 : ℝ)] with r hr
-      rw [TauCeti.iteratedDeriv_integral_Ioi_mul_cexp_neg_mul_real zero_le_one hf
+      rw [TauCeti.iteratedDeriv_integral_Ioi_mul_cexp_neg_mul_real hf
         (integrable_laplace_tail_weight hf hb hbound) (c : ℂ) (by
           simp only [Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im,
         mul_zero, sub_zero]

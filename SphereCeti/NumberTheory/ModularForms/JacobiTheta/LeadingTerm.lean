@@ -7,9 +7,7 @@ Authors: Sphere-Packing-Lean contributors, Bakhyt Momunov
 module
 
 public import SphereCeti.NumberTheory.ModularForms.JacobiTheta.Basic
-public import Mathlib.Analysis.Complex.UpperHalfPlane.FunctionsBoundedAtInfty
 
-import SphereCeti.Data.Int.Order
 import SphereCeti.NumberTheory.ModularForms.JacobiTheta.TwoVariable
 import Mathlib.Analysis.Normed.Group.Tannery
 
@@ -34,7 +32,7 @@ open scoped UpperHalfPlane
 namespace TauCeti.ModularForm
 
 /-- `jacobiTheta₂ (τ / 2) τ` tends to `2` as `im τ` tends to infinity. -/
-theorem tendsto_theta_half :
+theorem tendsto_jacobiTheta₂_half_atImInfty :
     Tendsto (fun τ : ℍ => jacobiTheta₂ (τ / 2) τ) atImInfty (𝓝 2) := by
   -- Only the summands indexed by `-1` and `0` survive at the infinite cusp.
   have hs : Summable (fun n : ℤ => ‖jacobiTheta₂_term n (I / 2) I‖) :=
@@ -63,7 +61,8 @@ theorem tendsto_theta_half :
     rw [norm_jacobiTheta₂_term_half, norm_jacobiTheta₂_term_half]
     simp only [Complex.I_im]
     apply Real.exp_le_exp.mpr
-    have hquad : 0 ≤ (n : ℝ) ^ 2 + n := by exact_mod_cast Int.sq_add_self_nonneg n
+    have hquad : 0 ≤ (n : ℝ) ^ 2 + n := by
+      exact_mod_cast neg_le_iff_add_nonneg.mp (neg_sq n ▸ Int.le_self_sq (-n))
     simpa using mul_le_mul_of_nonpos_left hτ
       (neg_nonpos.mpr (mul_nonneg Real.pi_pos.le hquad))
   have h := tendsto_tsum_of_dominated_convergence hs hlim hbound
@@ -85,7 +84,7 @@ theorem tendsto_H₂_div_exp_atImInfty :
     rw [hexponent]
     exact mul_div_cancel_left₀ _ (Complex.exp_ne_zero _)
   simp_rw [he]
-  convert tendsto_theta_half.pow 4 using 1
+  convert tendsto_jacobiTheta₂_half_atImInfty.pow 4 using 1
   norm_num
 
 end TauCeti.ModularForm
