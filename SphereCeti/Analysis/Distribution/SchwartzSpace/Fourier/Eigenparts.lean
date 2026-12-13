@@ -22,11 +22,11 @@ Fourier transform. The two parts reconstruct every Schwartz function by
 The Fourier transform squares to the identity only on even Schwartz functions, so TauCeti's
 idempotent and eigenvector laws for a square root of one do not apply to the whole Schwartz space.
 This file proves them for even inputs: there the two maps are complementary projections onto the
-Fourier eigenspaces with eigenvalues `+1` and `-1`. They also preserve radiality, and give the
-unique such decomposition of a radial Schwartz function. The action on Fourier eigenfunctions and
-the uniqueness of the decomposition hold for any element of any algebra acting on a module, and
-are specializations of `TauCeti.halfOneAdd_smul_of_smul_eq_self`, its three companions, and
-`TauCeti.eq_halfOneAdd_smul_and_eq_halfOneAdd_neg_smul`.
+Fourier eigenspaces with eigenvalues `+1` and `-1`, and they preserve radiality. The action on
+Fourier eigenfunctions holds for any element of any algebra acting on a module, and specializes
+`TauCeti.halfOneAdd_smul_of_smul_eq_self` and `TauCeti.halfOneAdd_smul_of_smul_eq_neg`.
+Idempotence, the vanishing of the mixed compositions and the uniqueness of the decomposition then
+follow by `simp`; the behavior checks at the end demonstrate them.
 
 ## Main statements
 
@@ -34,11 +34,6 @@ are specializations of `TauCeti.halfOneAdd_smul_of_smul_eq_self`, its three comp
   the Fourier eigenfunction identities for an even input.
 * `SchwartzMap.isRadial_halfOneAdd_fourierCLM`, `SchwartzMap.isRadial_halfOneAdd_neg_fourierCLM`:
   both parts of a radial function are radial.
-* `SchwartzMap.halfOneAdd_fourierCLM_idempotent`,
-  `SchwartzMap.halfOneAdd_neg_fourierCLM_idempotent`: each projection fixes its own output for an
-  even input; the two mixed compositions vanish.
-* `SchwartzMap.fourier_eigenparts_unique`: any decomposition into `+1` and `-1` eigenfunctions
-  agrees with these two parts.
 
 ## Provenance
 
@@ -106,14 +101,6 @@ theorem isRadial_halfOneAdd_neg_fourierCLM {f : 𝓢(V, E)} (hf : (⇑f).IsRadia
   intro x y hxy
   simp [TauCeti.halfOneAdd_def, hf hxy, h𝓕 hxy]
 
-/-- Any splitting into Fourier eigenfunctions with eigenvalues `+1` and `-1` is the splitting
-given by the two continuous linear maps. -/
-theorem fourier_eigenparts_unique {f g h : 𝓢(V, E)} (hsum : g + h = f)
-    (hg : 𝓕 g = g) (hh : 𝓕 h = -h) :
-    g = TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E)) f ∧
-      h = TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f :=
-  TauCeti.eq_halfOneAdd_smul_and_eq_halfOneAdd_neg_smul (ω := fourierCLM 𝕜 𝓢(V, E)) 𝕜 hsum hg hh
-
 variable [CompleteSpace E]
 
 /-- The positive Fourier eigenpart of an even Schwartz function has Fourier eigenvalue `+1`.
@@ -132,31 +119,6 @@ theorem fourier_halfOneAdd_neg_fourierCLM (f : 𝓢(V, E)) (hf : Function.Even �
     𝓕 (TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f) =
       -TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f := by
   simp [TauCeti.halfOneAdd_def, fourier_fourier_of_even f hf]
-
-/-- The positive projection is idempotent on even Schwartz functions. -/
-theorem halfOneAdd_fourierCLM_idempotent (f : 𝓢(V, E)) (hf : Function.Even ⇑f) :
-    TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E)) (TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E)) f) =
-      TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E)) f :=
-  halfOneAdd_fourierCLM_of_fourier_eq 𝕜 (fourier_halfOneAdd_fourierCLM 𝕜 f hf)
-
-/-- The negative projection kills the positive part of an even Schwartz function. -/
-theorem halfOneAdd_neg_fourierCLM_halfOneAdd_fourierCLM (f : 𝓢(V, E)) (hf : Function.Even ⇑f) :
-    TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) (TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E)) f) =
-      0 :=
-  halfOneAdd_neg_fourierCLM_of_fourier_eq 𝕜 (fourier_halfOneAdd_fourierCLM 𝕜 f hf)
-
-/-- The positive projection kills the negative part of an even Schwartz function. -/
-theorem halfOneAdd_fourierCLM_halfOneAdd_neg_fourierCLM (f : 𝓢(V, E)) (hf : Function.Even ⇑f) :
-    TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E)) (TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f) =
-      0 :=
-  halfOneAdd_fourierCLM_of_fourier_eq_neg 𝕜 (fourier_halfOneAdd_neg_fourierCLM 𝕜 f hf)
-
-/-- The negative projection is idempotent on even Schwartz functions. -/
-theorem halfOneAdd_neg_fourierCLM_idempotent (f : 𝓢(V, E)) (hf : Function.Even ⇑f) :
-    TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E))
-        (TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f) =
-      TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f :=
-  halfOneAdd_neg_fourierCLM_of_fourier_eq_neg 𝕜 (fourier_halfOneAdd_neg_fourierCLM 𝕜 f hf)
 
 /-! ## Behavior checks -/
 
@@ -188,8 +150,7 @@ example (f : 𝓢(V, E)) (hf : Function.Even ⇑f) :
   simp [hf]
 
 /-- On an even input, `simp` applies each projection to the reconstruction of `f` by the two
-parts. Idempotence and the vanishing of the mixed compositions are not simp lemmas: `simp` proves
-them from the Fourier eigenfunction identities of the parts and the action on eigenfunctions. -/
+parts. -/
 example (f : 𝓢(V, E)) (hf : Function.Even ⇑f) :
     TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E))
         (TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E)) f +
@@ -200,6 +161,27 @@ example (f : 𝓢(V, E)) (hf : Function.Even ⇑f) :
             TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f) =
         TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f := by
   simp [hf]
+
+/-- On an even input, the projections are idempotent and annihilate each other's ranges, by
+`simp` from the eigenfunction laws. -/
+example (f : 𝓢(V, E)) (hf : Function.Even ⇑f) :
+    TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E)) (TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E)) f) =
+        TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E)) f ∧
+      TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E))
+          (TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E)) f) = 0 ∧
+      TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E))
+          (TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f) = 0 ∧
+      TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E))
+          (TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f) =
+        TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f := by
+  simp [hf]
+
+/-- Any splitting into Fourier eigenfunctions with eigenvalues `+1` and `-1` is the splitting by
+the two parts. -/
+example {f g h : 𝓢(V, E)} (hsum : g + h = f) (hg : 𝓕 g = g) (hh : 𝓕 h = -h) :
+    g = TauCeti.halfOneAdd 𝕜 (fourierCLM 𝕜 𝓢(V, E)) f ∧
+      h = TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f := by
+  rw [← hsum]; simp [hg, hh]
 
 /-- The two parts reconstruct every Schwartz function, by TauCeti's complement law. -/
 example (f : 𝓢(V, E)) :

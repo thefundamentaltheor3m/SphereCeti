@@ -32,8 +32,6 @@ statements apply to function application once `ω := T` is named.
 * `TauCeti.halfOneAdd_smul_of_smul_eq_neg`: `½ (1 + ω)` kills a `-1`-eigenvector of `ω`.
   Applied to `-ω` (whose eigenvectors swap roles by `neg_smul`), these give the laws for the
   companion `½ (1 - ω)`.
-* `TauCeti.eq_halfOneAdd_smul_and_eq_halfOneAdd_neg_smul`: a splitting into a `1`- and a
-  `-1`-eigenvector of `ω` is the splitting by the pair.
 -/
 
 public section
@@ -57,14 +55,6 @@ theorem halfOneAdd_smul_of_smul_eq_self (hm : ω • m = m) : halfOneAdd R ω �
     halfOneAdd_smul_of_smul_eq_neg R (by simp only [neg_smul, hm])
   simpa [h0] using halfOneAdd_smul_add_halfOneAdd_neg_smul R ω m
 
-/-- **The splitting into eigenvectors is unique**: if `m = g + h` with `ω • g = g` and
-`ω • h = -h`, then `g = ½ (1 + ω) m` and `h = ½ (1 - ω) m`. -/
-theorem eq_halfOneAdd_smul_and_eq_halfOneAdd_neg_smul {g h : M} (hsum : g + h = m)
-    (hg : ω • g = g) (hh : ω • h = -h) :
-    g = halfOneAdd R ω • m ∧ h = halfOneAdd R (-ω) • m := by
-  subst hsum
-  simp [hg, hh]
-
 /-! ## Behavior checks -/
 
 /-- `simp` applies the eigenvector laws, discharging the eigenvector hypothesis from the context.
@@ -76,6 +66,11 @@ example (hm : ω • m = m) : halfOneAdd R ω • m = m ∧ halfOneAdd R (-ω) �
 /-- The laws for a `-1`-eigenvector, by `simp`. -/
 example (hm : ω • m = -m) : halfOneAdd R ω • m = 0 ∧ halfOneAdd R (-ω) • m = m := by
   simp [hm]
+
+/-- A splitting into a `1`- and a `-1`-eigenvector of `ω` is the splitting by the pair. -/
+example {g h : M} (hsum : g + h = m) (hg : ω • g = g) (hh : ω • h = -h) :
+    g = halfOneAdd R ω • m ∧ h = halfOneAdd R (-ω) • m := by
+  rw [← hsum]; simp [hg, hh]
 
 /-- For an endomorphism `T`, the statements apply to function application once `ω := T` is
 named, since `T • x` unfolds to `T x`. -/
