@@ -27,6 +27,9 @@ the radial Schwartz function with squared-norm profile `fourierMagicProfile`.
 
 ## Main statements
 
+* `SphereCeti.E8.magicProfile_def`, `SphereCeti.E8.fourierMagicProfile_def`,
+  `SphereCeti.E8.magicProfile_apply`, `SphereCeti.E8.fourierMagicProfile_apply`: the two profiles
+  as combinations of the eigencomponent profiles.
 * `SphereCeti.E8.magic_apply`, `SphereCeti.E8.isRadial_magic`: `g` is radial, with profile
   `magicProfile`.
 * `SphereCeti.E8.magic_eq_smul_magicPlus_sub_smul_magicMinus`: `g` is the stated combination of
@@ -65,6 +68,34 @@ noncomputable def fourierMagicProfile : 𝓢(ℝ, ℂ) :=
   (((Real.pi : ℂ) * Complex.I) / 8640) • magicPlusProfile +
     (Complex.I / (240 * (Real.pi : ℂ))) • magicMinusProfile
 
+/-- The profile of `g` is `(πi/8640)` times the plus profile minus `i/(240π)` times the minus
+profile. -/
+theorem magicProfile_def : magicProfile =
+    (((Real.pi : ℂ) * Complex.I) / 8640) • magicPlusProfile -
+      (Complex.I / (240 * (Real.pi : ℂ))) • magicMinusProfile :=
+  (rfl)
+
+/-- The profile of `𝓕 g` is `(πi/8640)` times the plus profile plus `i/(240π)` times the minus
+profile. -/
+theorem fourierMagicProfile_def : fourierMagicProfile =
+    (((Real.pi : ℂ) * Complex.I) / 8640) • magicPlusProfile +
+      (Complex.I / (240 * (Real.pi : ℂ))) • magicMinusProfile :=
+  (rfl)
+
+/-- Evaluate the profile of `g` through the profiles of the eigencomponents. -/
+@[simp]
+theorem magicProfile_apply (r : ℝ) : magicProfile r =
+    (Real.pi : ℂ) * Complex.I / 8640 * magicPlusProfile r -
+      Complex.I / (240 * (Real.pi : ℂ)) * magicMinusProfile r := by
+  simp [magicProfile_def]
+
+/-- Evaluate the profile of `𝓕 g` through the profiles of the eigencomponents. -/
+@[simp]
+theorem fourierMagicProfile_apply (r : ℝ) : fourierMagicProfile r =
+    (Real.pi : ℂ) * Complex.I / 8640 * magicPlusProfile r +
+      Complex.I / (240 * (Real.pi : ℂ)) * magicMinusProfile r := by
+  simp [fourierMagicProfile_def]
+
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 
 /-- The E8 auxiliary function, as a radial Schwartz function. -/
@@ -86,7 +117,7 @@ theorem magic_eq_smul_magicPlus_sub_smul_magicMinus :
     magic (E := E) = (((Real.pi : ℂ) * Complex.I) / 8640) • magicPlus -
       (Complex.I / (240 * (Real.pi : ℂ))) • magicMinus := by
   ext x
-  simp [magic_apply, magicProfile]
+  simp
 
 variable [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E]
 
@@ -104,14 +135,28 @@ theorem fourier_magic (hE : Module.finrank ℝ E = 8) :
 theorem fourier_magic_apply_profile (hE : Module.finrank ℝ E = 8) (x : E) :
     𝓕 (magic (E := E)) x = fourierMagicProfile (‖x‖ ^ 2) := by
   rw [fourier_magic hE]
-  simp [fourierMagicProfile]
+  simp
 
 example (x : E) : magic x = magicProfile (‖x‖ ^ 2) := by simp
+
+-- `magicProfile_apply` and `fourierMagicProfile_apply` fire only on an applied profile, and their
+-- right-hand sides contain neither `magicProfile` nor `fourierMagicProfile`, so they cannot loop.
+-- With `magic_apply`, `magicPlus_apply` and `magicMinus_apply` they evaluate `g` and `𝓕 g`
+-- through the eigencomponents.
+example (x : E) : magic x = (Real.pi : ℂ) * Complex.I / 8640 * magicPlus x -
+    Complex.I / (240 * (Real.pi : ℂ)) * magicMinus x := by
+  simp
 
 example : Function.IsRadial (magic (E := E)) := by fun_prop
 
 example (x : EuclideanSpace ℝ (Fin 8)) :
     𝓕 (magic (E := EuclideanSpace ℝ (Fin 8))) x = fourierMagicProfile (‖x‖ ^ 2) := by
+  simp
+
+example (x : EuclideanSpace ℝ (Fin 8)) :
+    𝓕 (magic (E := EuclideanSpace ℝ (Fin 8))) x =
+      (Real.pi : ℂ) * Complex.I / 8640 * magicPlus x +
+        Complex.I / (240 * (Real.pi : ℂ)) * magicMinus x := by
   simp
 
 end SphereCeti.E8
