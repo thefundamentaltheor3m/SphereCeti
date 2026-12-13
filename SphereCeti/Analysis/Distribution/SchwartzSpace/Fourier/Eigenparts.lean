@@ -74,7 +74,8 @@ theorem halfOneAdd_fourierCLM_of_fourier_eq {f : 𝓢(V, E)} (hf : 𝓕 f = f) :
 @[simp]
 theorem halfOneAdd_neg_fourierCLM_of_fourier_eq {f : 𝓢(V, E)} (hf : 𝓕 f = f) :
     TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f = 0 :=
-  TauCeti.halfOneAdd_neg_smul_of_smul_eq_self (ω := fourierCLM 𝕜 𝓢(V, E)) 𝕜 hf
+  TauCeti.halfOneAdd_smul_of_smul_eq_neg (ω := -fourierCLM 𝕜 𝓢(V, E)) 𝕜
+    (by rw [neg_smul]; exact congrArg Neg.neg hf)
 
 /-- The positive part kills a Fourier eigenfunction of eigenvalue `-1`. -/
 @[simp]
@@ -86,7 +87,8 @@ theorem halfOneAdd_fourierCLM_of_fourier_eq_neg {f : 𝓢(V, E)} (hf : 𝓕 f = 
 @[simp]
 theorem halfOneAdd_neg_fourierCLM_of_fourier_eq_neg {f : 𝓢(V, E)} (hf : 𝓕 f = -f) :
     TauCeti.halfOneAdd 𝕜 (-fourierCLM 𝕜 𝓢(V, E)) f = f :=
-  TauCeti.halfOneAdd_neg_smul_of_smul_eq_neg (ω := fourierCLM 𝕜 𝓢(V, E)) 𝕜 hf
+  TauCeti.halfOneAdd_smul_of_smul_eq_self (ω := -fourierCLM 𝕜 𝓢(V, E)) 𝕜
+    (by rw [neg_smul]; exact (congrArg Neg.neg hf).trans (neg_neg f))
 
 /-- The positive Fourier eigenpart of a radial Schwartz function is radial. -/
 theorem isRadial_halfOneAdd_fourierCLM {f : 𝓢(V, E)} (hf : (⇑f).IsRadial) :

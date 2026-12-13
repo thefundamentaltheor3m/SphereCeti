@@ -28,10 +28,10 @@ statements apply to function application once `ω := T` is named.
 
 ## Main statements
 
-* `TauCeti.halfOneAdd_smul_of_smul_eq_self`, `TauCeti.halfOneAdd_neg_smul_of_smul_eq_self`:
-  `½ (1 + ω)` fixes and `½ (1 - ω)` kills a `1`-eigenvector of `ω`.
-* `TauCeti.halfOneAdd_smul_of_smul_eq_neg`, `TauCeti.halfOneAdd_neg_smul_of_smul_eq_neg`:
-  `½ (1 + ω)` kills and `½ (1 - ω)` fixes a `-1`-eigenvector of `ω`.
+* `TauCeti.halfOneAdd_smul_of_smul_eq_self`: `½ (1 + ω)` fixes a `1`-eigenvector of `ω`.
+* `TauCeti.halfOneAdd_smul_of_smul_eq_neg`: `½ (1 + ω)` kills a `-1`-eigenvector of `ω`.
+  Applied to `-ω` (whose eigenvectors swap roles by `neg_smul`), these give the laws for the
+  companion `½ (1 - ω)`.
 * `TauCeti.eq_halfOneAdd_smul_and_eq_halfOneAdd_neg_smul`: a splitting into a `1`- and a
   `-1`-eigenvector of `ω` is the splitting by the pair.
 -/
@@ -48,21 +48,14 @@ variable (R : Type*) {A M : Type*} [CommRing R] [Ring A] [Algebra R A] [Invertib
 theorem halfOneAdd_smul_of_smul_eq_neg (hm : ω • m = -m) : halfOneAdd R ω • m = 0 := by
   simp [halfOneAdd_def, Algebra.smul_def, mul_smul, add_smul, hm]
 
-/-- `½ (1 - ω)` kills a `1`-eigenvector of `ω`. -/
-theorem halfOneAdd_neg_smul_of_smul_eq_self (hm : ω • m = m) : halfOneAdd R (-ω) • m = 0 := by
-  simp [halfOneAdd_def, Algebra.smul_def, mul_smul, add_smul, hm]
-
-/-- `½ (1 + ω)` fixes a `1`-eigenvector of `ω`: the companion `½ (1 - ω)` kills it, and the two
-add up to the identity. -/
+/-- `½ (1 + ω)` fixes a `1`-eigenvector of `ω`. -/
 @[simp]
 theorem halfOneAdd_smul_of_smul_eq_self (hm : ω • m = m) : halfOneAdd R ω • m = m := by
-  simpa [halfOneAdd_neg_smul_of_smul_eq_self R hm] using
-    halfOneAdd_smul_add_halfOneAdd_neg_smul R ω m
-
-/-- `½ (1 - ω)` fixes a `-1`-eigenvector of `ω`: the companion `½ (1 + ω)` kills it, and the two
-add up to the identity. -/
-theorem halfOneAdd_neg_smul_of_smul_eq_neg (hm : ω • m = -m) : halfOneAdd R (-ω) • m = m := by
-  simpa [halfOneAdd_smul_of_smul_eq_neg R hm] using halfOneAdd_smul_add_halfOneAdd_neg_smul R ω m
+  -- The companion `½ (1 - ω)` kills `m` (the law above for `-ω`), and the two add up to the
+  -- identity.
+  have h0 : halfOneAdd R (-ω) • m = 0 :=
+    halfOneAdd_smul_of_smul_eq_neg R (by simp only [neg_smul, hm])
+  simpa [h0] using halfOneAdd_smul_add_halfOneAdd_neg_smul R ω m
 
 /-- **The splitting into eigenvectors is unique**: if `m = g + h` with `ω • g = g` and
 `ω • h = -h`, then `g = ½ (1 + ω) m` and `h = ½ (1 - ω) m`. -/
