@@ -88,15 +88,13 @@ noncomputable def mkOfHalfLineSqrtExponentialDecay (ε : ℝ) (hε : 0 < ε) (f 
       refine ⟨b, hb, Asymptotics.IsBigO.of_bound C ?_⟩
       rw [cocompact_eq_atBot_atTop, eventually_sup]
       constructor
-      · filter_upwards [eventually_lt_atBot (-ε)] with r hr
-        have heq : (fun s ↦ halfLineCutoff ε s • f s) =ᶠ[𝓝 r] (fun _ ↦ (0 : F)) := by
-          filter_upwards [Iio_mem_nhds hr] with s hs
-          change s < -ε at hs
-          rw [halfLineCutoff_zero hε (by linarith), zero_smul]
-        have hd := (heq.iteratedFDeriv (𝕜 := ℝ) n).eq_of_nhds
-        rw [hd, norm_iteratedFDeriv_eq_norm_iteratedDeriv]
-        change ‖iteratedDeriv n (0 : ℝ → F) r‖ ≤ _
-        rw [iteratedDeriv_const_zero, norm_zero]
+      · -- Left of the cutoff's support every derivative of the extension vanishes.
+        filter_upwards [eventually_lt_atBot (-ε / 2)] with r hr
+        have hr' : r ∉ tsupport (fun s ↦ halfLineCutoff ε s • f s) := fun h ↦
+          (mem_Ici.mp (tsupport_halfLineCutoff_subset hε
+            (tsupport_smul_subset_left _ _ h))).not_gt hr
+        rw [Function.notMem_support.mp fun h ↦ hr' (support_iteratedFDeriv_subset n h),
+          norm_zero]
         exact mul_nonneg hC (norm_nonneg _)
       · filter_upwards [hbound.bound, eventually_gt_atTop (0 : ℝ)] with r hr hpos
         have heq : (fun s ↦ halfLineCutoff ε s • f s) =ᶠ[𝓝 r] f := by

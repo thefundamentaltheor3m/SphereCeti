@@ -183,10 +183,9 @@ noncomputable def ofLaplaceTail {f : ℝ → ℂ} {b M : ℝ}
       apply (TauCeti.contDiffOn_integral_Ioi_mul_cexp_neg_mul_real hf
         (integrable_laplace_tail_weight hf hb hbound) c).mono
       intro r hr
-      change -(b / (2 * c.re)) < r at hr
       simp only [mem_ofPred_eq, Complex.re_mul_ofReal]
       have he : c.re * (-(b / (2 * c.re))) = -b / 2 := by field_simp
-      have := mul_lt_mul_of_pos_left hr hc
+      have := mul_lt_mul_of_pos_left (mem_Ioi.mp hr) hc
       linarith)
     (fun n ↦ by
       let C := (‖c‖ ^ n * M) * ∫ t in Ioi (1 : ℝ), t ^ n * Real.exp (-b * t)

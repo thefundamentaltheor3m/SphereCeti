@@ -373,8 +373,7 @@ theorem fourier_magicMinus (hE : Module.finrank ℝ E = 8) :
   have heq : (magicMinus : E → ℂ) = Contour.sixPieceComponent minusKernelLeft minusKernelRight
       minusKernelCentral minusKernelRay := funext magicMinus_eq_sixPieceComponent
   ext x
-  change (𝓕 (magicMinus : E → ℂ)) x = -magicMinus x
-  rw [heq, fourier_sixPiece_minus hE]
+  rw [SchwartzMap.fourier_coe, neg_apply, heq, fourier_sixPiece_minus hE]
 
 example (x : E) : magicMinus x = magicMinusProfile (‖x‖ ^ 2) := by simp
 
