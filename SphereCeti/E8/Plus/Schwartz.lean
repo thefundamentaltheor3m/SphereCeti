@@ -7,11 +7,11 @@ Authors: Bakhyt Momunov
 module
 
 public import SphereCeti.Analysis.Distribution.SchwartzSpace.CompNormSq
-public import SphereCeti.E8.PlusKernels
+public import SphereCeti.E8.PlusKernel.Basic
 public import SphereCeti.Contour.SixPiece
 public import Mathlib.Analysis.Distribution.SchwartzSpace.Fourier
 import SphereCeti.Contour.SchwartzProfile
-import SphereCeti.E8.PlusEigen
+import SphereCeti.E8.Plus.Eigen
 
 /-!
 # The E8 plus component as a radial Schwartz function
