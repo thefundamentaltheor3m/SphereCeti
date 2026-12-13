@@ -15,12 +15,12 @@ public import SphereCeti.Analysis.Fourier.Inversion
 For a Schwartz function `f` on a finite-dimensional real inner product space, Fourier inversion
 gives `𝓕 (𝓕 f) x = f (-x)`; this is the Schwartz case of
 `MeasureTheory.Integrable.fourier_fourier_apply`.  Hence the Fourier transform is an involution on
-even Schwartz functions, and in particular on radial ones, and it maps radial Schwartz functions to
-radial Schwartz functions.
+even Schwartz functions, and in particular on radial ones.  That it maps radial Schwartz functions
+to radial ones is `Function.IsRadial.fourier`, since `⇑(𝓕 f) = 𝓕 ⇑f` holds by definition
+(`SchwartzMap.fourier_coe`).
 
 ## Main statements
 
-* `SchwartzMap.isRadial_fourier`: the Fourier transform of a radial Schwartz function is radial.
 * `SchwartzMap.fourier_fourier_apply`: `𝓕 (𝓕 f) x = f (-x)`.
 * `SchwartzMap.fourier_fourier_of_even`: `𝓕 (𝓕 f) = f` for even `f`.
 * `SchwartzMap.fourier_fourier_of_isRadial`: `𝓕 (𝓕 f) = f` for radial `f`.
@@ -33,15 +33,7 @@ open scoped FourierTransform SchwartzMap
 namespace SchwartzMap
 
 variable {V E : Type*} [NormedAddCommGroup V] [InnerProductSpace ℝ V] [FiniteDimensional ℝ V]
-  [MeasurableSpace V] [BorelSpace V] [NormedAddCommGroup E] [NormedSpace ℂ E]
-
-/-- The Fourier transform of a radial Schwartz function is radial. -/
-theorem isRadial_fourier {f : 𝓢(V, E)} (hf : (⇑f).IsRadial) :
-    (⇑(𝓕 f : 𝓢(V, E))).IsRadial := by
-  rw [fourier_coe]
-  exact hf.fourier
-
-variable [CompleteSpace E]
+  [MeasurableSpace V] [BorelSpace V] [NormedAddCommGroup E] [NormedSpace ℂ E] [CompleteSpace E]
 
 /-- Applying the Fourier transform twice to a Schwartz function reflects it:
 `𝓕 (𝓕 f) x = f (-x)`. -/
