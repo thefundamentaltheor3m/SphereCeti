@@ -7,21 +7,31 @@ Authors: Sidharth Hariharan, Bakhyt Momunov
 module
 
 public import SphereCeti.Analysis.Distribution.SchwartzSpace.SqrtExponentialDecay
-public import Mathlib.Analysis.Calculus.IteratedDeriv.Lemmas
 
 import Mathlib.Analysis.SpecialFunctions.SmoothTransition
-import Mathlib.Topology.Order.Compact
 
 /-!
 # Schwartz extensions of profiles on a half-line
 
-A profile smooth on `(-ε,∞)` and with square-root exponential derivative decay at `+∞` has a
-Schwartz extension agreeing with it on `[0,∞)`. A smooth transition suppresses the unused
-negative half-line. This does not change the radial function obtained by substituting `‖x‖²`.
+A profile `f` smooth on `(-ε, ∞)` whose derivatives decay like `exp (-b √r)` at `+∞` has a
+Schwartz extension agreeing with `f` on `[0, ∞)`: multiply by a smooth transition that vanishes
+on `(-∞, -ε/2]` and equals `1` on `[0, ∞)`. Only nonnegative arguments matter once a profile is
+composed with the squared norm (`SchwartzMap.compNormSqCLM`), so this turns Laplace-type
+profiles, which are defined and smooth only near the nonnegative half-line, into Schwartz
+functions on `ℝ`.
 
-The cutoff argument is adapted from `SpherePacking/ForMathlib/DerivHelpers.lean` in
-`thefundamentaltheor3m/Sphere-Packing-Lean@01f23eccf963c50250c9e48dd103e8cc88c36f85`
-(Sidharth Hariharan, Apache-2.0), generalized to any `ε > 0` and asymptotic derivative bounds.
+## Main statements
+
+* `SchwartzMap.mkOfHalfLineSqrtExponentialDecay`: the Schwartz extension of `f`.
+* `SchwartzMap.mkOfHalfLineSqrtExponentialDecay_apply_of_nonneg`: it agrees with `f` on
+  `[0, ∞)`.
+
+## Provenance
+
+The cutoff is adapted from `cutoff` in `thefundamentaltheor3m/Sphere-Packing-Lean` at commit
+`01f23eccf963c50250c9e48dd103e8cc88c36f85`, file `SpherePacking/ForMathlib/DerivHelpers.lean`
+(Sidharth Hariharan, Apache-2.0). There it is `Real.smoothTransition (2 r + 1)`; here it is
+`Real.smoothTransition (2 r / ε + 1)` for any `ε > 0`, and the derivative bounds are asymptotic.
 -/
 
 public section
@@ -65,7 +75,7 @@ private lemma halfLineCutoff_mul_smooth {ε : ℝ} (hε : 0 < ε) {f : ℝ → �
 
 /-- Extend a smooth profile from `(-ε,∞)` to a Schwartz function agreeing on `[0,∞)`.
 Only derivative decay at positive infinity is required. -/
-noncomputable def mkOfHalfLineSqrtDecay (ε : ℝ) (hε : 0 < ε) (f : ℝ → ℂ)
+noncomputable def mkOfHalfLineSqrtExponentialDecay (ε : ℝ) (hε : 0 < ε) (f : ℝ → ℂ)
     (smooth : ContDiffOn ℝ ∞ f (Ioi (-ε)))
     (decay : ∀ n : ℕ, ∃ b : ℝ, 0 < b ∧
       iteratedDeriv n f =O[atTop] (fun r ↦ Real.exp (-b * Real.sqrt r))) : 𝓢(ℝ, ℂ) :=
@@ -95,12 +105,12 @@ noncomputable def mkOfHalfLineSqrtDecay (ε : ℝ) (hε : 0 < ε) (f : ℝ → �
         exact hr
 
 /-- The half-line extension preserves all values at nonnegative arguments. -/
-theorem mkOfHalfLineSqrtDecay_apply_of_nonneg (ε : ℝ) (hε : 0 < ε) (f : ℝ → ℂ)
+theorem mkOfHalfLineSqrtExponentialDecay_apply_of_nonneg (ε : ℝ) (hε : 0 < ε) (f : ℝ → ℂ)
     (smooth : ContDiffOn ℝ ∞ f (Ioi (-ε)))
     (decay : ∀ n : ℕ, ∃ b : ℝ, 0 < b ∧
       iteratedDeriv n f =O[atTop] (fun r ↦ Real.exp (-b * Real.sqrt r)))
-    {r : ℝ} (hr : 0 ≤ r) : mkOfHalfLineSqrtDecay ε hε f smooth decay r = f r := by
-  simp only [mkOfHalfLineSqrtDecay, mkOfSqrtExponentialDecay_apply]
+    {r : ℝ} (hr : 0 ≤ r) : mkOfHalfLineSqrtExponentialDecay ε hε f smooth decay r = f r := by
+  simp only [mkOfHalfLineSqrtExponentialDecay, mkOfSqrtExponentialDecay_apply]
   rw [halfLineCutoff_one hε hr, one_mul]
 
 end SchwartzMap

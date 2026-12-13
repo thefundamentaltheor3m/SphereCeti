@@ -6,7 +6,7 @@ Authors: Bakhyt Momunov
 
 module
 
-public import SphereCeti.Analysis.Complex.ExponentialIntegral
+public import SphereCeti.Analysis.Complex.Laplace.BoundedCoefficient
 public import SphereCeti.Analysis.Complex.Laplace.Decay
 public import SphereCeti.Analysis.Complex.Laplace.Tail
 public import SphereCeti.Analysis.Distribution.SchwartzSpace.HalfLine
@@ -16,9 +16,26 @@ import TauCeti.MeasureTheory.Integral.Exp.Decay
 /-!
 # Schwartz profiles from finite and infinite Laplace integrals
 
-Finite cusp-decaying Laplace kernels, bounded exponential coefficients with strictly negative
-real part, and exponentially decaying kernels on `(1,∞)` all give Schwartz profiles on the
-nonnegative half-line. The constructors use smooth cutoffs only at negative arguments.
+Three kinds of Laplace-type integrals in a parameter `r` give Schwartz profiles on the
+nonnegative half-line:
+
+* a finite Laplace integral `∫ t in (0, T], f(t) exp(-c r t)` whose kernel has cusp decay
+  `‖f(t)‖ ≤ M exp(-a/t)`;
+* an integral `∫ f(t) exp(r g(t)) dμ` with a bounded coefficient `g` of real part at most
+  `-b < 0`;
+* a Laplace tail `∫ t in (1, ∞), f(t) exp(-c r t)` of an exponentially decaying kernel.
+
+Each constructor extends the profile by a smooth cutoff at negative arguments
+(`SchwartzMap.mkOfHalfLineSqrtExponentialDecay`) and has an evaluation theorem at every `r ≥ 0`.
+In the contour integrals defining the eigencomponents of the magic functions they handle,
+respectively, the finite vertical pieces ending at a cusp, the horizontal pieces, and the
+infinite vertical ray.
+
+## Main statements
+
+* `SchwartzMap.ofFiniteLaplace`, `SchwartzMap.ofFiniteLaplace_apply_of_nonneg`;
+* `SchwartzMap.ofExponentialIntegral`, `SchwartzMap.ofExponentialIntegral_apply_of_nonneg`;
+* `SchwartzMap.ofLaplaceTail`, `SchwartzMap.ofLaplaceTail_apply_of_nonneg`.
 -/
 
 public section
@@ -34,7 +51,7 @@ noncomputable def ofFiniteLaplace {f : ℝ → ℂ} {a T M : ℝ}
     (ha : 0 < a) (hT : 0 < T) (hf : IntegrableOn f (Ioc 0 T))
     (hbound : ∀ t ∈ Ioc 0 T, ‖f t‖ ≤ M * Real.exp (-a / t)) (c : ℂ) (hc : 0 < c.re) :
     𝓢(ℝ, ℂ) :=
-  mkOfHalfLineSqrtDecay 1 one_pos
+  mkOfHalfLineSqrtExponentialDecay 1 one_pos
     (fun r : ℝ ↦ ∫ (t : ℝ) in Ioc 0 T, f t * cexp (-(c * (r : ℂ)) * t))
     (by
       have hi := (intervalIntegrable_iff_integrableOn_Ioc_of_le hT.le).mpr hf
@@ -52,7 +69,7 @@ theorem ofFiniteLaplace_apply_of_nonneg {f : ℝ → ℂ} {a T M : ℝ}
     ofFiniteLaplace ha hT hf hbound c hc r =
       ∫ (t : ℝ) in Ioc 0 T, f t * cexp (-(c * (r : ℂ)) * t) := by
   unfold ofFiniteLaplace
-  exact mkOfHalfLineSqrtDecay_apply_of_nonneg _ _ _ _ _ hr
+  exact mkOfHalfLineSqrtExponentialDecay_apply_of_nonneg _ _ _ _ _ hr
 
 private lemma norm_exponential_moment_le {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
     {f g : Ω → ℂ} {K b : ℝ} (hf : Integrable f μ) (hK : 0 ≤ K)
@@ -80,7 +97,7 @@ noncomputable def ofExponentialIntegral {Ω : Type*} [MeasurableSpace Ω] {μ : 
     {f g : Ω → ℂ} {K b : ℝ} (hf : Integrable f μ) (hg : AEStronglyMeasurable g μ)
     (hK : 0 ≤ K) (hbound : ∀ᵐ t ∂μ, ‖g t‖ ≤ K) (hb : 0 < b)
     (hre : ∀ᵐ t ∂μ, (g t).re ≤ -b) : 𝓢(ℝ, ℂ) :=
-  mkOfHalfLineSqrtDecay 1 one_pos
+  mkOfHalfLineSqrtExponentialDecay 1 one_pos
     (fun r : ℝ ↦ ∫ t, f t * cexp ((r : ℂ) * g t) ∂μ)
     (TauCeti.contDiff_integral_mul_cexp_mul_real hf hg hK hbound).contDiffOn fun n ↦ by
       refine ⟨b, hb, Asymptotics.IsBigO.of_bound (K ^ n * ∫ t, ‖f t‖ ∂μ) ?_⟩
@@ -101,14 +118,15 @@ theorem ofExponentialIntegral_apply_of_nonneg {Ω : Type*} [MeasurableSpace Ω] 
     (hre : ∀ᵐ t ∂μ, (g t).re ≤ -b) {r : ℝ} (hr : 0 ≤ r) :
     ofExponentialIntegral hf hg hK hbound hb hre r = ∫ t, f t * cexp ((r : ℂ) * g t) ∂μ := by
   unfold ofExponentialIntegral
-  exact mkOfHalfLineSqrtDecay_apply_of_nonneg _ _ _ _ _ hr
+  exact mkOfHalfLineSqrtExponentialDecay_apply_of_nonneg _ _ _ _ _ hr
 
 private lemma integrable_laplace_tail_weight {f : ℝ → ℂ} {b M : ℝ}
     (hf : AEStronglyMeasurable f (volume.restrict (Ioi 1))) (hb : 0 < b)
     (hbound : ∀ t ∈ Ioi (1 : ℝ), ‖f t‖ ≤ M * Real.exp (-b * t)) :
     IntegrableOn (fun t : ℝ ↦ ‖f t‖ * Real.exp (-(-b / 2) * t)) (Ioi 1) := by
   refine ((exp_neg_integrableOn_Ioi 1 (half_pos hb)).const_mul M).mono'
-    (hf.norm.mul (by fun_prop : Continuous fun t : ℝ ↦ Real.exp (-(-b / 2) * t)).aestronglyMeasurable) ?_
+    (hf.norm.mul
+      (by fun_prop : Continuous fun t : ℝ ↦ Real.exp (-(-b / 2) * t)).aestronglyMeasurable) ?_
   filter_upwards [ae_restrict_mem measurableSet_Ioi] with t ht
   rw [Real.norm_of_nonneg (by positivity)]
   calc
@@ -126,8 +144,8 @@ private lemma laplace_tail_moment_bound {f : ℝ → ℂ} {b c M : ℝ}
     ‖∫ (t : ℝ) in Ioi 1, (-(c : ℂ) * (t : ℂ)) ^ n * f t *
         cexp (-((c : ℂ) * (r : ℂ)) * t)‖ ≤
       ((c ^ n * M) * ∫ t in Ioi (1 : ℝ), t ^ n * Real.exp (-b * t)) * Real.exp (-c * r) := by
-  have hint : IntegrableOn (fun t : ℝ ↦ t ^ n * Real.exp (-b * t)) (Ioi 1) :=
-    by simpa only [neg_mul] using
+  have hint : IntegrableOn (fun t : ℝ ↦ t ^ n * Real.exp (-b * t)) (Ioi 1) := by
+    simpa only [neg_mul] using
       (TauCeti.integrableOn_pow_mul_exp_neg_mul_Ioi n hb).mono_set (Ioi_subset_Ioi zero_le_one)
   calc
     _ ≤ ∫ t in Ioi (1 : ℝ), ((c ^ n * M) * (t ^ n * Real.exp (-b * t))) *
@@ -157,7 +175,7 @@ noncomputable def ofLaplaceTail {f : ℝ → ℂ} {b c M : ℝ}
     (hf : AEStronglyMeasurable f (volume.restrict (Ioi 1)))
     (hb : 0 < b) (hc : 0 < c) (hM : 0 ≤ M)
     (hbound : ∀ t ∈ Ioi (1 : ℝ), ‖f t‖ ≤ M * Real.exp (-b * t)) : 𝓢(ℝ, ℂ) :=
-  mkOfHalfLineSqrtDecay (b / (2 * c)) (by positivity)
+  mkOfHalfLineSqrtExponentialDecay (b / (2 * c)) (by positivity)
     (fun r : ℝ ↦ ∫ (t : ℝ) in Ioi 1, f t * cexp (-((c : ℂ) * (r : ℂ)) * t))
     (by
       apply (TauCeti.contDiffOn_integral_Ioi_mul_cexp_neg_mul_real hf
@@ -180,7 +198,7 @@ noncomputable def ofLaplaceTail {f : ℝ → ℂ} {b c M : ℝ}
       rw [TauCeti.iteratedDeriv_integral_Ioi_mul_cexp_neg_mul_real hf
         (integrable_laplace_tail_weight hf hb hbound) (c : ℂ) (by
           simp only [Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im,
-        mul_zero, sub_zero]
+            mul_zero, sub_zero]
           nlinarith [mul_nonneg hc.le (zero_le_one.trans hr)]) n,
         Real.norm_of_nonneg (Real.exp_nonneg _)]
       refine (laplace_tail_moment_bound hb hc hM hbound n (zero_le_one.trans hr)).trans ?_
@@ -197,6 +215,6 @@ theorem ofLaplaceTail_apply_of_nonneg {f : ℝ → ℂ} {b c M : ℝ}
     ofLaplaceTail hf hb hc hM hbound r =
       ∫ (t : ℝ) in Ioi 1, f t * cexp (-((c : ℂ) * (r : ℂ)) * t) := by
   unfold ofLaplaceTail
-  exact mkOfHalfLineSqrtDecay_apply_of_nonneg _ _ _ _ _ hr
+  exact mkOfHalfLineSqrtExponentialDecay_apply_of_nonneg _ _ _ _ _ hr
 
 end SchwartzMap

@@ -11,18 +11,32 @@ public import Mathlib.Analysis.Calculus.IteratedDeriv.Lemmas
 public import Mathlib.Analysis.Complex.RealDeriv
 
 import Mathlib.Analysis.Complex.CauchyIntegral
-import Mathlib.Analysis.Complex.Exponential
 
 /-!
-# Exponential integrals with a bounded coefficient
+# Laplace-type integrals with a bounded coefficient
 
-For an integrable complex kernel `f` and an ae bounded measurable coefficient `g`, the integral
-`∫ f(t) exp(z g(t))` is entire. Differentiation inserts a factor `g(t)`, so every complex or real
-derivative is a polynomial moment of the same exponential integral. The kernel need not be
-continuous and the measure need not be finite.
+For an integrable complex kernel `f` and an ae bounded measurable coefficient `g` on an
+arbitrary measure space, the integral `∫ f(t) exp(z g(t)) dμ` has a complex derivative at every
+`z`. Differentiation inserts a factor `g(t)`, so every complex or real derivative is a
+polynomial moment of the same integral. The kernel need not be continuous and the measure need
+not be finite.
 
-This is the bounded-coefficient counterpart of the Laplace-tail moment formulas. In particular,
-it applies to every finite segment of a contour.
+For `g(t) = -t` on a bounded interval these specialize to the truncated Laplace transforms of
+`TauCeti.hasDerivAt_intervalIntegral_mul_cexp_neg_mul`; the half-line case, where the
+coefficient is unbounded, is `TauCeti.hasDerivAt_integral_Ioi_pow_mul_cexp_neg_mul`. Keeping
+the whole exponent `z g(t)` inside the integral lets a single bound `Re g(t) ≤ -b` control
+every derivative at once. This is how a contour integral along a finite segment, such as a
+horizontal piece of a magic-function contour, becomes a Schwartz profile in the parameter
+(`SchwartzMap.ofExponentialIntegral`).
+
+## Main statements
+
+* `TauCeti.hasDerivAt_integral_pow_mul_cexp_mul`: differentiating a moment inserts one more
+  factor `g(t)`.
+* `TauCeti.iteratedDeriv_integral_mul_cexp_mul`,
+  `TauCeti.iteratedDeriv_integral_mul_cexp_mul_real`: every complex or real derivative is a
+  moment.
+* `TauCeti.contDiff_integral_mul_cexp_mul_real`: smoothness in a real parameter.
 -/
 
 public section

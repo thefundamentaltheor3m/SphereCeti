@@ -12,26 +12,48 @@ public import SphereCeti.Contour.SixPiece
 
 import SphereCeti.Analysis.Distribution.SchwartzSpace.Laplace
 import SphereCeti.E8.MinusEigen
-import SphereCeti.E8.MinusKernel.Regularity
-import SphereCeti.E8.MinusKernel.Holomorphic
 import SphereCeti.E8.MinusKernel.Decay
 import TauCeti.Analysis.Complex.UpperHalfPlane.ResToImagAxis
-import Mathlib.Analysis.Distribution.TemperateGrowth
-public import Mathlib.Analysis.Distribution.SchwartzSpace.Fourier
 
 /-!
-# A Schwartz profile for the E8 minus eigencomponent
+# The Schwartz profile of the E8 `-1` eigencomponent
 
-The finite vertical pieces are modulations of one cusp-decaying Laplace profile. The two
-horizontal pieces have uniformly negative real exponential coefficient. The infinite ray is
-the Laplace transform of the exponentially decaying `ψ_S`. Smooth extensions of these profiles
-are combined without changing their nonnegative values.
+Viazovska's `-1` Fourier eigenfunction `b` in dimension 8 is the six-piece contour component of
+the kernels `ψ_T`, `ψ_T`, `-2 ψ_I` and `-2 ψ_S`, whose eigenvalue is
+`SphereCeti.E8.fourier_sixPiece_minus`. This file constructs a Schwartz profile `magicMinusProfile : 𝓢(ℝ, ℂ)` whose value at every `r ≥ 0` is
+that contour integral with parameter `r`. Hence `magicMinus x = magicMinusProfile (‖x‖ ^ 2)` is
+a radial Schwartz function on every real inner product space, equal to the six-piece component,
+and in dimension 8 it is a `-1` eigenfunction of the Fourier transform on Schwartz space.
+
+## Main statements
+
+* `SphereCeti.E8.magicMinusProfile`, `SphereCeti.E8.magicMinusProfile_eq_contour`: the profile
+  and its contour formula at nonnegative parameters.
+* `SphereCeti.E8.magicMinus`, `SphereCeti.E8.magicMinus_apply`,
+  `SphereCeti.E8.isRadial_magicMinus`: the radial Schwartz function.
+* `SphereCeti.E8.magicMinus_eq_sixPieceComponent`: it is the six-piece component.
+* `SphereCeti.E8.fourier_magicMinus`: `𝓕 magicMinus = -magicMinus` in dimension 8.
+
+## Construction
+
+The two finite vertical legs and the central leg are `i e^{-πir} L(r)`, `i e^{πir} L(r)` and
+`-2i L(r)` for the finite Laplace profile `L(r) = ∫ t in (0, 1], ψ_I(it) e^{-πrt}`, whose kernel
+has cusp decay (`SchwartzMap.ofFiniteLaplace`). The two horizontal legs have an exponential
+coefficient of real part `-π` (`SchwartzMap.ofExponentialIntegral`), and the infinite ray is
+the Laplace tail of the exponentially decaying `ψ_S(it)` (`SchwartzMap.ofLaplaceTail`). The
+Schwartz extensions change no value at a nonnegative argument.
+
+## References
+
+* M. Viazovska, *The sphere packing problem in dimension 8*, Annals of Mathematics 185 (2017),
+  991–1015, Section 4: the `-1` eigenfunction `b` is (52), with ray coefficient `-2`.
+
+## Provenance
 
 The contour decomposition and cutoff strategy are adapted from
-`SpherePacking/MagicFunction/b/Schwartz/Basic.lean` in
-`thefundamentaltheor3m/Sphere-Packing-Lean@01f23eccf963c50250c9e48dd103e8cc88c36f85`
-(Sidharth Hariharan, Apache-2.0). They are expressed using SphereCeti's kernels and common
-Laplace constructors. The ray coefficient is `-2`, as in Viazovska's equation (52).
+`SpherePacking/MagicFunction/b/Schwartz/Basic.lean` in `thefundamentaltheor3m/Sphere-Packing-Lean`
+at commit `01f23eccf963c50250c9e48dd103e8cc88c36f85` (Sidharth Hariharan, Apache-2.0). Here they
+are expressed through SphereCeti's kernels and the common Laplace constructors.
 -/
 
 public section
@@ -360,4 +382,3 @@ example : Function.IsRadial (magicMinus (E := E)) := by fun_prop
 end Radial
 
 end SphereCeti.E8
-
