@@ -43,7 +43,11 @@ elif endpoint==f'repos/{repo}/commits/main':out={'sha':s['tooling']}
 elif endpoint==f'repos/{repo}/commits/{s["head"]}/statuses?per_page=100':out=[[]]
 elif endpoint==f'repos/{repo}/issues/1/comments?per_page=100':out=[[]]
 else:raise AssertionError(endpoint)
-path.write_text(json.dumps(s));print(json.dumps(out))
+path.write_text(json.dumps(s))
+# The reader asks for `--include` (status line and headers, one block per page), as `gh api` prints it.
+if '--include' in a:sys.stdout.write('\n'.join('HTTP/2.0 200 OK\r\nContent-Type: application/json\r\n\r\n'+json.dumps(p)
+                                            for p in (out if '--paginate' in a else [out])))
+else:print(json.dumps(out))
 ''')
         fake.chmod(0o755)
         (self.foreign/'policy').mkdir()

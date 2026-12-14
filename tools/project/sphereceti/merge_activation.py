@@ -363,14 +363,16 @@ def executor(run, settings, revision, repository, environ):
 
 
 class Activation:
-    def __init__(self, args, project, writer):
+    def __init__(self, args, project, writer, *, reader=None):
         self.args, self.project, self.writer = args, project, writer
         self.reader = self.settings = self.policy = self.checks = None
+        # A decision-fact reader (merge_observation.decision_facts); the controller supplies its own.
+        self.new_reader = reader or (lambda: Reader(project.repository, decision=True))
 
     def inspect(self, *, applying=False, verify_executor=False):
         """Setup diagnosis. The executor is verified with the job token for --apply or `merge-doctor --executor`."""
         project, args = self.project, self.args
-        client = self.reader = Reader(project.repository)
+        client = self.reader = self.new_reader()
         current = client.call(f'repos/{project.repository}/commits/{quote(project.default_branch,safe="")}')['sha']
         cache = args.cache_dir.expanduser().absolute(); cache.mkdir(parents=True,exist_ok=True)
         repo = object_source(args.source_repo, cache/'SphereCeti.git',f'https://github.com/{project.repository}',[current],False)
@@ -418,7 +420,10 @@ class Activation:
         result['protection'],result['automatic_path']=protection,path
         result['reasons']=reasons=path['missing']+protection['missing']
         result['ready']=not reasons
-        result['evidence_digest']=hashlib.sha256(json.dumps(client.reads,sort_keys=True).encode()).hexdigest()
+        # Setup evidence: the decision facts of every read and their digest, never whole responses, so
+        # a push elsewhere (pushed_at) or a ruleset's updated_at cannot fail the setup comparison.
+        result['facts']=client.facts()
+        result['evidence_digest']=hashlib.sha256(json.dumps(result['facts'],sort_keys=True).encode()).hexdigest()
         client.revalidate()
         return result
 
