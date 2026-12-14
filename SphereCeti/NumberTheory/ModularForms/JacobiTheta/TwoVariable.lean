@@ -16,8 +16,8 @@ Mathlib's two-variable Jacobi theta function
 `jacobiTheta₂ z τ = ∑_{n ∈ ℤ} exp (2 π i n z + π i n² τ)` has period `2` in `τ`
 (`jacobiTheta₂_add_right`) and period `1` in `z` (`jacobiTheta₂_add_left`). Translating `τ` by an
 integer `m` is translating `z` by `m / 2`: `jacobiTheta₂ z (τ + m) = jacobiTheta₂ (z + m / 2) τ`
-for all `z τ : ℂ` and `m : ℤ`.  The case `m = 1` is TauCeti's
-`TauCeti.jacobiTheta₂_add_one_right`, in `TauCeti.NumberTheory.ModularForms.JacobiTheta.TwoVariable`.
+for all `z τ : ℂ` and `m : ℤ`.  The case `m = 1` is TauCeti's `TauCeti.jacobiTheta₂_add_one_right`,
+in `TauCeti.NumberTheory.ModularForms.JacobiTheta.TwoVariable`.
 
 ## Main statements
 

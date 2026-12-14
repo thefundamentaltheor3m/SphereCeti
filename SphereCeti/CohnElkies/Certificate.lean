@@ -27,8 +27,8 @@ Certificates transport along linear isometries `A` of `ℝ^d`, as `f ∘ A`, and
 `c > 0`, as `x ↦ f (c⁻¹ • x)` with radius `c * r`.  In TauCeti's convention, where
 `SchwartzMap.dilate f hc` is `x ↦ f (c • x)`, this is `f.dilate (inv_ne_zero hc.ne')`.  The Fourier
 transform of the dilation is `y ↦ c ^ d • f̂ (c • y)`, so both transports leave the density bound
-unchanged, as does multiplication by `t > 0`.  Every certificate has a normalized counterpart: a certificate with
-`f(0) = f̂(0) = 1` and the same density bound, possibly of another radius.
+unchanged, as does multiplication by `t > 0`.  Every certificate has a normalized counterpart: a
+certificate with `f(0) = f̂(0) = 1` and the same density bound, possibly of another radius.
 
 ## Main definitions
 
