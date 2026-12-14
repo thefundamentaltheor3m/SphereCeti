@@ -16,12 +16,12 @@ Mathlib's two-variable Jacobi theta function
 `jacobiTheta₂ z τ = ∑_{n ∈ ℤ} exp (2 π i n z + π i n² τ)` has period `2` in `τ`
 (`jacobiTheta₂_add_right`) and period `1` in `z` (`jacobiTheta₂_add_left`). Translating `τ` by an
 integer `m` is translating `z` by `m / 2`: `jacobiTheta₂ z (τ + m) = jacobiTheta₂ (z + m / 2) τ`
-for all `z τ : ℂ` and `m : ℤ`.
+for all `z τ : ℂ` and `m : ℤ`.  The case `m = 1` is TauCeti's
+`TauCeti.jacobiTheta₂_add_one_right`, in `TauCeti.NumberTheory.ModularForms.JacobiTheta.TwoVariable`.
 
 ## Main statements
 
 * `TauCeti.jacobiTheta₂_add_intCast_right`: `jacobiTheta₂ z (τ + m) = jacobiTheta₂ (z + m / 2) τ`.
-* `TauCeti.jacobiTheta₂_add_one_right`: `jacobiTheta₂ z (τ + 1) = jacobiTheta₂ (z + 1 / 2) τ`.
 
 The diagonal-term identities were adapted from
 `thefundamentaltheor3m/Sphere-Packing-Lean@bad3de916074748eb88b7d1ee6dbf9494361ad17`,
@@ -51,12 +51,6 @@ theorem jacobiTheta₂_add_intCast_right (z τ : ℂ) (m : ℤ) :
         push_cast
         linear_combination (m : ℂ) * hk')
     _ = cexp (2 * π * I * n * (z + m / 2) + π * I * n ^ 2 * τ) := by ring_nf
-
-/-- Translating `τ` by `1` in the two-variable Jacobi theta function is translating `z` by
-`1 / 2`: `jacobiTheta₂ z (τ + 1) = jacobiTheta₂ (z + 1 / 2) τ`. -/
-theorem jacobiTheta₂_add_one_right (z τ : ℂ) :
-    jacobiTheta₂ z (τ + 1) = jacobiTheta₂ (z + 1 / 2) τ := by
-  simpa using jacobiTheta₂_add_intCast_right z τ 1
 
 /-- The norm of a diagonal theta summand, used for Gaussian domination. -/
 theorem norm_jacobiTheta₂_term_half (n : ℤ) (τ : ℂ) :

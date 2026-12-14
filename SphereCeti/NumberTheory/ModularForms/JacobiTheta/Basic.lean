@@ -12,6 +12,7 @@ public import TauCeti.NumberTheory.ModularForms.ThetaSeries.Basic
 import SphereCeti.NumberTheory.ModularForms.JacobiTheta.TwoVariable
 import TauCeti.NumberTheory.ModularForms.Cusps.Basic
 import TauCeti.NumberTheory.ModularForms.JacobiTheta.OneVariable
+import TauCeti.NumberTheory.ModularForms.JacobiTheta.TwoVariable
 import TauCeti.NumberTheory.ModularForms.ThetaSeries.Cusp
 
 /-!
