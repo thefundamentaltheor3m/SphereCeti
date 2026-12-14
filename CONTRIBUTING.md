@@ -118,6 +118,10 @@ Keeping a proof PR mergeable:
 - For a PR from a fork, GitHub holds the ordinary CI runs for a maintainer to approve until your
   first PR is merged. Waiting on that is expected, not a failure; the trusted build runs without
   approval.
+- Moving a module within `SphereCeti/` (for example `git mv` into a topic directory, as placement
+  review asks) can still merge automatically: both its old and its new path must be ordinary library
+  modules, and GitHub must report the move as a rename, so keep the moved file recognisably the same.
+  Deleting a module, or moving one that `SphereCeti.lean` imports, needs a maintainer to merge.
 
 ## Automation attributes
 

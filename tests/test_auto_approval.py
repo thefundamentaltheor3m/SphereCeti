@@ -46,10 +46,45 @@ def export_from_root(repo):
                                              'public import SphereCeti.Basic\npublic import SphereCeti.E8.Lattice\n'))
 
 
+# PR #128's move: a Contour module into a topic subdirectory, with its importer's one-line update and a
+# new sibling module. The shipped allowlist is the whole library.
+OLD, NEW = 'SphereCeti/Contour/SegmentChangeOfVariables.lean', 'SphereCeti/Contour/Segment/ChangeOfVariables.lean'
+LEGS, CONTINUITY = 'SphereCeti/Contour/Legs.lean', 'SphereCeti/Contour/Segment/Continuity.lean'
+SHIPPED = ('SphereCeti/',)
+SEGMENT = 'module\n\nnamespace SphereCeti.Contour\n\n' + ''.join(
+    f'theorem segment_{i} : {i} = {i} := rfl\n\n' for i in range(12)) + 'end SphereCeti.Contour\n'
+
+
+def contour(repo):
+    """Main before #128: the module it moves, a sibling importing it, and a module the root imports."""
+    (repo / 'SphereCeti/Contour').mkdir()
+    (repo / OLD).write_text(SEGMENT)
+    (repo / LEGS).write_text('module\n\npublic import SphereCeti.Contour.SegmentChangeOfVariables\n')
+    (repo / 'SphereCeti/Contour/HalfInfiniteRectangle.lean').write_text('module\n\n-- imported by the root\n')
+
+
+def move_128(repo, *, edit=False):
+    (repo / NEW).parent.mkdir()
+    git(repo, 'mv', OLD, NEW)
+    if edit:  # A rename with content changes: GitHub still reports `renamed`, now with a patch.
+        (repo / NEW).write_text(SEGMENT.replace('end SphereCeti.Contour', 'theorem segment_more : 0 = 0 := rfl\n\n'
+                                                'end SphereCeti.Contour'))
+    (repo / LEGS).write_text('module\n\npublic import SphereCeti.Contour.Segment.ChangeOfVariables\n')
+    (repo / CONTINUITY).write_text('module\n\npublic import SphereCeti.Contour.Segment.ChangeOfVariables\n')
+
+
+def mover(old, new):
+    """A PR that only moves `old` to `new` (`git mv`, so GitHub reports a rename)."""
+    def change(repo):
+        (repo / new).parent.mkdir(parents=True, exist_ok=True)
+        git(repo, 'mv', old, new)
+    return change
+
+
 class Harness:
     """One disposable repository: approved main T, a PR head H, and GitHub's view of both."""
 
-    def __init__(self, root, change=proof, *, policy_paths=(), merging=False, approving_reviewers=()):
+    def __init__(self, root, change=proof, *, policy_paths=(), merging=False, approving_reviewers=(), before=None):
         self.root, self.repo = root, root / 'repo'
         init(self.repo)
         for name in ('sphereceti.toml', 'lakefile.toml', 'lake-manifest.json', 'lean-toolchain', 'SphereCeti.lean',
@@ -70,6 +105,8 @@ class Harness:
         (self.repo / 'scripts/check_audits.py').write_text('# approved\n')
         (self.repo / 'tools/review').mkdir(parents=True)
         (self.repo / 'tools/review/rubric.md').write_text('approved\n')
+        if before:
+            before(self.repo)  # Further approved-main content, such as the module a PR moves.
         self.tooling = commit(self.repo)
         git(self.repo, 'checkout', '-qb', 'proof/e8')
         # A change may commit itself (a gitlink cannot survive `git add .` without a checkout).
@@ -285,16 +322,12 @@ class AutoApprovalTests(unittest.TestCase):
                     self.assertEqual([p['path'] for p in ineligible], ['SphereCeti.lean'])
                     self.assertEqual(ineligible[0]['reason'], 'library root requires human approval')
 
-    def test_renames_deletions_symlinks_and_submodules_are_ineligible(self):
-        def rename(repo):
-            git(repo, 'mv', 'SphereCeti/E8/Basic.lean', 'SphereCeti/E8/Renamed.lean')
+    def test_deletions_symlinks_and_submodules_are_ineligible(self):
         def delete(repo):
             (repo / 'SphereCeti/E8/Basic.lean').unlink()
-        for change, word in ((rename, 'renamed'), (delete, 'removed')):
-            with self.subTest(word=word):
-                report = self.harness(change).decide()
-                self.assertFalse(report['would_approve'])
-                self.assertIn(word, report['requirements'][0]['evidence']['ineligible'][0]['reason'])
+        report = self.harness(delete).decide()
+        self.assertFalse(report['would_approve'])
+        self.assertIn('removed', report['requirements'][0]['evidence']['ineligible'][0]['reason'])
         def symlink(repo):
             os.symlink('Basic.lean', repo / 'SphereCeti/E8/Link.lean')
         def submodule(repo):
@@ -307,6 +340,193 @@ class AutoApprovalTests(unittest.TestCase):
                 self.assertFalse(report['would_approve'])
                 self.assertEqual(status(report)['paths'], 'fail')
                 self.assertIn(path, report['reasons'][0])
+
+    def test_a_128_style_module_move_is_eligible_with_or_without_content_changes(self):
+        # Regression for #128, refused with "paths: SphereCeti/Contour/Segment/ChangeOfVariables.lean:
+        # renamed from SphereCeti/Contour/SegmentChangeOfVariables.lean; renames are not eligible".
+        for edit in (False, True):
+            with self.subTest(content_changed=edit):
+                h = self.harness(lambda repo, edit=edit: move_128(repo, edit=edit), before=contour,
+                                 policy_paths=SHIPPED)
+                renamed = [f for f in h.files if f['status'] == 'renamed']
+                self.assertEqual([(f['previous_filename'], f['filename']) for f in renamed], [(OLD, NEW)])
+                report = h.decide(assume=None)
+                self.assertTrue(report['would_approve'], report['reasons'])
+                self.assertFalse(report['hypothetical'])
+                paths = report['requirements'][0]['evidence']
+                self.assertEqual(paths['eligible'], sorted([NEW, LEGS, CONTINUITY]))
+                self.assertEqual(paths['moves'], [{'from': OLD, 'to': NEW}])
+                self.assertEqual((paths['ineligible'], paths['problems']), ([], []))
+
+    def test_a_move_from_or_into_a_protected_path_stays_with_a_human(self):
+        protected = 'protected library module requires human approval'
+        cases = {
+            'from SphereCeti/Basic.lean': (mover('SphereCeti/Basic.lean', 'SphereCeti/Contour/Basic.lean'),
+                                           'SphereCeti/Contour/Basic.lean', 'SphereCeti/Basic.lean',
+                                           f'the old path: {protected}'),
+            'from the roadmap': (mover('SphereCetiRoadmap/Suggested.lean', 'SphereCeti/Contour/Suggested.lean'),
+                                 'SphereCeti/Contour/Suggested.lean', 'SphereCetiRoadmap/Suggested.lean',
+                                 'the old path: roadmap specification requires human approval'),
+            'into SphereCeti/Pinned.lean': (mover(OLD, 'SphereCeti/Pinned.lean'), 'SphereCeti/Pinned.lean', OLD,
+                                            f'the new path: {protected}'),
+            'into SphereCeti/Suggested.lean': (mover(OLD, 'SphereCeti/Suggested.lean'), 'SphereCeti/Suggested.lean',
+                                               OLD, f'the new path: {protected}'),
+            'into the roadmap': (mover(OLD, 'SphereCetiRoadmap/Segment.lean'), 'SphereCetiRoadmap/Segment.lean', OLD,
+                                 'the new path: roadmap specification requires human approval'),
+        }
+        for name, (change, new, old, route) in cases.items():
+            with self.subTest(name):
+                h = self.harness(change, before=contour, policy_paths=SHIPPED)
+                self.assertEqual([(f['status'], f.get('previous_filename')) for f in h.files], [('renamed', old)])
+                report = h.decide(assume=None)
+                self.assertFalse(report['would_approve'])
+                self.assertEqual(failed(report), {'paths', 'official_review', 'independent_reviewer', 'review_inputs'})
+                [entry] = report['requirements'][0]['evidence']['ineligible']
+                self.assertEqual((entry['path'], entry['status'], entry['previous_filename']), (new, 'renamed', old))
+                self.assertEqual(entry['reason'], f'renamed from {old}; {route}')
+                self.assertIn(f'paths: {new}: renamed from {old}; {route}', report['reasons'])
+
+    def test_a_move_to_or_from_outside_the_allowlist_stays_with_a_human(self):
+        outside = 'outside the proof-topic allowlist'
+        # Under a Contour-only approved allowlist, a move across topics leaves or enters it.
+        narrow = ('SphereCeti/Contour',)
+        cases = [
+            ('into Contour from E8', narrow, mover('SphereCeti/E8/Basic.lean', 'SphereCeti/Contour/E8Basic.lean'),
+             'SphereCeti/Contour/E8Basic.lean', 'SphereCeti/E8/Basic.lean', f'the old path: {outside}'),
+            ('out of Contour into E8', narrow, mover(OLD, 'SphereCeti/E8/SegmentChangeOfVariables.lean'),
+             'SphereCeti/E8/SegmentChangeOfVariables.lean', OLD, f'the new path: {outside}'),
+            # Under the shipped allowlist (the whole library), out of the library or out of Lean.
+            ('out of the library', SHIPPED, mover(OLD, 'SphereCetiExtra/Contour/ChangeOfVariables.lean'),
+             'SphereCetiExtra/Contour/ChangeOfVariables.lean', OLD, f'the new path: {outside}'),
+            ('into a non-Lean file', SHIPPED, mover(OLD, 'SphereCeti/Contour/ChangeOfVariables.md'),
+             'SphereCeti/Contour/ChangeOfVariables.md', OLD,
+             'the new path: protected library module requires human approval'),
+            ('from documentation', SHIPPED, mover('README.md', 'SphereCeti/Contour/Readme.lean'),
+             'SphereCeti/Contour/Readme.lean', 'README.md', 'the old path: roadmap specification requires human approval'),
+        ]
+        for name, policy_paths, change, new, old, route in cases:
+            with self.subTest(name):
+                h = self.harness(change, before=contour, policy_paths=policy_paths)
+                self.assertEqual([(f['status'], f.get('previous_filename')) for f in h.files], [('renamed', old)])
+                report = h.decide(assume=None)
+                self.assertFalse(report['would_approve'])
+                self.assertEqual(status(report)['paths'], 'fail')
+                [entry] = report['requirements'][0]['evidence']['ineligible']
+                self.assertEqual((entry['path'], entry['reason']), (new, f'renamed from {old}; {route}'))
+        # A hypothetical allowlist applies the same both-ends rule.
+        h = self.harness(mover(OLD, 'SphereCeti/E8/SegmentChangeOfVariables.lean'), before=contour)
+        report = h.decide(assume=('SphereCeti/Contour/**',))
+        self.assertFalse(report['would_approve'])
+        self.assertIn(f'the new path: {outside}', report['requirements'][0]['evidence']['ineligible'][0]['reason'])
+        self.assertTrue(h.decide(assume=('SphereCeti/Contour/**', 'SphereCeti/E8/**'))['would_approve'])
+
+    def test_deletions_stay_with_a_human_even_beside_an_addition(self):
+        def delete(repo):
+            git(repo, 'rm', '-q', OLD)
+            (repo / LEGS).write_text('module\n')
+        def replace(repo):
+            # A deletion plus an unrelated new module: Git does not pair them, and neither does GitHub.
+            delete(repo)
+            (repo / NEW).parent.mkdir(parents=True)
+            (repo / NEW).write_text('module\n\n-- an unrelated proof\ntheorem unrelated : 2 = 2 := rfl\n')
+        for name, change, listed in (('standalone deletion', delete, [('removed', OLD), ('modified', LEGS)]),
+                                     ('deletion beside an addition', replace,
+                                      [('removed', OLD), ('modified', LEGS), ('added', NEW)])):
+            with self.subTest(name):
+                h = self.harness(change, before=contour, policy_paths=SHIPPED)
+                self.assertEqual(sorted((f['status'], f['filename']) for f in h.files), sorted(listed))
+                report = h.decide(assume=None)
+                self.assertFalse(report['would_approve'])
+                ineligible = report['requirements'][0]['evidence']['ineligible']
+                self.assertEqual([(p['path'], p['reason']) for p in ineligible], [(OLD, 'removed files are not eligible')])
+        # A real move that GitHub reports as a removal and an addition is not recognized as a move.
+        h = self.harness(move_128, before=contour, policy_paths=SHIPPED)
+        rename = next(f for f in h.files if f['status'] == 'renamed')
+        h.files.remove(rename)
+        h.files += [{'filename': OLD, 'status': 'removed'}, {'filename': NEW, 'status': 'added'}]
+        h.pr['changed_files'] = len(h.files)
+        report = h.decide(assume=None)
+        self.assertFalse(report['would_approve'])
+        self.assertEqual([(p['path'], p['reason']) for p in report['requirements'][0]['evidence']['ineligible']],
+                         [(OLD, 'removed files are not eligible')])
+
+    def test_a_move_github_does_not_describe_exactly_fails_closed(self):
+        def rename(h):
+            return next(f for f in h.files if f['status'] == 'renamed')
+        def drop(h): del rename(h)['previous_filename']
+        def null(h): rename(h)['previous_filename'] = None
+        def empty(h): rename(h)['previous_filename'] = ''
+        def unchanged(h): rename(h)['previous_filename'] = 'SphereCeti/E8/Basic.lean'
+        def importer(h): rename(h)['previous_filename'] = LEGS
+        def twice(h):
+            # GitHub reports OLD both as the move's source and as removed: OLD is accounted for twice.
+            h.files.append({'filename': OLD, 'status': 'removed'}); h.pr['changed_files'] = len(h.files)
+        def shared(h):
+            h.files.append({'filename': 'SphereCeti/Contour/Extra.lean', 'status': 'renamed', 'previous_filename': OLD})
+            h.pr['changed_files'] = len(h.files)
+        def on_modified(h):
+            next(f for f in h.files if f['status'] == 'modified')['previous_filename'] = OLD
+        missing = 'renamed without a previous_filename; the move cannot be checked against Git, so it fails closed'
+        cases = {
+            'previous_filename absent': (drop, missing, 'differs from the exact Git diff'),
+            'previous_filename null': (null, missing, 'differs from the exact Git diff'),
+            'previous_filename empty': (empty, missing, 'differs from the exact Git diff'),
+            'previous_filename names an unchanged file': (unchanged, 'Git does not show', 'differs from the exact Git diff'),
+            'previous_filename names a modified file': (importer, 'Git does not show', 'differs from the exact Git diff'),
+            'source also reported removed': (twice, 'removed files are not eligible', 'each exact Git path once'),
+            'source shared by two renames': (shared, 'Git does not show', 'each exact Git path once'),
+            'previous_filename on a modified file': (on_modified, 'only a rename may', 'each exact Git path once'),
+        }
+        for name, (corrupt, reason, problem) in cases.items():
+            with self.subTest(name):
+                h = self.harness(move_128, before=contour, policy_paths=SHIPPED)
+                corrupt(h)
+                report = h.decide(assume=None)
+                self.assertFalse(report['would_approve'])
+                paths = report['requirements'][0]['evidence']
+                self.assertEqual(status(report)['paths'], 'fail')
+                self.assertTrue(any(reason in p['reason'] for p in paths['ineligible']), paths)
+                self.assertTrue(any(problem in p for p in paths['problems']), paths)
+                self.assertEqual(status(report)['official_review'], 'not_assessed')
+        # A malformed previous_filename is an invalid inventory, as before.
+        h = self.harness(move_128, before=contour, policy_paths=SHIPPED)
+        rename(h)['previous_filename'] = 7
+        with self.assertRaises(RecordError):
+            h.decide(assume=None)
+
+    def test_a_move_that_also_edits_the_library_root_stays_with_a_human(self):
+        def with_root(edit):
+            def change(repo):
+                edit(repo)
+                root = repo / 'SphereCeti.lean'
+                root.write_text(root.read_text().replace(
+                    'public import SphereCeti.Contour.HalfInfiniteRectangle\n',
+                    'public import SphereCeti.Contour.HalfInfiniteRectangle.Basic\n'))
+            return change
+        # The root imports this module, so moving it needs the root edit, which is protected.
+        imported = mover('SphereCeti/Contour/HalfInfiniteRectangle.lean', 'SphereCeti/Contour/HalfInfiniteRectangle/Basic.lean')
+        for name, change in (('#128 move with a root edit', with_root(move_128)),
+                             ('move of a root-imported module', with_root(imported))):
+            with self.subTest(name):
+                h = self.harness(change, before=contour, policy_paths=SHIPPED)
+                report = h.decide(assume=None)
+                self.assertFalse(report['would_approve'])
+                paths = report['requirements'][0]['evidence']
+                self.assertEqual([(p['path'], p['reason']) for p in paths['ineligible']],
+                                 [('SphereCeti.lean', 'library root requires human approval')])
+                self.assertEqual(len(paths['moves']), 1)
+
+    def test_a_move_that_changes_the_file_mode_stays_ineligible(self):
+        def executable(repo):
+            move_128(repo)
+            (repo / NEW).chmod(0o755)
+        h = self.harness(executable, before=contour, policy_paths=SHIPPED)
+        self.assertIn(('renamed', NEW), [(f['status'], f['filename']) for f in h.files])
+        report = h.decide(assume=None)
+        self.assertFalse(report['would_approve'])
+        [entry] = report['requirements'][0]['evidence']['ineligible']
+        self.assertEqual(entry['path'], NEW)
+        self.assertIn('Git does not show a regular non-executable file moved', entry['reason'])
 
     def test_github_file_list_must_match_exact_git_diff(self):
         def two_modules(repo):

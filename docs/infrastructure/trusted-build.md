@@ -54,15 +54,22 @@ A `mathematical` scope result additionally requires every path to match an allow
 policy. The shipped allowlist is `SphereCeti/`, the whole proof library. Its prefix semantics
 admit any library module (`.lean` file) under that directory, whatever its topic. Topics are not
 enumerated, because new topic directories appear constantly. A path outside the directory, such as
-`SphereCetiRoadmap/…` or the root `SphereCeti.lean`, does not match. A PR that only adds or
-modifies library modules therefore receives `mathematical` scope and a successful `trusted-scope`.
+`SphereCetiRoadmap/…` or the root `SphereCeti.lean`, does not match. A PR that only adds,
+modifies or moves library modules therefore receives `mathematical` scope and a successful
+`trusted-scope`; a move counts as its old and its new path, and both must qualify (PR #128's move
+of `SphereCeti/Contour/SegmentChangeOfVariables.lean` into `SphereCeti/Contour/Segment/` did).
 The following receive `human_review`:
 
 - the gate's protected files `SphereCeti/Basic.lean`, `SphereCeti/Pinned.lean` and
   `SphereCeti/Suggested.lean`;
 - any edit to the frozen library root `SphereCeti.lean`, including an import of the PR's own module;
 - a non-Lean file under `SphereCeti/`;
-- a change mixed with specification, roadmap, CI, policy, dependency, tooling or script paths.
+- a change mixed with specification, roadmap, CI, policy, dependency, tooling or script paths;
+- a move from or to any of these paths, or out of `SphereCeti/`.
+
+Scope classifies paths only. The auto-approval `paths` requirement
+([observation](merge-observation.md#auto-approval-decision)) is stricter: for example, a deletion of
+a library module is `mathematical` here, but it always goes to a human there.
 
 Neither classification nor any policy switch triggers a merge or an approval by itself: a merge
 also needs the controller's full decision, including an opted-in maintainer's formal approval of

@@ -161,6 +161,66 @@ class DecisionTests(unittest.TestCase):
             self.jobs=jobs;self.assertEqual(self.decision()['eligibility'],'blocked')
 
 
+class MoveScopeTests(unittest.TestCase):
+    """merge-observe judges a module move by the trusted gate's verdict, which covers both of its ends.
+
+    The gate runs over real Git trees with the shipped policy (allowlist `SphereCeti/`); its verdict
+    then meets the rest of the evidence in `decide`, exactly as `collect` hands it over.
+    """
+    OLD, NEW = 'SphereCeti/Contour/SegmentChangeOfVariables.lean', 'SphereCeti/Contour/Segment/ChangeOfVariables.lean'
+
+    def setUp(self):
+        from review_fixture import ROOT, commit, init
+        self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
+        self.repo=Path(self.tmp.name)/'repo';init(self.repo)
+        for name in ('sphereceti.toml','policy/automation.toml','lakefile.toml','lake-manifest.json','lean-toolchain',
+                     'SphereCeti.lean','SphereCeti/Basic.lean'):
+            (self.repo/name).parent.mkdir(parents=True,exist_ok=True);(self.repo/name).write_bytes((ROOT/name).read_bytes())
+        (self.repo/self.OLD).parent.mkdir()
+        (self.repo/self.OLD).write_text('module\n\n'+''.join(f'theorem segment_{i} : {i} = {i} := rfl\n' for i in range(12)))
+        self.commit=commit;self.main=commit(self.repo)
+        self.shipped=parse_policy((ROOT/'policy/automation.toml').read_text()).mathematical_paths
+
+    def observe(self, source, target, *, content=None, root=False):
+        from sphereceti.gate import evaluate
+        from review_fixture import git
+        git(self.repo,'checkout','-q','-B','move',self.main)
+        (self.repo/target).parent.mkdir(parents=True,exist_ok=True);git(self.repo,'mv',source,target)
+        if content is not None:(self.repo/target).write_text(content)
+        if root:(self.repo/'SphereCeti.lean').write_text((self.repo/'SphereCeti.lean').read_text()+'\n')
+        scope=evaluate(self.repo,self.main,self.main,self.commit(self.repo))
+        context,policy,bound,pr,settings,statuses,run,jobs=evidence()
+        policy=replace(policy,mathematical_paths=self.shipped)
+        bound.update(scope=scope['scope'],changes=scope['changes'],config_attested=scope['config_attested'])
+        review=assess_records([comment(context)[0]],context,policy,lambda rev:rev==context['tooling'],99)
+        checks=assess_checks(statuses,run,jobs,{**context,'head_repository':REPO},settings)
+        return scope,decide(context,bound,review,checks,pr,policy,current_main=context['tooling'])
+
+    def test_a_move_inside_the_allowlist_is_eligible_with_both_ends_in_scope(self):
+        # PR #128's move received `trusted-scope: Scope: mathematical`.
+        edited=(self.repo/self.OLD).read_text()+'theorem segment_more : 0 = 0 := rfl\n'
+        for content in (None,edited):
+            with self.subTest(content_changed=content is not None):
+                scope,answer=self.observe(self.OLD,self.NEW,content=content)
+                self.assertEqual(scope['scope'],'mathematical')
+                self.assertEqual({(c['path'],c['class']) for c in scope['changes']},
+                                 {(self.OLD,'library'),(self.NEW,'library')})
+                self.assertEqual(answer['eligibility'],'eligible',answer['reasons'])
+
+    def test_a_move_from_or_into_a_protected_path_or_out_of_the_library_is_human(self):
+        cases={'from SphereCeti/Basic.lean':('SphereCeti/Basic.lean','SphereCeti/Contour/Basic.lean',False),
+               'into SphereCeti/Pinned.lean':(self.OLD,'SphereCeti/Pinned.lean',False),
+               'out of the library':(self.OLD,'SphereCetiExtra/ChangeOfVariables.lean',False),
+               'with a library root edit':(self.OLD,self.NEW,True)}
+        for name,(source,target,root) in cases.items():
+            with self.subTest(name):
+                scope,answer=self.observe(source,target,root=root)
+                self.assertEqual(scope['scope'],'human_review')
+                self.assertTrue({source,target}<={c['path'] for c in scope['changes']})
+                self.assertEqual(answer['eligibility'],'human_review')
+                self.assertIn('protected or unapproved paths require human review',answer['reasons'])
+
+
 class ReaderTests(unittest.TestCase):
     def test_only_fixed_repository_gets_and_no_payloads(self):
         client=Reader(REPO)
