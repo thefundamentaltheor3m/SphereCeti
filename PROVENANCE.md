@@ -256,6 +256,14 @@ Do not:
 - combine digging through the branch's history, toolchain migration, directory movement, and a
   hard proof in one PR.
 
+The same rules apply to the Gauss development of dimension 24, a further source for one finite
+step: binary Golay uniqueness,
+`SpherePacking/Dim24/Uniqueness/BS81/CodingTheory/GolayUniqueness/Uniqueness.lean` in
+`math-inc/Sphere-Packing-Lean` at commit `1e98fb493088948ca7bbf47d7faed49cc5b39fc4` (Apache-2.0,
+Lean `v4.28.0`), which goes through the Steiner system `S(5, 8, 24)` of octads.  It is an
+alternative to the shortening proof planned for M2c (MIGRATION, PR M2c), to be adapted with this
+provenance if used, and not a branch base.
+
 ## 5. PR #420
 
 PR #420 is a source of proofs to adapt, containing several separable contributions:

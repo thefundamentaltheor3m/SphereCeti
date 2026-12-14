@@ -791,23 +791,103 @@ sphere packings.
 
 ### PR M2 — rootless rank-24 uniqueness
 
-Target:
+Target, unchanged (`Leech.rootless_even_unimodular_rank_twentyFour_unique`):
 
 ```text
 Every positive-definite even unimodular rootless rank-24 lattice is isometric to Leech.
 ```
 
-Use Niemeier classification.  Define the exact 24-case type: Leech and the 23 root systems
-`A1^24`, `A2^12`, `A3^8`, `A4^6`, `A5^4 D4`, `A6^4`, `A7^2 D5^2`, `A8^3`, `A9^2 D6`,
-`A11 D7 E6`, `A12^2`, `A15 D9`, `A17 E7`, `A24`, `D4^6`, `D6^4`, `D8^3`, `D10 E7^2`,
-`D12^2`, `D16 E8`, `D24`, `E6^4`, and `E8^3`.  The classification development constructs each
-canonical lattice from its root system and glue code and produces an integral-lattice isometry.
-Prove the criterion that the norm-two root set is empty if and only if the classified case is
-Leech, then derive the rootless uniqueness target.
+The primary route is direct, in three steps that can proceed independently; README, “Leech
+rigidity”, gives the argument.  Each step is a target in `Suggested.lean`, and an `example` there
+checks that the three imply the target.
 
-The classification sources are Niemeier, *Journal of Number Theory* 5 (1973), 142–178, and
-Conway–Sloane, Chapter 16, §1 and Table 16.1 plus §3.  The root-system proof and the rootless
-characterization follow Conway–Sloane, Chapter 18, §§2–5, especially §5.
+#### PR M2a — force a frame
+
+At the pin:
+
+- `Leech.representationNumber_two_mul_eq_of_isRootless`: `r_L(2m) = r_Λ(2m)` for `m ≥ 1`, from
+  `ZLattice.IsEven.representationNumber_two_mul_of_finrank_eq_twenty_four` applied to
+  `IntegralLattice.realModel` and transferred back by `representationNumber_realModel`, as TauCeti's
+  `ThetaSeries/Leech.lean` does for `Λ`;
+- `Leech.exists_frame_of_isRootless`: 24 pairwise orthogonal norm-eight vectors in one class
+  modulo `2L`.
+
+The counting steps of `exists_frame_of_isRootless` use TauCeti declarations that exist only at the
+shared revision `e0c9948` ([watchlist](UPSTREAM.md#post-migration-results-at-tauceti-e0c9948)):
+`normClassesModTwo`, `QuadraticForm.reduceModTwo` of `IntegralLattice.quadraticForm`,
+`nondegenerate_polarBilin_reduceModTwo_quadraticForm`,
+`reduceModTwo_quadraticForm_of_mem_normClassesModTwo`,
+`QuadraticMap.card_subtype_apply_eq_zero_of_pos_of_finrank_eq`,
+`ncard_vectorsOfNorm_eight_leechLattice`, `eq_or_eq_neg_or_form_eq_zero_of_mk_eq`, and
+`encard_setOf_mem_vectorsOfNorm_and_mk_eq_le`.  These post-migration statements become targets in
+the SphereCeti pin update of A1, step 3; they have not been elaborated, since they need that
+revision:
+
+```lean
+namespace SphereCeti.Suggested.Leech
+
+variable {W : Type u} [AddCommGroup W] [Module ℚ W] (L : TauCeti.IntegralLattice W)
+
+/-- `r_L(8) = 398034000`: `representationNumber_two_mul_eq_of_isRootless` at `m = 4` with TauCeti's
+`ncard_vectorsOfNorm_eight_leechLattice`. -/
+theorem ncard_vectorsOfNorm_eight_of_isRootless (hrank : Module.finrank ℚ W = 24)
+    (hpos : L.IsPosDef) (heven : L.IsEven) (hunimodular : L.IsUnimodular)
+    (hrootless : EuclideanLattice.IsRootless L) :
+    (L.vectorsOfNorm 8).ncard = 398034000
+
+/-- The norm-eight classes are zeros of the nonsingular form `Q₂` on `L / 2L`, which has
+`2 ^ 23 ± 2 ^ 11` zeros. -/
+theorem ncard_normClassesModTwo_eight_le (hrank : Module.finrank ℚ W = 24)
+    (heven : L.IsEven) (hunimodular : L.IsUnimodular) :
+    (L.normClassesModTwo 8).ncard ≤ 2 ^ 23 + 2 ^ 11
+
+/-- Since `47 · 8390656 < 398034000`, some class contains 48 norm-eight vectors, the most allowed
+by `encard_setOf_mem_vectorsOfNorm_and_mk_eq_le`. -/
+theorem exists_ncard_vectorsOfNorm_eight_mk_eq (hrank : Module.finrank ℚ W = 24)
+    (hpos : L.IsPosDef) (heven : L.IsEven) (hunimodular : L.IsUnimodular)
+    (hrootless : EuclideanLattice.IsRootless L) :
+    ∃ c : QuotSMulTop (2 : ℤ) L,
+      {x ∈ L.vectorsOfNorm 8 | (Submodule.Quotient.mk x : QuotSMulTop (2 : ℤ) L) = c}.ncard = 48
+
+end SphereCeti.Suggested.Leech
+```
+
+Before the migration, a local proof of these steps is possible but must re-prove the norm-eight
+count and the zero count of a nonsingular form; prefer the shared revision.
+
+#### PR M2b — the frame code
+
+`Leech.exists_isTypeII_code_of_frame`, at the pin: a frame determines a Type II binary code of
+length 24 with minimum weight at least 8, and a permutation equivalence of that code with
+`BinaryGolay.code` gives an isometry onto `leechLattice`, through TauCeti's congruence model
+`mem_leechLattice_carrier_iff_exists` (at the shared revision also in the integer form
+`intCast_div_two_mem_leechLattice_carrier_iff`).  The proof is by duality with
+`F(x)_i = (x, v_i)`; it needs no index calculation and no glue classification.
+
+#### PR M2c — binary Golay uniqueness
+
+`Leech.isPermutationEquivalent_golayCode_of_isTypeII`, at the pin: every Type II binary code of
+length 24 with minimum weight at least 8 is permutation equivalent to `BinaryGolay.code`.  It is
+pure coding theory (UPSTREAM C2) and independent of M2a and M2b.  Prove it first by shortening on an
+octad (README, “Leech rigidity”).  An alternative source is the
+[Gauss development](https://github.com/math-inc/Sphere-Packing-Lean/blob/1e98fb493088948ca7bbf47d7faed49cc5b39fc4/SpherePacking/Dim24/Uniqueness/BS81/CodingTheory/GolayUniqueness/Uniqueness.lean)
+(`math-inc/Sphere-Packing-Lean`, commit `1e98fb493088948ca7bbf47d7faed49cc5b39fc4`, path
+`SpherePacking/Dim24/Uniqueness/BS81/CodingTheory/GolayUniqueness/Uniqueness.lean`, Apache-2.0,
+Lean `v4.28.0`), which derives the Steiner system `S(5, 8, 24)` from the 759 octads and uses its
+uniqueness.  Adapt one coherent result at a time with that provenance; it is a source, not a branch
+base.
+
+#### Upstream alternative: Niemeier classification
+
+[§4.2 of the TauCetiRoadmap mass roadmap](https://github.com/TauCetiProject/TauCetiRoadmap/blob/8a3bb96e555138a28e6ddec3e89a539bcf3d0539/TauCetiRoadmap/OrthogonalTamagawaAndLatticeMass/README.md#L534-L540) targets the rank-24 class number and deduces
+uniqueness of the rootless class; its status lists the class number as open.  TauCeti's rank-24
+reference lattices already isolate the Leech row as the only one without roots
+(`TauCeti.NiemeierType.vectorsOfNorm_two_lattice_eq_empty_iff`).  The classification sources are
+Niemeier, *Journal of Number Theory* 5 (1973), 142–178, and Conway–Sloane, Chapter 16, §1 and
+Table 16.1 plus §3; the root-system proof and the rootless characterization follow Conway–Sloane,
+Chapter 18, §§2–5, especially §5.  The 24-case list, the glue codes, and the case analysis are
+developed upstream, not in SphereCeti.  Whichever route lands first proves exactly the target; if
+TauCeti provides it, import it.
 
 Do not postulate the theorem as an opaque axiom in production.
 
@@ -936,8 +1016,9 @@ After A1:
   L8 waits for I1/I2 and the generic lattice/periodic bound, not for I3, I4, or G.
 - M1 is supplied by TauCeti's classifier; the E8 uniqueness argument that uses it needs only the
   lattice bridges, not G3 or the magic function.
-- M2 can proceed once the transported Leech lattice and the required classification results exist;
-  it does not wait for the magic function.
+- M2b and M2c can proceed now and in parallel; M2a's statements are at the pin, but its counting
+  steps wait for the shared revision of A1 (or a local proof of the norm-eight count and the zero
+  count).  None of them waits for the magic function.
 - N1–N3 wait for F4 plus the dimension-specific milestone 2 (strict direct signs off the shells
   and reality), and do not wait for M1/M2;
   N4 additionally waits for M1, N5 for M2, and N6 follows from N4/N5.  The packing-free lemmas of

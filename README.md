@@ -181,7 +181,7 @@ The equality case naturally splits across repositories.
 | Equality in the periodic Cohn–Elkies sum forces all pairwise differences onto the magic-function zero shells | Sphere-Packing/SphereCeti | It depends on packing density, finite periodic patterns, and the specific certificate |
 | The translated center set generates a full even integral lattice, and optimal density forces the packing to equal one coset of it | Sphere-Packing/SphereCeti | This is the geometric rigidity step from a packing to a lattice |
 | Every positive-definite even unimodular rank-eight integral lattice is isometric to E8 | TauCeti IntegralLattices extension | Pure integral-lattice classification, independent of sphere packing |
-| Every rootless positive-definite even unimodular rank-24 integral lattice is isometric to Leech | TauCeti IntegralLattices/Niemeier extension | Niemeier classification, with Leech isolated as the unique empty-root case |
+| Every rootless positive-definite even unimodular rank-24 integral lattice is isometric to Leech | SphereCeti first, by the direct route M2a–M2c, stated for TauCeti; upstream alternative: Niemeier completeness in the TauCetiRoadmap mass roadmap §4.2 | Pure integral-lattice and coding theory: a frame of norm-eight vectors, its binary code, and binary Golay uniqueness; or Niemeier classification, with Leech isolated as the unique empty-root case |
 | Universal optimality, Fourier interpolation, and quantitative stability | Separate TauCeti roadmaps | They require energy, interpolation, and quantitative metric infrastructure beyond packing density |
 
 The most economical exact-uniqueness route is the one isolated by Cohn–Elkies, Section 8.  It
@@ -389,7 +389,7 @@ must still prove.
 | Theta series (Layer 5) | Definitions, holomorphy, q-expansions, `T`- and `S`-transformations, the level-one theta form, the rank-8 and rank-24 identities | The presentation bridges through which the identities specialize to E8 and Leech |
 | E8 (Layer 6) | `typeE₈RootLattice` and its 240 roots | A Gram-preserving isometry from the production E8 presentation |
 | Leech (Layer 6) | `leechLattice`, minimum `4`, no roots, kissing number `196560`, the Golay code | The transported Euclidean lattice, its covolume and shells, and the secondary comparisons |
-| Classification (Layer 10) | Rank-8 uniqueness (`IsPosDef.nonempty_isometry_typeE₈RootLattice_of_isEven`), theta-independent; no rootless rank-24 uniqueness | Rootless rank-24 uniqueness remains a required development |
+| Classification (Layer 10) | Rank-8 uniqueness (`IsPosDef.nonempty_isometry_typeE₈RootLattice_of_isEven`), theta-independent; no rootless rank-24 uniqueness | Rootless rank-24 uniqueness remains a required development, by the direct route M2a–M2c of “Leech rigidity” |
 
 #### At the shared revision (post-migration)
 
@@ -1121,15 +1121,58 @@ packing-coset bridges remain SphereCeti's work.
 The Leech shell spectrum gives a rootless positive-definite even unimodular rank-24 lattice.  Use the
 uniqueness characterization of Leech and transport the center coset.
 
-The rank-24 dependency is uniqueness of the rootless even unimodular lattice of rank 24, again an
-assumed theorem: an unproved roadmap target on which the uniqueness proof relies.  Its intended
-home is an extension of the TauCeti Integral Lattices roadmap proving that Niemeier's list is
-complete: that roadmap defines the twenty-four Niemeier lattices but does not prove completeness,
-so the statement remains a required dependency here, recorded in `UPSTREAM.md`.  SphereCeti uses
-only the uniqueness statement and does not restate the list of Niemeier lattices or the case
-analysis.  If TauCeti has not provided it when the SphereCeti uniqueness proof needs it, the
-SphereCeti library proves it locally, with exactly the intended statement, and replaces the
-local proof by an import once TauCeti provides the result.
+The rank-24 dependency is uniqueness of the rootless even unimodular lattice of rank 24,
+`Leech.rootless_even_unimodular_rank_twentyFour_unique`, again an assumed theorem: an unproved
+roadmap target on which the uniqueness proof relies.  Its statement is fixed.  The primary route is
+a direct proof in three steps, each a target in `Suggested.lean` whose objects are all at the pin;
+a sorry-free `example` there checks that the three give the final statement.  Below, `L` is the
+lattice, `Λ` is Leech, and “norm” means squared length.
+
+- **M2a · force a frame** (`Leech.exists_frame_of_isRootless`).  Nonzero vectors of `L` have norm
+  at least `4`.  TauCeti's rank-24 formula, through the real model of `L`, depends on `L` only
+  through `r_L(2) = 0`, so `r_L(2m) = r_Λ(2m)` for `m ≥ 1`
+  (`Leech.representationNumber_two_mul_eq_of_isRootless`, provable at the pin); with TauCeti's
+  norm-eight count, `r_L(8) = 398034000`.  On `L/2L` the form `Q₂([x]) = (x, x)/2 mod 2` is
+  nonsingular and the norm-eight classes are its zeros, so the Arf zero count allows at most
+  `2^23 + 2^11 = 8390656` of them, whatever the Arf invariant.  Since
+  `47 · 8390656 = 394360832 < 398034000`, some class contains at least 48 norm-eight vectors.  Any
+  two of them are equal, opposite, or orthogonal, and a class contains at most 48, so they form 24
+  orthogonal pairs; one vector `v_i` from each pair is the frame.  Neither the exact number of
+  occupied classes nor the Arf invariant of `L` is needed.  The counting steps use TauCeti results
+  at the shared revision `e0c9948` (MIGRATION, PR M2).
+- **M2b · recover the code by duality** (`Leech.exists_isTypeII_code_of_frame`).  Put
+  `F(x)_i = (x, v_i)`, so that `(x, z) = F(x)·F(z)/8`.  On `L` the 24 coordinates are integers of
+  one parity, because the `v_i` agree modulo `2L`, and some vector is odd, or else `v_1/2 ∈ L* = L`
+  would be a root.  Choose signs so that an odd image is `y = 1 + 4t`; evenness gives
+  `Σ y_i ≡ 4 mod 8`.  With `M = F(L)` and `C = {ā : 2a ∈ M}`, pairing with the even vectors and
+  with `y` gives `2u ∈ M ⇔ ū ∈ C^⊥ and Σ u_i ≡ 0 mod 4`, whence `C = C^⊥`; evenness makes `C` doubly
+  even, and a word of weight 4 would lift to a root.  So `C` is a Type II code of length 24 and
+  minimum weight at least 8, and for `m ∈ {0, 1}`, `2u + m·1 ∈ M ⇔ ū ∈ C` and
+  `Σ (2u_i + m) ≡ 4m mod 8`.  After a coordinate permutation identifying `C` with
+  `BinaryGolay.code`, `F/2` is an isometry onto TauCeti's congruence model
+  (`mem_leechLattice_carrier_iff_exists`).  This avoids an index calculation and a glue
+  classification.
+- **M2c · binary Golay uniqueness by shortening**
+  (`Leech.isPermutationEquivalent_golayCode_of_isTypeII`).  Every Type II code of length 24 with
+  minimum weight at least 8 is permutation equivalent to `BinaryGolay.code`.  Shortening on ten
+  coordinates leaves dimension at least 2, and the weights of `u`, `v`, `u + v` force an octad `S`.
+  The subcode supported on `S` is spanned by `1_S`, the subcode `D` supported on `T = S^c` has
+  dimension 5 and is the first-order Reed–Muller code up to permutation, and lifting words gives an
+  isomorphism from the even-weight code on `S` modulo `1_S` to `D^⊥ / D`.  The 28 classes of weight
+  two modulo four form a graph whose automorphisms permute the eight stars of size seven, so the
+  comparison of two such codes is induced by a permutation of `S`.  This finite proof is
+  independent of the lattice steps.  The
+  [Gauss development](https://github.com/math-inc/Sphere-Packing-Lean/blob/1e98fb493088948ca7bbf47d7faed49cc5b39fc4/SpherePacking/Dim24/Uniqueness/BS81/CodingTheory/GolayUniqueness/Uniqueness.lean)
+  proves the same classification through Witt designs and octad generation and is an alternative
+  source; the existing cyclic-code comparison treats only two specified codes and does not replace
+  M2c.
+
+The upstream alternative is Niemeier completeness: [§4.2 of the TauCetiRoadmap mass roadmap](https://github.com/TauCetiProject/TauCetiRoadmap/blob/8a3bb96e555138a28e6ddec3e89a539bcf3d0539/TauCetiRoadmap/OrthogonalTamagawaAndLatticeMass/README.md#L534-L540)
+targets the rank-24 class number and deduces uniqueness of the rootless class; it is open there.
+TauCeti's rank-24 reference lattices already isolate the Leech row as the only one without roots.
+SphereCeti does not restate the list of Niemeier lattices or the case analysis.  Whichever route
+lands first proves exactly the stated theorem; a local proof is replaced by an import once TauCeti
+provides the result.
 
 ## Layer 11 — assembly of the main theorems
 

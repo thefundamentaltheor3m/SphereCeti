@@ -909,6 +909,16 @@
     },
     {
       "moduleName": "SphereCetiRoadmap.Suggested",
+      "name": "SphereCeti.Suggested.Leech.exists_frame_of_isRootless",
+      "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
+    },
+    {
+      "moduleName": "SphereCetiRoadmap.Suggested",
+      "name": "SphereCeti.Suggested.Leech.exists_isTypeII_code_of_frame",
+      "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
+    },
+    {
+      "moduleName": "SphereCetiRoadmap.Suggested",
       "name": "SphereCeti.Suggested.Leech.fourierMagicProfile",
       "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
     },
@@ -1020,6 +1030,11 @@
     {
       "moduleName": "SphereCetiRoadmap.Suggested",
       "name": "SphereCeti.Suggested.Leech.isPermutationEquivalent_cyclicGolayCode",
+      "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
+    },
+    {
+      "moduleName": "SphereCetiRoadmap.Suggested",
+      "name": "SphereCeti.Suggested.Leech.isPermutationEquivalent_golayCode_of_isTypeII",
       "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
     },
     {
@@ -1300,6 +1315,11 @@
     {
       "moduleName": "SphereCetiRoadmap.Suggested",
       "name": "SphereCeti.Suggested.Leech.representationNumber_lattice_two_mul",
+      "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
+    },
+    {
+      "moduleName": "SphereCetiRoadmap.Suggested",
+      "name": "SphereCeti.Suggested.Leech.representationNumber_two_mul_eq_of_isRootless",
       "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
     },
     {

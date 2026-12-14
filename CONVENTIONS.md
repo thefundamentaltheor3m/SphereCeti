@@ -497,8 +497,10 @@ positive-definite + even + unimodular + rank 8  ⇒ isometric to E8
 positive-definite + even + unimodular + rank 24 + rootless ⇒ isometric to Leech
 ```
 
-Their intended home is TauCeti's integral-lattice ecosystem (the second either via Niemeier
-classification or a narrower rootless theorem).
+Their intended home is TauCeti's integral-lattice ecosystem.  The second is proved either by
+Niemeier classification or by the narrower direct route M2a–M2c: a frame of 24 orthogonal
+norm-eight vectors in one class modulo `2L`, its binary code, and binary Golay uniqueness.  Upstream
+statements take rootlessness as `L.vectorsOfNorm 2 = ∅`.
 
 ### Lattice packing uniqueness
 

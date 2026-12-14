@@ -149,6 +149,8 @@ abbrev RadialSchwartzMap := SphereCeti.Pinned.RadialSchwartzMap
 #check TauCeti.BinaryGolay.finrank_code
 #check TauCeti.BinaryGolay.isSelfDual_code
 #check TauCeti.BinaryGolay.isDoublyEven_code
+#check TauCeti.BinaryCode.IsTypeII
+#check TauCeti.BinaryGolay.isTypeII_code
 #check TauCeti.BinaryGolay.eight_le_hammingNorm
 #check TauCeti.BinaryGolay.weightEnumerator_code
 #check TauCeti.leechLattice
@@ -1401,6 +1403,96 @@ theorem rootless_even_unimodular_rank_twentyFour_unique
     (hrootless : EuclideanLattice.IsRootless L) :
     Nonempty (TauCeti.IntegralLattice.Isometry L integralLattice) := by
   sorry
+
+/-! ### The direct route to rootless uniqueness (M2a–M2c)
+
+`rootless_even_unimodular_rank_twentyFour_unique` follows from three statements, as the `example`
+after them checks: M2a forces a frame of norm-eight vectors, M2b recovers a binary code from the
+frame and identifies the lattice with TauCeti's congruence model once that code is the Golay code,
+and M2c proves binary Golay uniqueness.  Every object in these statements is at the pin.  The
+counting steps inside M2a use TauCeti results that are only at the shared revision `e0c9948`; they
+are recorded as post-migration statements in `MIGRATION.md` (PR M2).  "Norm" means `L.norm`, the
+squared length. -/
+
+/-- M2a, first step: a rootless even unimodular lattice of rank 24 has the representation numbers
+of the Leech lattice.  The rank-24 formula
+`ZLattice.IsEven.representationNumber_two_mul_of_finrank_eq_twenty_four`, applied to the real model
+`L.realModel hpos` and transferred back by `TauCeti.IntegralLattice.representationNumber_realModel`,
+depends on `L` only through `r_L(2) = 0`; compare
+`TauCeti.IntegralLattice.representationNumber_leechLattice_two_mul`.  Provable at the pin; with
+TauCeti's norm-eight count at the shared revision it gives `r_L(8) = 398034000`. -/
+theorem representationNumber_two_mul_eq_of_isRootless
+    {W : Type u} [AddCommGroup W] [Module ℚ W]
+    (L : TauCeti.IntegralLattice W) (hrank : Module.finrank ℚ W = 24)
+    (hpos : L.IsPosDef) (heven : L.IsEven) (hunimodular : L.IsUnimodular)
+    (hrootless : EuclideanLattice.IsRootless L) {m : ℕ} (hm : m ≠ 0) :
+    L.representationNumber (2 * m) = integralLattice.representationNumber (2 * m) := by
+  sorry
+
+/-- M2a: a rootless positive-definite even unimodular lattice of rank 24 contains 24 pairwise
+orthogonal vectors of norm eight, all in one class modulo `2L`.  The norm-eight classes are zeros
+of the nonsingular form `Q₂([x]) = (x, x) / 2 mod 2` on `L / 2L`, so there are at most
+`2 ^ 23 + 2 ^ 11 = 8390656` of them whatever the Arf invariant.  Since
+`47 · 8390656 < 398034000 = r_L(8)`, some class holds at least 48 norm-eight vectors; any two are
+equal, opposite, or orthogonal, and a class holds at most 48.  One vector from each of the 24
+antipodal pairs is the frame. -/
+theorem exists_frame_of_isRootless
+    {W : Type u} [AddCommGroup W] [Module ℚ W]
+    (L : TauCeti.IntegralLattice W) (hrank : Module.finrank ℚ W = 24)
+    (hpos : L.IsPosDef) (heven : L.IsEven) (hunimodular : L.IsUnimodular)
+    (hrootless : EuclideanLattice.IsRootless L) :
+    ∃ v : Fin 24 → L, (∀ i, L.norm (v i) = 8) ∧
+      Pairwise (fun i j => L.form (v i) (v j) = 0) ∧
+      ∀ i j, (Submodule.Quotient.mk (v i) : QuotSMulTop (2 : ℤ) L) =
+        Submodule.Quotient.mk (v j) := by
+  sorry
+
+/-- M2b: a frame determines a Type II binary code of length 24 with minimum weight at least 8, and
+identifying that code with the Golay code identifies the lattice with Leech.  With
+`F(x)_i = (x, v i)`, `(x, z) = F(x) ⬝ F(z) / 8`, the coordinates of `F(x)` are integers of one
+parity, some `x` is odd (otherwise `v 0 / 2` would be a root of `L = L^*`), and `C` is the set of
+reductions of the `a` with `2a ∈ F(L)`.  Pairing with `F(L)` shows `C = C^⊥`; evenness makes `C`
+doubly even, and a word of weight 4 would lift to a root.  After a coordinate permutation carrying
+`C` onto `BinaryGolay.code`, `F / 2` is an isometry onto TauCeti's congruence model
+`TauCeti.mem_leechLattice_carrier_iff_exists`. -/
+theorem exists_isTypeII_code_of_frame
+    {W : Type u} [AddCommGroup W] [Module ℚ W]
+    (L : TauCeti.IntegralLattice W) (hrank : Module.finrank ℚ W = 24)
+    (hpos : L.IsPosDef) (heven : L.IsEven) (hunimodular : L.IsUnimodular)
+    (hrootless : EuclideanLattice.IsRootless L)
+    (v : Fin 24 → L) (hnorm : ∀ i, L.norm (v i) = 8)
+    (horth : Pairwise fun i j => L.form (v i) (v j) = 0)
+    (hclass : ∀ i j, (Submodule.Quotient.mk (v i) : QuotSMulTop (2 : ℤ) L) =
+      Submodule.Quotient.mk (v j)) :
+    ∃ C : TauCeti.LinearCode (ZMod 2) (Fin 24), TauCeti.BinaryCode.IsTypeII C ∧
+      (∀ x ∈ C, x ≠ 0 → 8 ≤ hammingNorm x) ∧
+      (TauCeti.IsPermutationEquivalent C TauCeti.BinaryGolay.code →
+        Nonempty (TauCeti.IntegralLattice.Isometry L integralLattice)) := by
+  sorry
+
+/-- M2c, binary Golay uniqueness: every doubly even self-dual binary code of length 24 with minimum
+weight at least 8 is permutation equivalent to TauCeti's `BinaryGolay.code`.  Shortening on ten
+coordinates produces an octad `S`; the subcode supported on its complement is a first-order
+Reed–Muller code; and comparing two such codes reduces to an automorphism of the graph on the 28
+pair classes of `S`, which is induced by a permutation of `S`.  The statement is pure coding
+theory; its intended home is TauCeti's coding-theory library. -/
+theorem isPermutationEquivalent_golayCode_of_isTypeII
+    (C : TauCeti.LinearCode (ZMod 2) (Fin 24)) (hC : TauCeti.BinaryCode.IsTypeII C)
+    (hmin : ∀ x ∈ C, x ≠ 0 → 8 ≤ hammingNorm x) :
+    TauCeti.IsPermutationEquivalent C TauCeti.BinaryGolay.code := by
+  sorry
+
+/-- Check that M2a, M2b, and M2c give `rootless_even_unimodular_rank_twentyFour_unique`. -/
+example {W : Type u} [AddCommGroup W] [Module ℚ W]
+    (L : TauCeti.IntegralLattice W) (hrank : Module.finrank ℚ W = 24)
+    (hpos : L.IsPosDef) (heven : L.IsEven) (hunimodular : L.IsUnimodular)
+    (hrootless : EuclideanLattice.IsRootless L) :
+    Nonempty (TauCeti.IntegralLattice.Isometry L integralLattice) := by
+  obtain ⟨v, hnorm, horth, hclass⟩ :=
+    exists_frame_of_isRootless L hrank hpos heven hunimodular hrootless
+  obtain ⟨C, hC, hmin, hiso⟩ :=
+    exists_isTypeII_code_of_frame L hrank hpos heven hunimodular hrootless v hnorm horth hclass
+  exact hiso (isPermutationEquivalent_golayCode_of_isTypeII C hC hmin)
 
 /-! ### The transported Euclidean lattice -/
 
