@@ -33,6 +33,11 @@ The decay hypothesis also controls `F` along every vertical line and horizontal 
 `t ↦ F (x + t I)` is integrable on `(a, ∞)` for every real `x` and every `a > 0`, and the integral
 of `F` along `[a, b] + i y` tends to zero as `y → ∞`.
 
+Exponential growth is enough for Laplace integrals with a fast enough exponential: if `F` is
+continuous on the upper half-plane and `O(exp(a Im τ))` at `i∞`, for `a` of either sign, then
+`t ↦ F (t I) exp(-π r t)` is integrable on `(b, ∞)` for every `b > 0` and every real `r` with
+`a < π r`.
+
 ## Main statements
 
 * `UpperHalfPlane.isBigO_mul_I_atTop_of_isBigO`: `F = O(exp(a Im τ))` at `i∞` restricts to
@@ -41,6 +46,9 @@ of `F` along `[a, b] + i y` tends to zero as `y → ∞`.
   `t ↦ F (t I) t ^ s` is integrable on `(a, ∞)`.
 * `UpperHalfPlane.integrableOn_mul_I_Ioi_of_isBigO`: for `0 < a` and `0 < c`,
   `t ↦ F (t I)` is integrable on `(a, ∞)`.
+* `UpperHalfPlane.integrableOn_mul_I_mul_cexp_Ioi_of_isBigO`: if `F` is continuous on the upper
+  half-plane and `O(exp(a Im τ))` at `i∞`, then for `0 < b` and `a < π r`,
+  `t ↦ F (t I) exp(-π r t)` is integrable on `(b, ∞)`.
 * `UpperHalfPlane.integrableOn_add_mul_I_Ioi_of_isBigO`: for `0 < a` and `0 < c`,
   `t ↦ F (x + t I)` is integrable on `(a, ∞)` for every real `x`.
 * `UpperHalfPlane.tendsto_intervalIntegral_add_mul_I_of_isBigO`: for `0 < c`,
@@ -80,7 +88,9 @@ adapted from `integrableOn_shift_mul_I_of_exp_decay` and `tendsto_horizontal_int
 in `SphereCeti/Contour/ExponentialDecay.lean` of `thefundamentaltheor3m/SphereCeti` at commit
 `a4cc3dc55679da5db7085b3ad487bfb037f9bcc8` (pull request #257, Bakhyt Momunov, Apache-2.0),
 written for the Laplace representation of the E8 minus component; the vertical rays there start
-at height one.
+at height one.  `integrableOn_mul_I_mul_cexp_Ioi_of_isBigO` generalizes `integrable_tail` in
+`SphereCeti/E8/MinusLaplace.lean` at the same commit from holomorphic kernels of growth rate `2π`
+to continuous kernels of any rate, and from the ray `(1, ∞)` to `(b, ∞)`.
 -/
 
 public section
@@ -129,6 +139,31 @@ theorem integrableOn_mul_I_Ioi_of_isBigO {F : ℂ → ℂ} {a c : ℝ} (ha : 0 <
     (hO : (fun τ : ℍ ↦ F τ) =O[atImInfty] fun τ ↦ Real.exp (-c * τ.im)) :
     IntegrableOn (fun t : ℝ ↦ F (t * Complex.I)) (Set.Ioi a) := by
   simpa using integrableOn_mul_I_mul_rpow_Ioi_of_isBigO ha hc hF hO 0
+
+/-- If `F : ℂ → ℂ` is continuous on the upper half-plane and `O(exp(a Im τ))` at `i∞`, then for
+`a < π r` the Laplace-type integrand `t ↦ F (t I) exp(-π r t)` is integrable on `(b, ∞)` for every
+`0 < b`. -/
+theorem integrableOn_mul_I_mul_cexp_Ioi_of_isBigO {F : ℂ → ℂ} {a b r : ℝ} (hb : 0 < b)
+    (har : a < Real.pi * r) (hF : ContinuousOn F {z : ℂ | 0 < z.im})
+    (hO : (fun τ : ℍ ↦ F τ) =O[atImInfty] fun τ ↦ Real.exp (a * τ.im)) :
+    IntegrableOn (fun t : ℝ ↦ F (t * Complex.I) * cexp (-((Real.pi : ℂ) * r) * t))
+      (Set.Ioi b) := by
+  -- The factor `exp(π i r z)` has modulus `exp(-π r Im z)`, so it turns the growth of `F` into
+  -- decay at the rate `π r - a`.
+  have he : (fun τ : ℍ ↦ cexp (Real.pi * Complex.I * r * τ)) =O[atImInfty]
+      fun τ ↦ Real.exp (-(Real.pi * r) * τ.im) :=
+    isBigO_of_le _ fun τ ↦ by simp [Complex.norm_exp, mul_re, mul_im]
+  have hG : (fun τ : ℍ ↦ F τ * cexp (Real.pi * Complex.I * r * τ)) =O[atImInfty]
+      fun τ ↦ Real.exp (-(Real.pi * r - a) * τ.im) :=
+    (hO.mul he).congr_right fun τ ↦ by
+      rw [← Real.exp_add]
+      ring_nf
+  refine (integrableOn_mul_I_Ioi_of_isBigO (F := fun z ↦ F z * cexp (Real.pi * Complex.I * r * z))
+    hb (sub_pos.mpr har) (hF.mul (by fun_prop)) hG).congr_fun (fun t _ ↦ ?_) measurableSet_Ioi
+  -- On the imaginary axis, `exp(π i r (t I)) = exp(-π r t)`.
+  have hI : (Real.pi : ℂ) * Complex.I * r * (t * Complex.I) = -((Real.pi : ℂ) * r) * t := by
+    linear_combination (Real.pi * r * t : ℂ) * Complex.I_mul_I
+  simp only [hI]
 
 /-- A function `F : ℂ → ℂ` that is continuous on the upper half-plane and is `O(exp(-c Im τ))`
 at `i∞`, with `0 < c`, is integrable along the vertical line `t ↦ x + t I` on `(a, ∞)` for every

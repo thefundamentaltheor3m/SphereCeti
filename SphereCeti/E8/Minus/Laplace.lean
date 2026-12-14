@@ -114,7 +114,7 @@ theorem integrableOn_psiIExt_mul_exp_Ioi {r : ℝ} (hr : 2 < r) :
     IntegrableOn (fun t : ℝ ↦ psiIExt (t * I) * cexp (-((π : ℂ) * r) * t)) (Ioi 0) := by
   simpa only [Ioc_union_Ioi_eq_Ioi zero_le_one] using
     (integrableOn_psiIExt_mul_cexp_Ioc r).union
-      (Contour.integrableOn_mul_I_mul_cexp_Ioi_of_isBigO one_pos (by nlinarith [Real.pi_pos])
+      (UpperHalfPlane.integrableOn_mul_I_mul_cexp_Ioi_of_isBigO one_pos (by nlinarith [Real.pi_pos])
         continuousOn_psiIExt isBigO_psiIExt)
 
 /-- For `r > 2`, the horizontal leg of `ψ_T(z) exp(π i r z)` from `a + i` to `b + i` deforms into
@@ -139,10 +139,10 @@ theorem magicMinusProfile_eq_laplace {r : ℝ} (hr : 2 < r) :
     magicMinusProfile r = (-4 * I : ℂ) * (Real.sin (π * r / 2) ^ 2 : ℝ) *
       ∫ t in Ioi (0 : ℝ), psiIExt (t * I) * cexp (-((π : ℂ) * r) * t) := by
   have hr2 : 2 * π < π * r := by nlinarith [Real.pi_pos]
-  have hI := Contour.integrableOn_mul_I_mul_cexp_Ioi_of_isBigO one_pos hr2 continuousOn_psiIExt
-    isBigO_psiIExt
-  have hT := Contour.integrableOn_mul_I_mul_cexp_Ioi_of_isBigO one_pos hr2 continuousOn_psiTExt
-    isBigO_psiTExt
+  have hI := UpperHalfPlane.integrableOn_mul_I_mul_cexp_Ioi_of_isBigO one_pos hr2
+    continuousOn_psiIExt isBigO_psiIExt
+  have hT := UpperHalfPlane.integrableOn_mul_I_mul_cexp_Ioi_of_isBigO one_pos hr2
+    continuousOn_psiTExt isBigO_psiTExt
   -- On the imaginary axis `ψ_S = ψ_I - ψ_T`, so the tail of `ψ_S` is a difference of two tails.
   have hS : (∫ t in Ioi (1 : ℝ), psiSExt (t * I) * cexp (-((π : ℂ) * r) * t)) =
       (∫ t in Ioi (1 : ℝ), psiIExt (t * I) * cexp (-((π : ℂ) * r) * t)) -
