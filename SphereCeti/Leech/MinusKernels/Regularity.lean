@@ -30,7 +30,8 @@ continuous on the left legs, and the right kernel times `exp(πirz)` is holomorp
 
 ## Main statements
 
-* `SphereCeti.Leech.isBigO_psiS`: `ψ_S = O(exp(-π Im τ))` at `i∞`.
+* `SphereCeti.Leech.isBigO_psiS`, `SphereCeti.Leech.isBigO_psiSExt`: `ψ_S = O(exp(-π Im τ))` at
+  `i∞`.
 * `SphereCeti.Leech.integrableOn_psiSExt_mul_I`: `t ↦ ψ_S(it)` is integrable on `(1, ∞)`.
 * `SphereCeti.Leech.integrableOn_norm_minusKernelRay_mul_I`: `t ↦ ‖g_Ray(it)‖` is integrable on
   `(1, ∞)`.
@@ -51,7 +52,7 @@ continuous on the left legs, and the right kernel times `exp(πirz)` is holomorp
 ## Provenance
 
 The proofs of `integrableOn_psiSExt_mul_I`, `integrable_minusKernelLeft`,
-`integrable_minusKernelRight`, `integrable_minusKernelCentral` and the private decay lemma
+`integrable_minusKernelRight`, `integrable_minusKernelCentral` and the decay lemma
 `isBigO_psiSExt` are adapted from those of `integrableOn_varphiExt_mul_I`,
 `integrable_plusKernelLeft`, `integrable_plusKernelRight`, `integrable_plusKernelCentral` and
 `isBigO_varphiExt` in `thefundamentaltheor3m/SphereCeti` at commit
@@ -112,7 +113,7 @@ theorem isBigO_psiS : psiS =O[atImInfty] fun τ ↦ Real.exp (-π * τ.im) := by
     ring
 
 /-- `ψ_S = O(exp(-π Im τ))` at `i∞`, for `ψ_S` extended by `0` to `ℂ`. -/
-private lemma isBigO_psiSExt :
+theorem isBigO_psiSExt :
     (fun τ : ℍ ↦ psiSExt τ) =O[atImInfty] fun τ ↦ Real.exp (-π * τ.im) :=
   isBigO_psiS.congr_left fun τ ↦ (psiSExt_of_im_pos τ.im_pos).symm
 
