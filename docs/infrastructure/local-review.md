@@ -26,12 +26,13 @@ uv run --locked sphereceti review 9 --provider codex --budget-usd 5 \
 ```
 
 The same commands work with an installed `sphereceti` executable outside the checkout.
-`--operator-config preferences.toml` accepts the existing provider, budget, and storage
+`--operator-config preferences.toml` accepts the provider, budget, storage and `auto_update`
 preferences. For local subscription reviews they live in `~/.config/sphereceti/operator.toml`:
 
 ```toml
 provider = "codex"
 budget_usd = 5
+# auto_update = true   # update an out-of-date install and rerun, without asking (below)
 ```
 
 `sphereceti review` and `sphereceti review 9` use those preferences.
@@ -63,18 +64,138 @@ mode 0600 (a new directory with mode 0700) and is never overwritten. Prompts and
   `--operator-config` or `--budget-usd`, or when the saved file exists. Bare `review` asks only
   after it has chosen a PR, so "No PRs need your review" never needs preferences; a batch asks
   once, before its first review, and uses the answer for every item.
-- **No model preference.** The preferences schema has only provider, budget and storage, so the
-  model is not asked or saved; `--codex-model` pins one per run.
+- **No model preference.** The preferences schema has only provider, budget, storage and
+  `auto_update`, so the model is not asked or saved; `--codex-model` pins one per run.
 
 `sphereceti setup` changes the preferences later. It shows the current values and offers them
 as defaults, asks for whatever `--provider` and `--budget-usd` leave open, keeps a saved
-`storage`, and rewrites the file atomically with mode 0600. With both flags it needs no
+`storage` and `auto_update`, and rewrites the file atomically with mode 0600. With both flags it needs no
 terminal, which also suits scripts: `sphereceti setup --provider codex --budget-usd 5`.
 `--operator-config PATH` selects another file. Bad values change nothing and exit 2. The budget is a daily estimate threshold,
 checked before each rubric with a default $1 reservation. Actual usage can exceed the threshold.
 An explicit `--operator-config` replaces the default file and command-line flags take precedence.
 With no configured budget the default is zero. Worker execution, API authentication and
 shadow runs require their own explicit flags or operator config.
+
+## When your sphereceti is out of date
+
+A review counts only when the installed sphereceti's tooling is approved main's: the review path's
+`installed_tooling_matches_T`, the same test as `sphereceti doctor`
+([Which build am I running?](cli.md#which-build-am-i-running)). Otherwise the record is advisory,
+with no official record and no merge signal, so a full run would spend about $1.20 and eight
+minutes on nothing that counts. `sphereceti review` therefore never runs such a review silently.
+It stops before any queue read, claim or model call.
+
+**A single review on a terminal** (`review N` or bare `review`, with stdin and stdout on a TTY and
+no `--json`) says how far behind the install is, and asks:
+
+```text
+Your sphereceti (main@90b0860) is 3 commits behind approved main (90b0860 → abc1234), and the review tooling has changed: a review with it can only be advisory, with no official record and no merge signal.
+Update sphereceti from main now and rerun? [Y/n]
+```
+
+- **Pasted input is discarded first.** Before the question, pending terminal input is flushed
+  (`termios.tcflush(stdin, TCIFLUSH)` where available). If you pasted several
+  `sphereceti review N` lines, the next one is not taken as the answer; paste it again afterwards.
+- **Yes** (Enter, `y` or `yes`) makes the same update as [`sphereceti update`](#sphereceti-update):
+  it runs
+  `uv tool install --force --refresh git+https://github.com/thefundamentaltheor3m/SphereCeti@main`
+  with the `uv` on PATH. It then checks that the `sphereceti` on PATH now reports approved main
+  (`sphereceti --version`) and re-executes the same command line with `os.execvp`. The review
+  then runs with the new install.
+- **Anything else**, or end of input, refuses with exit 2. There is no advisory fallback on this
+  path:
+  ``sphereceti review: not run; nothing was claimed, run or posted. Update with: sphereceti update (or, on an install too old to have it: uv tool install …), or pass --allow-advisory to review anyway, as advisory``.
+
+**Batches (`--new`, `--revised`, `--all`), `--json` runs and runs off a terminal refuse by
+default.** They exit 2 before reading the queue or claiming anything, and print the notice and how
+to update: `sphereceti update`, or the exact uv command on an install too old to have it. They
+never ask, even on a terminal.
+
+- **`--update`** updates and re-executes without asking, as yes does, on a terminal or not. So do
+  **`SPHERECETI_AUTO_UPDATE=1`** and **`auto_update = true`** in `operator.toml`. An install that
+  is already current ignores them.
+- **`--allow-advisory`** keeps the old behaviour for anyone who wants an advisory review
+  deliberately. The review runs and prints
+  `Your sphereceti is not current main (installed …): this review will be advisory, not official.`
+  once per invocation. `--allow-advisory` and `--update` cannot be combined.
+
+**One update per command.** The re-executed command carries `SPHERECETI_UPDATED=<approved main>`.
+If it is still not current, for example because another `sphereceti` comes first on PATH, it
+refuses with `still not current approved main after updating to <sha>; not updating again` rather
+than looping. Update failures also exit 2 and print the uv command: no `uv` on PATH, a failed
+`uv tool install`, or a `sphereceti` on PATH that does not report approved main afterwards.
+
+**Two checks, one decision.** The command first compares the install with approved main through the
+API, as `doctor` does: approved main's commit, its tree and the compare count. That check comes
+before the queue read and first-run setup. If approved main cannot be read (no network, a GitHub
+failure, a truncated tree), it prints one warning and goes on. This keeps the earlier
+informational stance. The review guard then checks the prepared evidence's
+`installed_tooling_matches_T` again, just before the claim, and applies the same decision. A main
+that moves in between, or a check that could not run, is still caught before any claim or model
+call. Nothing changes offline. A GitHub review that cannot read GitHub already stops at its own
+evidence step, and `--local-sources` reviews never make this check.
+
+**Runs that are advisory whatever is installed are never stopped:** `--dry-run`, `--read-records`,
+`--local-sources` (which also never reads GitHub for this check), a prospective `--tooling`,
+`--shadow`, and local reply inputs (`--mode reply`, `--reply-file`, `--replies-json` without
+posting). A dry run still prints the advisory notice. `--rubrics` subsets and `--no-post` runs
+are stopped like any other review. The review context digest binds the installed tooling, so a
+subset's verdicts carry into a later full review only from the same install. A saved `--no-post`
+run can be published only from the install that made it.
+
+Other commands:
+
+- **`sphereceti reviews`** starts with the one-line warning, with the update command, when the
+  install is not approved main. `--json` carries the check as `installed`, as `doctor --json` does.
+  The check runs beside the queue read and never fails the command.
+- **`sphereceti review-publish`** refuses a saved run whose evidence says the installed tooling was
+  not approved main, because its record could only be advisory. It refuses unless
+  `--allow-advisory` is given. Updating cannot rescue such a run: the record binds the installed
+  tooling. Update and run a new review.
+- **`sphereceti worker run`** already refuses unless the installed tooling equals approved main.
+- **`sphereceti merge-ready`** is not stopped. Its update-branch, approval and merge writes act
+  on records other reviewers posted. They do not depend on whether your installed tooling matches
+  approved main, so nothing it writes is advisory. It does start with the same one-line warning,
+  before the sweep reads or writes anything, and `--json` carries the check as `installed`. The
+  check never fails the sweep.
+
+### `sphereceti update`
+
+`sphereceti update` updates the install on its own, without a review. It makes the same check as
+a review (approved main through the API, and `installed_tooling_matches_T`). When the install is
+stale, it runs the same update as the review's yes: the uv command above, with the `uv` on PATH,
+then a check of `sphereceti --version` on PATH.
+
+```text
+$ sphereceti update
+sphereceti is current (main@abc1234)
+
+$ sphereceti update
+sphereceti (main@90b0860) is 3 commits behind approved main (90b0860 → abc1234), and the review tooling has changed.
+Updating sphereceti: uv tool install --force --refresh git+https://github.com/thefundamentaltheor3m/SphereCeti@main
+…
+updated main@90b0860 → main@abc1234
+```
+
+- **Current** means current for reviews. An install that is behind main but has unchanged review
+  tooling is current, and the line says so: `sphereceti is current (main@90b0860; 3 commits behind
+  main@abc1234, with unchanged review tooling)`. A current install is never reinstalled.
+- **If main moves during the update**, uv installs the newer main. sphereceti then reads approved
+  main once more, and accepts the install if it matches. It never reads main a third time.
+- **Failures exit 2** with the same diagnostics as the review's update, followed by the uv command:
+  no `uv` on PATH, a failed `uv tool install`, a `sphereceti` earlier on PATH that does not report
+  approved main afterwards, or approved main that cannot be read (nothing is installed then).
+- **`--check`** only reports. It exits 0 when the install is current and 1 when it is not, and
+  never installs. It exits 2 when approved main cannot be read.
+- **`--json`** prints one object on stdout, with the keys `current`, `installed`,
+  `approved_main`, `behind_by` and `updated`. On exit 2 it adds `error`.
+  `current`, `installed` (a commit, or null for a local build) and `approved_main` describe the
+  install when the command ends. `behind_by` is the count from the first check, and `updated` says
+  whether this run installed. Progress and uv's output go to stderr.
+
+An install from before `sphereceti update` cannot run it or offer the update, so reinstall it once
+with the uv command above. After that, run `sphereceti update`, or let a review offer the update.
 
 ## Posting by default
 
@@ -133,7 +254,10 @@ The command never starts the engine or a provider. In order, it:
    - no local reply inputs (`--replies-json` or `--reply-file`). Such inputs are untrusted text,
      and the record's contest watermarks must not claim to have answered a GitHub contest from
      them. A run saved before contest provenance was recorded is refused only when it carries
-     nonzero watermarks.
+     nonzero watermarks;
+   - the installed sphereceti was approved main when the run was made. A run from an out-of-date
+     install could only post an advisory record, so it is refused unless `--allow-advisory`
+     ([When your sphereceti is out of date](#when-your-sphereceti-is-out-of-date)).
 
    A daily budget stop keeps the run local, even with `--post`. The CLI saves any completed
    findings and explains why it skipped publication. Run the review again when budget is available.
@@ -496,6 +620,9 @@ Next: sphereceti merge-ready --apply
   - otherwise `sphereceti review --new --limit N`.
 - **Progress:** stderr gets one line, `Reading 84 open PRs… done in 26s`, which updates in place on
   a terminal.
+- **Out-of-date install:** when the installed sphereceti is not approved main, the listing starts
+  with one line saying how far behind it is, with the update command
+  ([When your sphereceti is out of date](#when-your-sphereceti-is-out-of-date)).
 
 `--all` prints the full listing below, every PR with its reason. `-v`/`--verbose` prints the same
 and also each phase's progress lines. `--json` is unchanged.
@@ -733,12 +860,15 @@ branch.
 
 **Output.** One line per PR, then the accepted-10/10 PRs that are not mergeable (with the reason),
 and a summary. Per-PR outcomes are `updated`, `approved`, `merged`, or `skipped: <reason>`. Progress
-goes to stderr; `--quiet` hides it.
+goes to stderr; `--quiet` hides it. When the installed sphereceti is not approved main, a one-line
+warning with the update command comes first, before the sweep starts; it does not stop the sweep
+([When your sphereceti is out of date](#when-your-sphereceti-is-out-of-date)).
 
 `--json` prints `sphereceti.merge-ready/v1`:
 - `items`, each with `actions`, `outcome`, `reason`, `record`, and `updated_head` / `approval` /
   `merge_commit` where they apply;
-- `children`, `not_ready`, `counts` and `stopped`.
+- `children`, `not_ready`, `counts` and `stopped`;
+- `installed`: whether the install is approved main, as in `doctor --json`.
 
 Exit status is 1 when the sweep stopped, 2 when the queue could not be read, and 0 otherwise.
 
@@ -781,8 +911,8 @@ official or advisory is said once, on the summary line.
   `publication interrupted`.
   - Official requires both: the posted record itself is not advisory (its `advisory` field), and
     the publisher is an authorized reviewer. Authorization alone never makes it official.
-  - The reasons come from the record's evidence. Examples: `installed tooling is not approved main;
-    reinstall`, `partial`, `reviewed tooling is not approved main`, `missing approved context`,
+  - The reasons come from the record's evidence. Examples: ``installed tooling is not approved main;
+    run `sphereceti update` ``, `partial`, `reviewed tooling is not approved main`, `missing approved context`,
     `not an authorized reviewer`.
   - `--json` carries `official` and `advisory_reasons`.
 - **Next action:** `author: address <rubrics> (see record); rerun after the head changes`, naming

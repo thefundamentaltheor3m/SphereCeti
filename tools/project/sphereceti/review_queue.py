@@ -503,6 +503,7 @@ def run_batch(args, project, policy, prefs, *, api=None, client=None, announce=N
     from .review_approval import note as approval_note
     from .review_select import check_arguments
     from .review_summary import announcing, summarize
+    from .self_update import StaleInstall
     check_arguments(args)
     section = "revised" if args.revised else "new" if args.new else "all"
     limit = args.limit if args.limit is not None else 1
@@ -557,6 +558,8 @@ def run_batch(args, project, policy, prefs, *, api=None, client=None, announce=N
             skipped.append({"pr": item["pr"], "head": item["head"], "reason": str(error).split(": ", 1)[-1]})
             say(f"  skipped #{item['pr']}: {skipped[-1]['reason']}")
             continue
+        except StaleInstall:
+            raise  # the install is not approved main: the whole batch stops before its claim (self_update)
         except (ReviewError, RecordError) as error:
             if "changed since it was selected" in str(error):
                 skipped.append({"pr": item["pr"], "head": item["head"], "reason": "moved before review"})

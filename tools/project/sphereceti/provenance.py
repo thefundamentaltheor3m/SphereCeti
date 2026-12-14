@@ -24,6 +24,12 @@ from urllib.parse import quote
 from . import __version__
 
 UPDATE = 'uv tool install --force --refresh git+https://github.com/{repository}@main'
+SELF_UPDATE = 'sphereceti update'  # runs UPDATE and confirms the result (self_update.run_update)
+
+
+def update_hint(command: str) -> str:
+    """How to update: `sphereceti update` first, and the uv command for an install too old to have it."""
+    return f'{SELF_UPDATE} (or, on an install too old to have it: {command})'
 
 
 def _git_head(directory: Path) -> str | None:
@@ -79,30 +85,55 @@ def tooling_matches(tree: dict[str, str], files: dict[str, bytes]) -> bool:
     return all(tree.get(path) == blob_id(body) for path, body in files.items())
 
 
+def approved_main(project, call) -> str:
+    """Approved main T's commit, resolved as `local_review.revisions` does."""
+    return call(f"repos/{project.repository}/commits/{quote(project.default_branch, safe='')}")['sha']
+
+
 def compare(project, call, *, info=None, files=None) -> dict:
     """Installed build against approved main T. `call(endpoint)` is a GET returning JSON."""
     info = info or installed()
     if files is None:
         from .review_resources import tooling_files
         files = tooling_files()
-    branch = quote(project.default_branch, safe='')
-    approved = call(f'repos/{project.repository}/commits/{branch}')['sha']
+    approved = approved_main(project, call)
     listing = call(f'repos/{project.repository}/git/trees/{approved}?recursive=1')
     if listing.get('truncated'):
         raise ValueError('approved main tree listing is truncated')
     tree = {e['path']: e['sha'] for e in listing['tree'] if e.get('type') == 'blob'}
     matches = tooling_matches(tree, files)
-    behind = status = None
-    if info.get('commit'):
-        # compare/BASE...HEAD with the install as BASE: `ahead_by` counts main's commits the install
-        # lacks, and `status` describes main, so it is restated from the install's side.
-        relation = call(f"repos/{project.repository}/compare/{info['commit']}...{approved}")
-        behind = relation.get('ahead_by')
-        status = {'identical': 'identical', 'ahead': 'behind', 'behind': 'ahead',
-                  'diverged': 'diverged'}.get(relation.get('status'))
+    behind, status = relation(project.repository, call, info.get('commit'), approved)
     return {'installed_commit': info.get('commit'), 'installed_label': info['label'],
             'approved_main': approved, 'behind_by': behind, 'relation': status,
             'up_to_date': matches, 'update': UPDATE.format(repository=project.repository)}
+
+
+def relation(repository: str, call, commit: str | None, approved: str) -> tuple[int | None, str | None]:
+    """(commits behind, relation) of an installed commit to approved main; (None, None) when the
+    install has no commit or GitHub cannot say. The count is informational and never fails a check."""
+    if not commit:
+        return None, None
+    try:
+        # compare/BASE...HEAD with the install as BASE: `ahead_by` counts main's commits the install
+        # lacks, and `status` describes main, so it is restated from the install's side.
+        found = call(f'repos/{repository}/compare/{commit}...{approved}')
+        return found.get('ahead_by'), {'identical': 'identical', 'ahead': 'behind', 'behind': 'ahead',
+                                       'diverged': 'diverged'}.get(found.get('status'))
+    except Exception:  # informational only, like the notice
+        return None, None
+
+
+def where(result: dict) -> str:
+    """How a stale install stands against approved main, e.g. `3 commits behind approved main (a → b)`."""
+    approved, behind = result['approved_main'][:7], result.get('behind_by')
+    source = (result.get('installed_commit') or '')[:7]
+    if result.get('relation') == 'diverged':
+        return f'diverged from approved main ({source} → {approved})'
+    if behind:
+        return f'{behind} commits behind approved main ({source} → {approved})'
+    if result.get('relation') == 'ahead':
+        return f'ahead of approved main {approved}'
+    return f'not current approved main {approved}'
 
 
 def doctor_line(result: dict) -> str:
@@ -116,15 +147,19 @@ def doctor_line(result: dict) -> str:
             return (f'installed: {label} · {behind} commits behind approved main ({source} → {approved}), '
                     'but its tooling is unchanged: reviews are official')
         return f'installed: {label} · up to date with approved main'
-    if result.get('relation') == 'diverged':
-        where = f'diverged from approved main ({source} → {approved})'
-    elif behind:
-        where = f'{behind} commits behind approved main ({source} → {approved})'
-    elif result.get('relation') == 'ahead':
-        where = f'ahead of approved main {approved}'
-    else:
-        where = f'not current approved main {approved}'
-    return f"installed: {label} · {where}; update with: {result['update']}"
+    return f"installed: {label} · {where(result)}; update with: {update_hint(result['update'])}"
+
+
+def stale_notice(result: dict) -> str:
+    """Before a review from an install whose tooling is not approved main's: how far behind, and why it matters."""
+    return (f"Your sphereceti ({result.get('installed_label') or 'local build'}) is {where(result)}, and the review "
+            "tooling has changed: a review with it can only be advisory, with no official record and no merge signal.")
+
+
+def stale_warning(result: dict) -> str:
+    """One line at the top of `sphereceti reviews`."""
+    return (f"Your sphereceti ({result.get('installed_label') or 'local build'}) is {where(result)}, and the review "
+            f"tooling has changed: reviews from it are advisory. Update with: {update_hint(result['update'])}")
 
 
 def review_notice(report: dict, repository: str, *, info=None) -> str | None:
@@ -135,4 +170,4 @@ def review_notice(report: dict, repository: str, *, info=None) -> str | None:
     target = f"approved main {report['tooling'][:7]}" if report.get('tooling_approved') else \
         f"tooling {report['tooling'][:7]}"
     return (f"Your sphereceti is not current main (installed {info['label']}, {target}): this review will be "
-            f"advisory, not official. Update with: {UPDATE.format(repository=repository)}")
+            f"advisory, not official. Update with: {update_hint(UPDATE.format(repository=repository))}")

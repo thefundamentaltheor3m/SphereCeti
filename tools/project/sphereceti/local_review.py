@@ -77,8 +77,15 @@ def add_parser(commands):
     p.add_argument("--description-file", type=Path, help="untrusted proposed PR description, for local-source mode")
     p.add_argument("--output", type=Path, help="new directory for evidence.json, result.json, and advisory.md")
     p.add_argument("--keep-workspace", action="store_true", help="retain the verified source snapshots")
-    p.add_argument("--allow-advisory", action="store_true",
-                   help="do not ask before an advisory review when the installed sphereceti is not approved main")
+    stale = p.add_mutually_exclusive_group()
+    stale.add_argument("--update", action="store_true",
+                       help="if the installed sphereceti is not approved main, update it from main with uv and "
+                            "rerun this command without asking (also SPHERECETI_AUTO_UPDATE=1, or "
+                            "auto_update = true in operator.toml)")
+    stale.add_argument("--allow-advisory", action="store_true",
+                       help="review anyway when the installed sphereceti is not approved main; the review is "
+                            "advisory (no official record, no merge signal). Without it such a review asks to "
+                            "update on a terminal and is refused elsewhere")
     p.add_argument("--quiet", action="store_true", help="no progress lines on stderr")
     p.add_argument("--no-cache", action="store_true",
                    help="bare review and batches: ignore the operator store's queue cache")

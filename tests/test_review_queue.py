@@ -265,6 +265,37 @@ class BatchTest(unittest.TestCase):
         self.assertTrue(any(line.startswith('10/10 approve') for line in self.lines))
         self.assertEqual(result['line'], 'Batch (new): 2 reviewed, 0 posted, 0 skipped; stopped: limit of 2 reached.')
 
+    def test_a_stale_install_stops_the_whole_batch_before_any_claim(self):
+        # The evidence check (the command's first check passed, then main's tooling moved): the batch
+        # does not record "publication unconfirmed" and go on, it stops before the first claim.
+        from contextlib import redirect_stderr
+        import io
+        from unittest.mock import patch
+        from sphereceti.self_update import StaleInstall
+        api = SurveyAPI([pr(2, ago=timedelta(hours=3)), pr(3)])
+
+        class Stale(FakeRun):
+            def __call__(inner, args, project, prefs, guard):
+                report = {'repository': REPO, 'pr': args.pr, 'head': HEAD, 'base': BASE, 'tooling': 'd' * 40,
+                          'output': f'/runs/run-{args.pr}', 'tooling_approved': True,
+                          'installed_tooling_matches_T': False}
+                with guard(args, report, POLICY, None):
+                    inner.calls.append(args.pr)
+        run, client = Stale(api), Client()
+        with patch.dict('os.environ', {'SPHERECETI_AUTO_UPDATE': '', 'SPHERECETI_UPDATED': ''}), \
+                patch('sphereceti.self_update.ask', side_effect=AssertionError('a batch never asks')), \
+                self.assertRaises(StaleInstall) as refusal:
+            self.batch(api, run, client, new=True, limit=2, post=True, no_post=False)
+        self.assertIn('Nothing was claimed, run or posted', str(refusal.exception))
+        self.assertEqual(run.calls, [])  # no model call
+        self.assertNotIn('user', client.calls)  # no claim was attempted
+        with patch.dict('os.environ', {'SPHERECETI_AUTO_UPDATE': '1', 'SPHERECETI_UPDATED': ''}), \
+                redirect_stderr(io.StringIO()) as stderr, self.assertRaises(StaleInstall) as update:
+            self.batch(api, run, client, new=True, limit=2)
+        self.assertIn('the review tooling has changed', stderr.getvalue())
+        self.assertTrue(update.exception.update)  # the CLI updates and reruns the batch
+        self.assertEqual(run.calls, [])
+
     def test_a_limit_of_five_gives_five_distinct_prs(self):
         api = SurveyAPI([pr(n, ago=timedelta(hours=10 - n)) for n in range(2, 8)])
         run = FakeRun(api)
