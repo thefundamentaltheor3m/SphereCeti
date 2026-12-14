@@ -17,11 +17,9 @@ import SphereCeti.E8.MinusKernel.Holomorphic
 # Exact double zeros of the E8 minus profile above the first shell
 
 For `r > 2` the E8 minus profile is `-4 i sin²(π r / 2)` times the Laplace cofactor
-`SphereCeti.E8.minusLaplaceCofactor r`.  Near a squared radius `r > 2`, the integrand at `r` is
-dominated by the integrable integrand at a smaller squared radius `s ∈ (2, r)`, so the cofactor is
-continuous on `(2, ∞)` (Mathlib's `continuousAt_of_dominated`).  Being nonzero there, it preserves
-the exact double zeros of `sin²(π r / 2)` at the squared radii `2n`, `n ≥ 2`, which come with
-quantitative quadratic lower bounds.
+`SphereCeti.E8.minusLaplaceCofactor r`, which is continuous and nonzero on `(2, ∞)`.  Like the
+zeros of `sin²(π r / 2)`, the zeros of the profile at the squared radii `2n`, `n ≥ 2`, are exact
+double zeros, with quantitative quadratic lower bounds.
 
 The zero orders are in the squared-norm variable `r`, not in the radius.  They concern the minus
 component alone; the first shell `r = 2` and the assembled auxiliary function need separate
@@ -67,6 +65,8 @@ theorem continuousAt_minusLaplaceCofactor {r : ℝ} (hr : 2 < r) :
 The argument is in the squared-norm variable, not the radius. -/
 theorem magicMinusProfile_hasExactZeroOrder (n : ℕ) (hn : 2 ≤ n) :
     HasExactZeroOrder magicMinusProfile (2 * (n : ℝ)) 2 := by
+  -- Near `2n` the profile is `sin²(π r / 2)` times the continuous factor
+  -- `-4 i minusLaplaceCofactor r`, which is nonzero at `2n` and so keeps the order two.
   have ha : (2 : ℝ) < 2 * (n : ℝ) := by exact_mod_cast (by omega : 2 < 2 * n)
   have hs : HasExactZeroOrder (fun r : ℝ ↦ (Real.sin (π * r / 2) : ℂ) ^ 2)
       (2 * (n : ℝ)) 2 := by

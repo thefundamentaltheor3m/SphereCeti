@@ -15,9 +15,8 @@ import SphereCeti.E8.MinusKernel.Signs
 
 For `r > 2` the E8 minus profile is `-4 i sin²(π r / 2)` times the Laplace cofactor
 `∫_{(0, ∞)} ψ_I(i t) exp(-π r t) dt` (`SphereCeti.E8.magicMinusProfile_eq_laplace`).  The cofactor
-is real and strictly positive, since `ψ_I` is positive on the imaginary axis
-(`SphereCeti.E8.psiI_pos_of_re_eq_zero`).  Thus the minus profile is purely imaginary, has
-nonpositive imaginary part, and vanishes exactly at the even squared radii `2n`, `n ≥ 2`.
+is real and strictly positive.  Thus the minus profile is purely imaginary, has nonpositive
+imaginary part, and vanishes exactly at the even squared radii `2n`, `n ≥ 2`.
 
 These are statements about the minus component alone, for `r > 2`; they say nothing about the
 assembled auxiliary function or about squared radius two.
@@ -62,6 +61,7 @@ theorem minusLaplaceCofactor_eq_integral (r : ℝ) :
 
 private theorem laplaceIntegrand_pos (r : ℝ) {t : ℝ} (ht : 0 < t) :
     0 < psiIExt (t * I) * cexp (-((π : ℂ) * r) * t) := by
+  -- `ψ_I` is positive on the imaginary axis, and the exponential factor is a positive real.
   have hz : 0 < ((t : ℂ) * I).im := by simpa using ht
   rw [psiIExt_of_im_pos hz]
   have he : -((π : ℂ) * r) * t = ((-π * r * t : ℝ) : ℂ) := by push_cast; ring
@@ -69,10 +69,11 @@ private theorem laplaceIntegrand_pos (r : ℝ) {t : ℝ} (ht : 0 < t) :
   exact mul_pos (psiI_pos_of_re_eq_zero ⟨t * I, hz⟩ (by simp))
     (by exact_mod_cast Real.exp_pos (-π * r * t))
 
-/-- The Laplace cofactor is real.  Its integrand is real on `(0, ∞)`; where the integral does not
-converge, the cofactor is zero. -/
+/-- The Laplace cofactor is real for every `r`; where the integral does not converge, the cofactor
+is zero. -/
 @[simp]
 theorem minusLaplaceCofactor_im (r : ℝ) : (minusLaplaceCofactor r).im = 0 := by
+  -- The integrand is real on `(0, ∞)`.
   rw [minusLaplaceCofactor_eq_integral]
   by_cases hint : IntegrableOn (fun t : ℝ ↦ psiIExt (t * I) * cexp (-((π : ℂ) * r) * t)) (Ioi 0)
   swap

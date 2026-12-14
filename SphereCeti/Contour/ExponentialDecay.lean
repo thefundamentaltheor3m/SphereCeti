@@ -27,8 +27,7 @@ threshold of a Laplace representation.
 
 * `SphereCeti.Contour.isBigO_expKernel_of_growth`: `expKernel F r = O(exp((a - π r) Im τ))`.
 * `SphereCeti.Contour.horizontal_add_vertical_eq_vertical_of_exp_decay`: the deformation of a
-  horizontal segment into two vertical rays for holomorphic `F = O(exp(-c Im τ))`, `c > 0`.  It
-  applies `SphereCeti.Contour.horizontal_add_vertical_eq_vertical_of_tendsto_top`.
+  horizontal segment into two vertical rays for holomorphic `F = O(exp(-c Im τ))`, `c > 0`.
 -/
 
 public section
@@ -60,6 +59,8 @@ theorem horizontal_add_vertical_eq_vertical_of_exp_decay {F : ℂ → ℂ} {c y 
     (hO : (fun τ : ℍ ↦ F τ) =O[atImInfty] fun τ ↦ Real.exp (-c * τ.im)) (a b : ℝ) :
     (∫ x in a..b, F (x + y * I)) + I * ∫ t in Ioi y, F (b + t * I) =
       I * ∫ t in Ioi y, F (a + t * I) := by
+  -- The decay makes both vertical rays integrable and the horizontal integrals at height `t`
+  -- tend to zero as `t → ∞`, so the half-infinite rectangle above the segment contributes zero.
   have h := horizontal_add_vertical_eq_vertical_of_tendsto_top (f := F)
     (x₁ := a) (x₂ := b) (y := y) (s := ∅) countable_empty ?_ ?_
     (UpperHalfPlane.integrableOn_add_mul_I_Ioi_of_isBigO hy hc hF.continuousOn hO a)

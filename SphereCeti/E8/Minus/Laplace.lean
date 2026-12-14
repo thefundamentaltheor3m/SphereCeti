@@ -35,16 +35,6 @@ Hence the profile vanishes at every squared shell radius `2n` with `n ≥ 2`.
 * `SphereCeti.E8.magicMinusProfile_eq_laplace`: the Laplace representation for `r > 2`.
 * `SphereCeti.E8.magicMinusProfile_two_mul_nat_eq_zero`: the zeros at `r = 2n`, `n ≥ 2`.
 
-## Proof
-
-The contour formula `SphereCeti.E8.magicMinusProfile_eq_contour` is split into its pieces with the
-segment parametrizations of `SphereCeti.Contour`.  Since `ψ_I` and `ψ_T` are `O(exp(2π Im τ))`
-(`SphereCeti.E8.isBigO_psiIExt`, `SphereCeti.E8.isBigO_psiTExt`), for `r > 2` the kernel
-`ψ_T(z) exp(π i r z)` decays at `i∞`, and the two horizontal legs move to vertical rays
-(`SphereCeti.Contour.horizontal_add_vertical_eq_vertical_of_exp_decay`).  After the translations
-`ψ_T(z ∓ 1) = ψ_I(z)`, these rays are phases times the Laplace tail of `ψ_I` and of `ψ_T` on the
-imaginary axis, and `ψ_I = ψ_T + ψ_S` combines them with the vertical ray of `-2 ψ_S`.
-
 ## References
 
 * M. Viazovska, *The sphere packing problem in dimension 8*, Annals of Mathematics 185 (2017),
@@ -80,6 +70,7 @@ theorem magicMinusProfile_eq_integralPieces {r : ℝ} (hr : 0 ≤ r) :
       (∫ x in (-1 : ℝ)..0, psiTExt (x + I) * cexp (π * I * r * (x + I))) +
       (∫ x in (1 : ℝ)..0, psiTExt (x + I) * cexp (π * I * r * (x + I))) -
       (2 * I) * ∫ t in Ioi (1 : ℝ), psiSExt (t * I) * cexp (-((π : ℂ) * r) * t) := by
+  -- Split the contour formula into its pieces with the segment parametrizations.
   rw [magicMinusProfile_eq_contour hr, Contour.leftLegs_def, Contour.rightLegs_def,
     Contour.centralLeg_def, Contour.verticalRay_expKernel_eq]
   have hvL := Contour.curveIntegral_vertical_expKernel minusKernelLeft (-1) r
@@ -138,6 +129,11 @@ factor times the convergent Laplace integral of `ψ_I`. -/
 theorem magicMinusProfile_eq_laplace {r : ℝ} (hr : 2 < r) :
     magicMinusProfile r = (-4 * I : ℂ) * (Real.sin (π * r / 2) ^ 2 : ℝ) *
       ∫ t in Ioi (0 : ℝ), psiIExt (t * I) * cexp (-((π : ℂ) * r) * t) := by
+  -- Since `ψ_I` and `ψ_T` are `O(exp(2π Im τ))`, for `r > 2` the kernel `ψ_T(z) exp(π i r z)`
+  -- decays at `i∞`, and the two horizontal legs of `magicMinusProfile_eq_integralPieces` move to
+  -- vertical rays.  After the translations `ψ_T(z ∓ 1) = ψ_I(z)`, these rays are phases times the
+  -- Laplace tails of `ψ_I` and of `ψ_T` on the imaginary axis, and `ψ_I = ψ_T + ψ_S` combines
+  -- them with the vertical ray of `-2 ψ_S`.
   have hr2 : 2 * π < π * r := by nlinarith [Real.pi_pos]
   have hI := UpperHalfPlane.integrableOn_mul_I_mul_cexp_Ioi_of_isBigO one_pos hr2
     continuousOn_psiIExt isBigO_psiIExt

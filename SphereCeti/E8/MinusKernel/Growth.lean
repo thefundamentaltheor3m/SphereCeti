@@ -14,10 +14,8 @@ import SphereCeti.E8.MinusKernel.Decay
 /-!
 # Growth of the E8 minus kernels `ψ_I` and `ψ_T`
 
-Unlike `ψ_S`, which decays like `exp(-π Im τ)` at `i∞`, the E8 functions `ψ_I` and `ψ_T` grow:
-in `ψ_I = 128 ((H₃ + H₄) / H₂² + (H₄ - H₂) / H₃²)` the first term is `O(exp(2π Im τ))`, since
-`1 / H₂ = O(exp(π Im τ))` (`TauCeti.ModularForm.isBigO_inv_H₂_atImInfty`) while `H₃` and `H₄`
-tend to one.  The second term is bounded, and `ψ_T = ψ_I - ψ_S` has the same growth.
+Unlike `ψ_S`, which decays like `exp(-π Im τ)` at `i∞`, the E8 functions `ψ_I` and `ψ_T` grow
+there, at most like `exp(2π Im τ)`.
 
 The rate `2π` is the convergence threshold of the Laplace representation of the E8 minus
 component: `ψ_I(z) exp(π i r z)` decays at `i∞` exactly when the squared radius `r` exceeds two.
@@ -39,6 +37,8 @@ namespace SphereCeti.E8
 
 /-- The E8 function `ψ_I` has growth `O(exp(2π Im τ))` at the infinite cusp. -/
 theorem isBigO_psiI : psiI =O[atImInfty] fun τ : ℍ ↦ Real.exp (2 * π * τ.im) := by
+  -- In `ψ_I = 128 ((H₃ + H₄) / H₂² + (H₄ - H₂) / H₃²)` the first term is `O(exp(2π Im τ))`,
+  -- since `1 / H₂ = O(exp(π Im τ))` while `H₃` and `H₄` tend to one; the second term is bounded.
   have one_bigO_growth : (fun _τ : ℍ ↦ (1 : ℝ)) =O[atImInfty]
       (fun τ : ℍ ↦ Real.exp (2 * π * τ.im)) := by
     have hlarge : ∀ᶠ τ : ℍ in atImInfty, 0 ≤ τ.im :=
@@ -68,6 +68,7 @@ theorem isBigO_psiI : psiI =O[atImInfty] fun τ : ℍ ↦ Real.exp (2 * π * τ.
 
 /-- The E8 function `ψ_T` has growth `O(exp(2π Im τ))` at the infinite cusp. -/
 theorem isBigO_psiT : psiT =O[atImInfty] fun τ : ℍ ↦ Real.exp (2 * π * τ.im) := by
+  -- `ψ_T = ψ_I - ψ_S`, and `ψ_S` decays.
   have hlarge : ∀ᶠ τ : ℍ in atImInfty, 0 ≤ τ.im :=
     preimage_mem_comap (Ici_mem_atTop 0)
   have he : (fun τ : ℍ ↦ Real.exp (-π * τ.im)) =O[atImInfty]
