@@ -92,8 +92,8 @@ The local changes are:
 Provider adapters, contests, shadow runs, budgeting, rendering, and verdict semantics otherwise
 remain upstream's. In particular, the legacy scoreboard rules are preserved for their regression
 tests; they do **not** authorize SphereCeti merges. The original common rubric still describes TauCeti's project context. The adapter uses the
-explicit `project/_common.md` and `project/scope.md` overlays in its effective prompt copy, with
-a separate content digest. The separate record adapter authenticates publishing identities from GitHub API metadata.
+explicit `project/` overlays (`_common.md`, `scope.md`, `attribution.md`, `reuse.md` and
+`api-design.md`) in its effective prompt copy, with a separate content digest. The separate record adapter authenticates publishing identities from GitHub API metadata.
 
 ## Rubric order
 

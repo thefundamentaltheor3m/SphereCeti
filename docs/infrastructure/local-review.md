@@ -890,8 +890,10 @@ project overlays, import manifest, and upstream license. Resource lookup is anch
 installed package, with a module-anchored development fallback; the caller's cwd cannot supply
 rubrics or project identity. There is no mutable upstream `main` fallback.
 
-Explicit prompt overlays in `tools/review/project/` adapt the upstream shared protocol and three
-rubrics to SphereCeti's roadmap-package role and approved-evidence boundary:
+Explicit prompt overlays in `tools/review/project/` adapt the upstream shared protocol and four
+rubrics to SphereCeti's roadmap-package role and approved-evidence boundary. A file there replaces
+the imported rubric of the same name in the effective prompt copy; adding one needs no other
+wiring.
 
 - `_common.md`, the shared protocol.
 - `scope.md`: roadmap fit checks a PR's actual mathematical dependencies, not roadmap stage
@@ -909,9 +911,40 @@ rubrics to SphereCeti's roadmap-package role and approved-evidence boundary:
   duplicated by the library that proves them; nor is material absent from the pins, or a general
   lemma staged for upstream with its destination named (it is still checked for an existing
   declaration). Redefining a pinned TauCeti object is a
-  `block`. TauCetiReview `4a15fa6`'s rule is adopted verbatim: a characteristic lemma (`*_def`,
-  `*_apply`, `mem_*_iff`) counts as duplication only when a caller can use an existing public
-  theorem without unfolding the definition (see the #63 reuse dispute).
+  `block`. TauCetiReview `4a15fa6`'s characteristic-lemma rule (see the #63 reuse dispute) is
+  replaced by the call-site test below.
+- `api-design.md`: the imported rubric plus the same call-site test. A characteristic lemma that
+  a pinned upstream theorem already provides at the call site is not missing.
+
+The reuse and api-design overlays share one section word for word, the call-site test for lemmas
+about a SphereCeti definition. Keep a lemma when it lets callers use a SphereCeti definition
+without unfolding it or repeating a conversion. If the pinned upstream theorem already applies
+directly at the call site, use it. A one-line proof is fine either way. Reviewers decide with one
+representative call site, each lemma and each `@[simp]` separately, and cite the call site in
+every finding; a finding that reverses an earlier round's finding quotes it. Direct use means
+`exact`, term application, or `simp`/`simpa using` the upstream lemma with only the default simp
+set. Any step that names a definition-specific rewrite or unfolding (a bridge equation, `_apply`
+or `_def`, `unfold`, `delta`, `change`, `show`) is a conversion; a definition lemma that is
+already `@[simp]` counts as direct, since plain `simp` uses it. Call-site evidence is either
+compiled (checked against the pins and the PR head, for example an `example` in a downstream
+module of the PR) or inspected only; every finding or approval that rests on it says which, and
+inspection cannot override a compiled example in the PR discussion. A compiled call site counts
+only when it is compiled as a downstream module, a file beginning with `module` that
+`public import`s the PR's module. A plain-import file or code inside the defining module can see
+a plain `def` that is not `@[expose]`, which importing modules cannot unfold, so evidence from
+there (such as "the lemma body already uses X") is not call-site evidence. Stating a roadmap
+target does not exempt a lemma that duplicates dependency API: the roadmap target stays,
+connected by the direct use. The regression examples, all with compiled snippets, are #72's
+`mem_cyclicGolayCode_iff` and `cyclicGolayCode_le_iff` (API: callers need
+`rw [cyclicGolayCode_eq_generatedBy]`), #119's `Set.subset_periodicRepetition`,
+`Set.periodicRepetition_subset_iff` and `Set.isLeast_periodicRepetition` (API: from a downstream
+module, callers need `rw [Set.periodicRepetition_def]`; a plain-import file wrongly shows the
+general lemmas applying directly), and #58's `mobiusInv_im_pos` (duplicate, deleted: since
+`mobiusInv_apply` is `@[simp]`, `simpa using TauCeti.im_neg_inv_pos.mpr hz` closes the consumer
+goal; it had first been kept as API because `TauCeti.im_neg_one_div_pos` needs `div_eq_mul_inv`,
+so reviewers search for the closest upstream form before concluding that a conversion is
+needed). `tests/test_review_overlays.py` checks that both effective prompts carry the section
+and that every overlay names an imported rubric.
 
 The original rubric files, reference credits, and all upstream tests remain unchanged. Exact TauCeti imports, namespaces,
 and mathematical destinations keep their names. Effective prompt bytes and installed tooling
