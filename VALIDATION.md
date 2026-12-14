@@ -140,3 +140,30 @@ the existing per-module reasons.
   dependency was checked locally, and is left to a library PR.  A sorry-free `example` checks that
   the three steps give `Leech.rootless_even_unimodular_rank_twentyFour_unique`, whose statement is
   unchanged: 271 textual `sorry` commands, 614 declarations, 355 admissions.
+
+## Plan: completion metrics
+
+This section is a plan; no tooling changes with it.  The progress dashboard (#279) counts a target
+as done when its name appears in a merged PR.  That overcounts a PR that mentions a downstream
+target it does not prove, and undercounts a general lemma that discharges targets it never names.
+Replace name matching by a mapping from each target to evidence, and track three statuses
+separately:
+
+1. **Counterpart found**: a library or pinned upstream declaration, named with its exact source,
+   carries the mathematical content of the target, possibly with more general types or unbundled
+   outputs.
+2. **Type checked**: a short specialization of that declaration elaborates against the target's
+   exact statement.
+3. **No transitive admissions**: the axiom report of that specialization lists only `propext`,
+   `Classical.choice`, and `Quot.sound`.
+
+The mapping and the reports are read from the compiled audit; they never edit the admission ledger
+or `Suggested.lean`, and the library stays independent of the roadmap.  The acceptance tests are
+the six end results: the two constants `spherePackingConstant_eight` and
+`spherePackingConstant_twentyFour`, the optimality theorems `E8.isOptimal` and `Leech.isOptimal`,
+and the periodic uniqueness theorems `E8.uniqueOptimalPeriodic` and
+`Leech.uniqueOptimalPeriodic`.  Each passes only when it is proved, with its roadmap statement, in a
+module that imports no admitted compatibility code (neither `SphereCetiRoadmap.Pinned` nor any
+module with a ledgered admission) and whose axiom report has no `sorryAx`.  Until PR A2 replaces
+the compatibility model, the packing statements depend on `Pinned`, so these tests can pass only
+after A2.
