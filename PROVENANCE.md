@@ -51,6 +51,12 @@ dated 2026-11-05, on Lean `v4.35.0`.  The 4.32 baseline above is frozen provenan
 production toolchain.  Production still differs from this package's 4.36.0-rc2 line; A1/A2 remain
 necessary before replacing `Pinned.lean` with imports.
 
+Observed again on 2026-12-14: production `main` is
+[`9cc76ab7daf2fb673bdd8b27802f570042aaa890`](https://github.com/thefundamentaltheor3m/Sphere-Packing-Lean/blob/9cc76ab7daf2fb673bdd8b27802f570042aaa890/lean-toolchain),
+dated 2026-12-12, on Lean `v4.37.0-rc1` with Mathlib `31ce06eaadf4a200c0e1407c5f10953cf606b8f8`,
+newer than this package's pin.  MIGRATION A1 therefore moves both projects to one shared revision
+instead of moving production to `v4.36.0-rc2`.
+
 ## 2. Pinned TauCeti modules used directly
 
 ### Integral lattices
@@ -106,6 +112,8 @@ TauCeti/NumberTheory/ModularForms/ThetaSeries/Inversion.lean
 TauCeti/NumberTheory/ModularForms/ThetaSeries/LevelOne.lean
 TauCeti/NumberTheory/ModularForms/ThetaSeries/Eisenstein.lean
 TauCeti/NumberTheory/ModularForms/ThetaSeries/RankTwentyFour.lean
+TauCeti/NumberTheory/ModularForms/ThetaSeries/E8.lean
+TauCeti/NumberTheory/ModularForms/ThetaSeries/Leech.lean
 ```
 
 These supply `ZLattice.dual`, the real predicates `ZLattice.IsIntegral`, `ZLattice.IsEven`, and
@@ -113,7 +121,9 @@ These supply `ZLattice.dual`, the real predicates `ZLattice.IsIntegral`, `ZLatti
 dual, Poisson summation
 `SchwartzMap.tsum_eq_tsum_dual_fourier`, and the theta series `ZLattice.thetaSeries` with its
 q-expansion, the `S`-transformation `ZLattice.thetaSeries_S_smul`, the level-one theta form
-`ZLattice.thetaForm`, and the rank-8 and rank-24 identities.  The rational and real models
+`ZLattice.thetaForm`, the rank-8 and rank-24 identities, and the representation numbers
+`representationNumber_typeE₈RootLattice_two_mul` and `representationNumber_leechLattice_two_mul`
+of E8 and Leech.  The rational and real models
 `ZLattice.ratModel` and `IntegralLattice.realModel`, with their invariant, dual, and shell
 comparisons, are the target of SphereCeti's presentation bridge.  The
 [resync watchlist](UPSTREAM.md#g-resync-watchlist) records the commits that introduced them.
@@ -246,6 +256,14 @@ Do not:
 - combine digging through the branch's history, toolchain migration, directory movement, and a
   hard proof in one PR.
 
+The same rules apply to the Gauss development of dimension 24, a further source for one finite
+step: binary Golay uniqueness,
+`SpherePacking/Dim24/Uniqueness/BS81/CodingTheory/GolayUniqueness/Uniqueness.lean` in
+`math-inc/Sphere-Packing-Lean` at commit `1e98fb493088948ca7bbf47d7faed49cc5b39fc4` (Apache-2.0,
+Lean `v4.28.0`), which goes through the Steiner system `S(5, 8, 24)` of octads.  It is an
+alternative to the shortening proof planned for M2c (MIGRATION, PR M2c), to be adapted with this
+provenance if used, and not a branch base.
+
 ## 5. PR #420
 
 PR #420 is a source of proofs to adapt, containing several separable contributions:
@@ -350,6 +368,13 @@ TauCetiRoadmap/ModularForms/README.md
 
 Unlike TauCetiRoadmap, SphereCeti pins TauCeti to a fixed commit and maintains one issue-ready
 `UPSTREAM.md` rather than a directory of sibling proposed roadmaps.
+
+Two TauCetiRoadmap sections overlap SphereCeti targets and are coordinated, not copied
+(TauCetiRoadmap `8a3bb96e555138a28e6ddec3e89a539bcf3d0539`):
+`TauCetiRoadmap/OrthogonalTamagawaAndLatticeMass/README.md` §4.2, the rank-24 class number and
+the upstream route to rootless uniqueness (UPSTREAM B2), and
+`TauCetiRoadmap/LatticePackingsAndPerfectForms/README.md` §4.11, the lattice Cohn–Elkies bound
+and the Leech auxiliary function (UPSTREAM H1).
 
 ## 8. License and adaptation rules
 

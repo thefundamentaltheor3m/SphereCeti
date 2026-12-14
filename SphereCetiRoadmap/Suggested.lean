@@ -37,8 +37,10 @@ public import TauCeti.NumberTheory.ModularForms.QExpansion.BigO
 public import TauCeti.NumberTheory.ModularForms.ResToImagAxis
 public import TauCeti.NumberTheory.ModularForms.STransform
 public import TauCeti.NumberTheory.ModularForms.SturmBound
+public import TauCeti.NumberTheory.ModularForms.ThetaSeries.E8
 public import TauCeti.NumberTheory.ModularForms.ThetaSeries.Eisenstein
 public import TauCeti.NumberTheory.ModularForms.ThetaSeries.Inversion
+public import TauCeti.NumberTheory.ModularForms.ThetaSeries.Leech
 public import TauCeti.NumberTheory.ModularForms.ThetaSeries.LevelOne
 public import TauCeti.NumberTheory.ModularForms.ThetaSeries.QExpansion
 public import TauCeti.NumberTheory.ModularForms.ThetaSeries.RankTwentyFour
@@ -132,6 +134,10 @@ abbrev RadialSchwartzMap := SphereCeti.Pinned.RadialSchwartzMap
 #check ZLattice.IsEven.representationNumber_two_of_finrank_eq_eight
 #check ZLattice.IsEven.thetaSeries_eq_E₄_cube_add_mul_discriminant
 #check ZLattice.IsEven.representationNumber_four_of_rootless
+#check ZLattice.IsEven.representationNumber_two_mul_of_finrank_eq_twenty_four
+#check TauCeti.IntegralLattice.representationNumber_typeE₈RootLattice_two_mul
+#check TauCeti.IntegralLattice.representationNumber_leechLattice_two_mul
+#check TauCeti.IntegralLattice.Isometry.representationNumber_eq
 #check TauCeti.IntegralLattice.IsPosDef.nonempty_isometry_typeE₈RootLattice_of_isEven
 #check TauCeti.IntegralLattice.typeE₈RootLattice
 #check TauCeti.IntegralLattice.typeE₈RootEquiv
@@ -143,6 +149,8 @@ abbrev RadialSchwartzMap := SphereCeti.Pinned.RadialSchwartzMap
 #check TauCeti.BinaryGolay.finrank_code
 #check TauCeti.BinaryGolay.isSelfDual_code
 #check TauCeti.BinaryGolay.isDoublyEven_code
+#check TauCeti.BinaryCode.IsTypeII
+#check TauCeti.BinaryGolay.isTypeII_code
 #check TauCeti.BinaryGolay.eight_le_hammingNorm
 #check TauCeti.BinaryGolay.weightEnumerator_code
 #check TauCeti.leechLattice
@@ -556,6 +564,61 @@ end EuclideanLattice
 
 /-! ## Layer 3: canonical lattice packings and finite periodic patterns -/
 
+/-! ### Counting centers against covered volume
+
+The bridge common to the density formulas (PR D4) and the unrestricted Cohn–Elkies bound (PR F3).
+For a packing with center separation `r`, the balls have radius `ρ = r / 2`; write
+`v_ρ = vol B(0, ρ)` and `N(T) = #(centers ∩ closedBall 0 T)`.  The open balls are pairwise
+disjoint, so `v_ρ N(T - ρ) ≤ vol (balls ∩ B(0, T)) ≤ v_ρ N(T + ρ)`.  Dividing by the volume of
+`B(0, T)` and using the fixed-shift limit `MeasureTheory.Measure.tendsto_addHaar_closedBall_add_div`
+turns a center count per unit volume into a density.  The radius `ρ` is half the separation, never
+the separation itself. -/
+
+namespace SpherePacking
+
+/-- Lower half of the count-to-volume squeeze: the disjoint packing balls about the centers in
+`closedBall 0 (T - ρ)`, with `ρ = P.separation / 2`, lie in `ball 0 T`.  For `T < ρ` the count is
+zero, so no hypothesis on `T` is needed. -/
+theorem encard_mul_volume_ball_le_volume_balls_inter_ball {d : ℕ} (P : SpherePacking d)
+    (T : ℝ) :
+    ((P.centers ∩ closedBall (0 : V d) (T - P.separation / 2)).encard : ℝ≥0∞) *
+        volume (ball (0 : V d) (P.separation / 2)) ≤
+      volume (P.balls ∩ ball (0 : V d) T) := by
+  sorry
+
+/-- Upper half of the count-to-volume squeeze: a point of `P.balls ∩ ball 0 T` lies in the ball of
+radius `ρ = P.separation / 2` about a center in `closedBall 0 (T + ρ)`. -/
+theorem volume_balls_inter_ball_le_encard_mul_volume_ball {d : ℕ} (P : SpherePacking d)
+    (T : ℝ) :
+    volume (P.balls ∩ ball (0 : V d) T) ≤
+      ((P.centers ∩ closedBall (0 : V d) (T + P.separation / 2)).encard : ℝ≥0∞) *
+        volume (ball (0 : V d) (P.separation / 2)) := by
+  sorry
+
+/-- Upper density from a center count: if the centers number at most `κ` per unit volume in
+large balls, in the sense of the limit superior, the density is at most `κ` times the volume of a
+packing ball.  From the upper half of the squeeze and the fixed-shift limit.  With the center-count
+bound for separated sets, `SphereCeti.CohnElkies.limsup_encard_inter_closedBall_div_volume_le`,
+this gives `CohnElkies.density_le_of_re`. -/
+theorem density_le_of_limsup_encard_div_volume_le {d : ℕ} (P : SpherePacking d) {κ : ℝ≥0∞}
+    (h : limsup (fun T : ℝ => ((P.centers ∩ closedBall (0 : V d) T).encard : ℝ≥0∞) /
+      volume (closedBall (0 : V d) T)) atTop ≤ κ) :
+    P.density ≤ κ * volume (ball (0 : V d) (P.separation / 2)) := by
+  sorry
+
+/-- Exact density from a center-count limit, from both halves of the squeeze.  With the lattice
+and coset counts `ZLattice.tendsto_ncard_closedBall_inter_div_volume` and
+`ZLattice.tendsto_ncard_closedBall_inter_iUnion_vadd_div_volume` of the library, this gives
+`PeriodicSpherePacking.ofZLattice_density` and
+`PeriodicSpherePacking.density_eq_numOrbits_mul_ballVolume_div_covolume`. -/
+theorem density_eq_of_tendsto_encard_div_volume {d : ℕ} (P : SpherePacking d) {κ : ℝ≥0∞}
+    (h : Tendsto (fun T : ℝ => ((P.centers ∩ closedBall (0 : V d) T).encard : ℝ≥0∞) /
+      volume (closedBall (0 : V d) T)) atTop (𝓝 κ)) :
+    P.density = κ * volume (ball (0 : V d) (P.separation / 2)) := by
+  sorry
+
+end SpherePacking
+
 namespace PeriodicSpherePacking
 
 /-- The canonical packing whose centers are a full Euclidean lattice. -/
@@ -904,6 +967,46 @@ theorem bound {d : ℕ} {r : ℝ} (hd : 0 < d) (C : Certificate d r) :
     SpherePackingConstant d ≤ C.bound := by
   sorry
 
+/-- The Cohn–Elkies bound for the density of one packing, from real parts alone: a Schwartz
+function with `Re f ≤ 0` at norm at least the separation, `Re 𝓕 f ≥ 0`, and `Re 𝓕 f(0) > 0` bounds
+the density by `Re f(0) / Re 𝓕 f(0)` times the volume of a packing ball.  Neither reality,
+radiality, nor periodic approximation is assumed: this is the center-count bound
+`SphereCeti.CohnElkies.limsup_encard_inter_closedBall_div_volume_le` composed with
+`SpherePacking.density_le_of_limsup_encard_div_volume_le`.  `bound` follows by scaling each
+packing to separation `r`. -/
+theorem density_le_of_re {d : ℕ} (P : SpherePacking d) (f : 𝓢(V d, ℂ))
+    (hf : ∀ x, P.separation ≤ ‖x‖ → (f x).re ≤ 0)
+    (hfourier : ∀ x, 0 ≤ (𝓕 f x).re) (hpos : 0 < (𝓕 f 0).re) :
+    P.density ≤ ENNReal.ofReal ((f 0).re / (𝓕 f 0).re) *
+      volume (ball (0 : V d) (P.separation / 2)) := by
+  sorry
+
+/-- First optimality milestone, the weaker entry point beside `bound`: a Schwartz function with the
+weak real-part signs and equal positive real parts at zero bounds the packing constant by the
+volume of a ball of radius `r / 2`.  Reality of `f` and `𝓕 f` is not assumed, and no
+`Certificate` is built.  Positivity at zero follows from positivity of `Re 𝓕 f` at any one point
+by Fourier inversion (`SchwartzMap.re_apply_zero_pos_of_fourier_nonneg`), and for the magic
+functions the equality at zero is `apply_zero_eq_fourier_apply_zero_of_minusPart`.  Proof: scale
+each packing to separation `r` and apply `density_le_of_re`. -/
+theorem constant_le_volume_ball_of_re_eq {d : ℕ} {r : ℝ} (hd : 0 < d) (hr : 0 < r)
+    (f : 𝓢(V d, ℂ)) (hf : ∀ x, r ≤ ‖x‖ → (f x).re ≤ 0)
+    (hfourier : ∀ x, 0 ≤ (𝓕 f x).re) (hzero : (f 0).re = (𝓕 f 0).re)
+    (hpos : 0 < (𝓕 f 0).re) :
+    SpherePackingConstant d ≤ volume (ball (0 : V d) (r / 2)) := by
+  sorry
+
+/-- Poisson normalization through the `-1` part.  Write `f = A - B` and `𝓕 f = A + B` with
+`𝓕 B = -B`, and suppose that `B` vanishes at the nonzero vectors of a unimodular lattice `Λ`.  Since
+`ZLattice.dual Λ = Λ`, `𝓕 B = -B` vanishes at the nonzero dual vectors too, and the library's
+`SchwartzMap.fourier_apply_zero_eq_covolume_mul` applied to `B`, with covolume one, gives
+`-B(0) = B(0)`.  Hence `f(0) = 𝓕 f(0)` without evaluating `A`.  Not a simp lemma. -/
+theorem apply_zero_eq_fourier_apply_zero_of_minusPart {d : ℕ} (Λ : Submodule ℤ (V d))
+    [DiscreteTopology Λ] [IsZLattice ℝ Λ] (hΛ : ZLattice.IsUnimodular Λ)
+    {f A B : 𝓢(V d, ℂ)} (hf : f = A - B) (hfourier : 𝓕 f = A + B) (hB : 𝓕 B = -B)
+    (hBzero : ∀ x : Λ, x ≠ 0 → B x = 0) :
+    f 0 = 𝓕 f 0 := by
+  sorry
+
 /-- Sharpness for a one-orbit lattice packing. -/
 def Certificate.IsSharpForLattice {d : ℕ} {r : ℝ}
     (C : Certificate d r) (Λ : Submodule ℤ (V d)) : Prop :=
@@ -1225,6 +1328,28 @@ theorem hasMinNormSq : EuclideanLattice.HasMinNormSq lattice 2 := by
 theorem rootCard : Theta.rootCard lattice = 240 := by
   sorry
 
+/-- Every real shell of E8 is a shell of the canonical algebraic E8 lattice, the analogue of
+`Leech.representationNumber_lattice`: the presentation identifies the real shell of squared norm
+`n` with the vectors of norm `n` in Gram coordinates (`IntegralPresentation.shellEquiv`), and
+`integralLatticeIsometry` preserves representation numbers. -/
+theorem representationNumber_lattice (n : ℕ) :
+    ZLattice.representationNumber lattice n = integralLattice.representationNumber n := by
+  rw [ZLattice.representationNumber_def, ← Nat.card_coe_set_eq,
+    Nat.card_congr (integralPresentation.shellEquiv n), Nat.card_coe_set_eq,
+    ← TauCeti.IntegralLattice.representationNumber_def,
+    integralLatticeIsometry.representationNumber_eq]
+
+open scoped ArithmeticFunction.sigma in
+/-- E8 has `240 σ₃(m)` vectors of squared norm `2m` for every `m ≥ 1`: TauCeti's
+`representationNumber_typeE₈RootLattice_two_mul`, a consequence of `Θ = E₄`, transported by
+`representationNumber_lattice`.  At `m = 1` this is `rootCard`.  It is not an input to the
+optimality theorem. -/
+theorem representationNumber_lattice_two_mul {m : ℕ} (hm : m ≠ 0) :
+    ZLattice.representationNumber lattice (2 * m : ℝ) = 240 * σ 3 m := by
+  have h := representationNumber_lattice (2 * m)
+  push_cast at h
+  rw [h, TauCeti.IntegralLattice.representationNumber_typeE₈RootLattice_two_mul hm]
+
 /-- The analytic theta identity, from `Theta.theta_eq_E4_of_even_unimodular`. -/
 theorem theta_eq_E4 : Theta.latticeTheta lattice = fun τ => Theta.E4 τ :=
   Theta.theta_eq_E4_of_even_unimodular lattice integralPresentation integralPresentation_even
@@ -1263,14 +1388,17 @@ example (x y : Fin 24 → ℚ) : integralLattice.form x y = (x ⬝ᵥ y) / 2 := 
 
 /-- Assumed theorem, that is, an unproved roadmap target on which the Leech uniqueness proof
 relies: every positive-definite even unimodular lattice of rank 24 without roots (vectors of
-squared norm `2`) is isometric to the Leech lattice.  Its intended home is an extension of TauCeti's
-Integral Lattices roadmap proving that Niemeier's list is complete: that roadmap defines the
-twenty-four Niemeier lattices but does not prove completeness, so this statement remains a required
-dependency here.  SphereCeti uses only this statement and does not restate the list of Niemeier
-lattices or the case analysis.  If TauCeti has not provided the result when the production
-uniqueness proof needs it, production proves it locally with exactly this statement and replaces
-the local proof by an import once TauCeti provides the result.  Positive-definiteness supplies
-nondegeneracy internally. -/
+squared norm `2`) is isometric to the Leech lattice.  The primary route is the direct
+frame-and-code program of the next section, whose `example` checks that it gives this statement:
+M2a forces a frame `v`; M2b shows that the frame code `frameCode L v` is a Type II code of minimum
+weight at least 8, and that `L` is isometric to Leech once that code is permutation equivalent to
+the Golay code; M2c proves binary Golay uniqueness.  Work on M2a can start at the current pin: its
+first step, `representationNumber_two_mul_eq_of_isRootless`, is provable there, and its later
+counting steps use TauCeti results of the shared revision `e0c9948` or a local proof.  The upstream
+alternative is Niemeier completeness, targeted by §4.2 of the TauCetiRoadmap mass roadmap;
+SphereCeti does not restate the list of Niemeier lattices or the case analysis.  Whichever route
+lands first proves exactly this statement, and a local proof is replaced by an import once TauCeti
+provides the result.  Positive-definiteness supplies nondegeneracy internally. -/
 theorem rootless_even_unimodular_rank_twentyFour_unique
     {W : Type u} [AddCommGroup W] [Module ℚ W]
     (L : TauCeti.IntegralLattice W) (hrank : Module.finrank ℚ W = 24)
@@ -1278,6 +1406,122 @@ theorem rootless_even_unimodular_rank_twentyFour_unique
     (hrootless : EuclideanLattice.IsRootless L) :
     Nonempty (TauCeti.IntegralLattice.Isometry L integralLattice) := by
   sorry
+
+/-! ### The direct route to rootless uniqueness (M2a–M2c)
+
+`rootless_even_unimodular_rank_twentyFour_unique` follows from three steps, as the `example` after
+them checks: M2a forces a frame of norm-eight vectors; M2b shows that the binary code
+`frameCode L v` read off from the frame is a Type II code of minimum weight at least 8, and that
+`L` is isometric to TauCeti's congruence model once that code is the Golay code; and M2c proves
+binary Golay uniqueness.  Every object in these statements is at the pin, apart from `frameCode`,
+which is defined here from pinned objects.  The counting steps inside M2a use TauCeti results that
+are only at the shared revision `e0c9948`; they are recorded as post-migration statements in
+`MIGRATION.md` (PR M2).  "Norm" means `L.norm`, the squared length. -/
+
+/-- M2a, first step: a rootless even unimodular lattice of rank 24 has the representation numbers
+of the Leech lattice.  The rank-24 formula
+`ZLattice.IsEven.representationNumber_two_mul_of_finrank_eq_twenty_four`, applied to the real model
+`L.realModel hpos` and transferred back by `TauCeti.IntegralLattice.representationNumber_realModel`,
+depends on `L` only through `r_L(2) = 0`; compare
+`TauCeti.IntegralLattice.representationNumber_leechLattice_two_mul`.  Provable at the pin; with
+TauCeti's norm-eight count at the shared revision it gives `r_L(8) = 398034000`. -/
+theorem representationNumber_two_mul_eq_of_isRootless
+    {W : Type u} [AddCommGroup W] [Module ℚ W]
+    (L : TauCeti.IntegralLattice W) (hrank : Module.finrank ℚ W = 24)
+    (hpos : L.IsPosDef) (heven : L.IsEven) (hunimodular : L.IsUnimodular)
+    (hrootless : EuclideanLattice.IsRootless L) {m : ℕ} (hm : m ≠ 0) :
+    L.representationNumber (2 * m) = integralLattice.representationNumber (2 * m) := by
+  sorry
+
+/-- M2a: a rootless positive-definite even unimodular lattice of rank 24 contains 24 pairwise
+orthogonal vectors of norm eight, all in one class modulo `2L`.  The norm-eight classes are zeros
+of the nonsingular form `Q₂([x]) = (x, x) / 2 mod 2` on `L / 2L`, so there are at most
+`2 ^ 23 + 2 ^ 11 = 8390656` of them whatever the Arf invariant.  Since
+`47 · 8390656 < 398034000 = r_L(8)`, some class holds at least 48 norm-eight vectors; any two are
+equal, opposite, or orthogonal, and a class holds at most 48.  One vector from each of the 24
+antipodal pairs is the frame. -/
+theorem exists_frame_of_isRootless
+    {W : Type u} [AddCommGroup W] [Module ℚ W]
+    (L : TauCeti.IntegralLattice W) (hrank : Module.finrank ℚ W = 24)
+    (hpos : L.IsPosDef) (heven : L.IsEven) (hunimodular : L.IsUnimodular)
+    (hrootless : EuclideanLattice.IsRootless L) :
+    ∃ v : Fin 24 → L, (∀ i, L.norm (v i) = 8) ∧
+      Pairwise (fun i j => L.form (v i) (v j) = 0) ∧
+      ∀ i j, (Submodule.Quotient.mk (v i) : QuotSMulTop (2 : ℤ) L) =
+        Submodule.Quotient.mk (v j) := by
+  sorry
+
+/-- The frame code of `v : Fin 24 → L`.  Put `F(x)_i = (x, v_i)` for `x ∈ L`, an integer.  The frame
+code is the set of reductions modulo 2 of the integer vectors `a` with `2a = F(x)` for some
+`x ∈ L`, that is, `{ā : 2a ∈ F(L)}`.  That set is already an additive subgroup of `(ZMod 2)^24`, so
+taking the span adds nothing.  The definition is generic in `v`; M2b assumes that `v` is a frame.
+Changing the signs of the `v i` does not change the code. -/
+@[expose] noncomputable def frameCode {W : Type u} [AddCommGroup W] [Module ℚ W]
+    (L : TauCeti.IntegralLattice W) (v : Fin 24 → L) : TauCeti.LinearCode (ZMod 2) (Fin 24) :=
+  Submodule.span (ZMod 2) {c | ∃ (x : L) (a : Fin 24 → ℤ),
+    (∀ i, L.form x (v i) = 2 * a i) ∧ c = fun i => (a i : ZMod 2)}
+
+/-- M2b, the code: the frame code of a frame is a Type II binary code of length 24 with minimum
+weight at least 8.  With `F(x)_i = (x, v i)`, `(x, z) = F(x) ⬝ F(z) / 8`, the coordinates of `F(x)`
+are integers of one parity, and some `x` is odd (otherwise `v 0 / 2` would be a root of
+`L = L^*`).  For `C = frameCode L v`, pairing with `F(L)` shows `C = C^⊥`; evenness makes `C`
+doubly even, and a word of weight 4 would lift to a root. -/
+theorem isTypeII_frameCode
+    {W : Type u} [AddCommGroup W] [Module ℚ W]
+    (L : TauCeti.IntegralLattice W) (hrank : Module.finrank ℚ W = 24)
+    (hpos : L.IsPosDef) (heven : L.IsEven) (hunimodular : L.IsUnimodular)
+    (hrootless : EuclideanLattice.IsRootless L)
+    (v : Fin 24 → L) (hnorm : ∀ i, L.norm (v i) = 8)
+    (horth : Pairwise fun i j => L.form (v i) (v j) = 0)
+    (hclass : ∀ i j, (Submodule.Quotient.mk (v i) : QuotSMulTop (2 : ℤ) L) =
+      Submodule.Quotient.mk (v j)) :
+    TauCeti.BinaryCode.IsTypeII (frameCode L v) ∧
+      ∀ c ∈ frameCode L v, c ≠ 0 → 8 ≤ hammingNorm c := by
+  sorry
+
+/-- M2b, the lattice: if the frame code of a frame is permutation equivalent to
+`BinaryGolay.code`, then `L` is isometric to the Leech lattice.  Choose the signs of the `v i` so
+that an odd `F(x)` is `1 + 4t`; then for `m ∈ {0, 1}`, `2u + m·1 ∈ F(L)` if and only if `ū` lies in
+the frame code and `Σ (2u_i + m) ≡ 4m mod 8`.  After a coordinate permutation carrying the frame
+code onto `BinaryGolay.code`, `F / 2` is an isometry onto TauCeti's congruence model
+`TauCeti.mem_leechLattice_carrier_iff_exists`. -/
+theorem nonempty_isometry_of_isPermutationEquivalent_frameCode
+    {W : Type u} [AddCommGroup W] [Module ℚ W]
+    (L : TauCeti.IntegralLattice W) (hrank : Module.finrank ℚ W = 24)
+    (hpos : L.IsPosDef) (heven : L.IsEven) (hunimodular : L.IsUnimodular)
+    (hrootless : EuclideanLattice.IsRootless L)
+    (v : Fin 24 → L) (hnorm : ∀ i, L.norm (v i) = 8)
+    (horth : Pairwise fun i j => L.form (v i) (v j) = 0)
+    (hclass : ∀ i j, (Submodule.Quotient.mk (v i) : QuotSMulTop (2 : ℤ) L) =
+      Submodule.Quotient.mk (v j))
+    (hgolay : TauCeti.IsPermutationEquivalent (frameCode L v) TauCeti.BinaryGolay.code) :
+    Nonempty (TauCeti.IntegralLattice.Isometry L integralLattice) := by
+  sorry
+
+/-- M2c, binary Golay uniqueness: every doubly even self-dual binary code of length 24 with minimum
+weight at least 8 is permutation equivalent to TauCeti's `BinaryGolay.code`.  Shortening on ten
+coordinates produces an octad `S`; the subcode supported on its complement is a first-order
+Reed–Muller code; and comparing two such codes reduces to an automorphism of the graph on the 28
+pair classes of `S`, which is induced by a permutation of `S`.  The statement is pure coding
+theory; its intended home is TauCeti's coding-theory library. -/
+theorem isPermutationEquivalent_golayCode_of_isTypeII
+    (C : TauCeti.LinearCode (ZMod 2) (Fin 24)) (hC : TauCeti.BinaryCode.IsTypeII C)
+    (hmin : ∀ x ∈ C, x ≠ 0 → 8 ≤ hammingNorm x) :
+    TauCeti.IsPermutationEquivalent C TauCeti.BinaryGolay.code := by
+  sorry
+
+/-- Check that M2a, M2b, and M2c give `rootless_even_unimodular_rank_twentyFour_unique`. -/
+example {W : Type u} [AddCommGroup W] [Module ℚ W]
+    (L : TauCeti.IntegralLattice W) (hrank : Module.finrank ℚ W = 24)
+    (hpos : L.IsPosDef) (heven : L.IsEven) (hunimodular : L.IsUnimodular)
+    (hrootless : EuclideanLattice.IsRootless L) :
+    Nonempty (TauCeti.IntegralLattice.Isometry L integralLattice) := by
+  obtain ⟨v, hnorm, horth, hclass⟩ :=
+    exists_frame_of_isRootless L hrank hpos heven hunimodular hrootless
+  obtain ⟨hC, hmin⟩ :=
+    isTypeII_frameCode L hrank hpos heven hunimodular hrootless v hnorm horth hclass
+  exact nonempty_isometry_of_isPermutationEquivalent_frameCode L hrank hpos heven hunimodular
+    hrootless v hnorm horth hclass (isPermutationEquivalent_golayCode_of_isTypeII _ hC hmin)
 
 /-! ### The transported Euclidean lattice -/
 
@@ -1393,6 +1637,20 @@ transported by `representationNumber_lattice`. -/
 theorem shellCard_four : ZLattice.representationNumber lattice 4 = 196560 := by
   simpa [TauCeti.IntegralLattice.representationNumber_def,
     TauCeti.ncard_vectorsOfNorm_four_leechLattice] using representationNumber_lattice 4
+
+open scoped ArithmeticFunction.sigma in
+/-- The Leech lattice has `(65520/691)(σ₁₁(m) - τ(m))` vectors of squared norm `2m` for every
+`m ≥ 1`, where `τ(m)` is the `m`-th q-coefficient of `Δ`.  As in TauCeti's
+`representationNumber_leechLattice_two_mul`, which this transports by
+`representationNumber_lattice`, the identity is stated after casting to `ℂ`.  At `m = 2` it gives
+the kissing number `196560`, and at `m = 4` the `398034000` vectors of squared norm `8` used by
+the rootless-uniqueness route. -/
+theorem representationNumber_lattice_two_mul {m : ℕ} (hm : m ≠ 0) :
+    (ZLattice.representationNumber lattice (2 * m : ℝ) : ℂ) =
+      65520 / 691 * (σ 11 m - (qExpansion 1 ModularForm.discriminant).coeff m) := by
+  have h := representationNumber_lattice (2 * m)
+  push_cast at h
+  rw [h, TauCeti.IntegralLattice.representationNumber_leechLattice_two_mul hm]
 
 /-- The Leech theta identity, from `Theta.theta_rank24_rootless_eq_E4_cubed_sub_720_Delta`. -/
 theorem theta_eq_E4_cubed_sub_720_Delta :
@@ -2204,6 +2462,49 @@ theorem fourierMagicProfile_exactZeroOrder (n : ℕ) (hn : 1 ≤ n) :
     MagicFunction.HasExactZeroOrder fourierMagicProfile (2 * n) 2 := by
   sorry
 
+/-! #### Milestone 1: optimality from the weak signs
+
+The three statements below, with the weak signs `magic_re_nonpos_of_sqrtTwo_le_norm` and
+`fourier_magic_re_nonneg`, bound the packing constant through
+`CohnElkies.constant_le_volume_ball_of_re_eq`, as the `example` after them checks.  None of them
+evaluates the `+1` component, and none needs reality, exact zero sets, strict signs, or the exact
+normalization `certificate_normalized`, which implies the second. -/
+
+/-- The `-1` component vanishes on every nonzero E8 shell.  The library proves the shells `n ≥ 2`
+from the Laplace representation and its sine-squared factor
+(`SphereCeti.E8.magicMinusProfile_two_mul_nat_eq_zero`); the first shell, squared radius `2`, is
+the remaining case. -/
+theorem magicMinusProfile_two_mul_eq_zero (n : ℕ) (hn : 1 ≤ n) :
+    magicMinusProfile (2 * n) = 0 := by
+  sorry
+
+/-- Equality of the auxiliary function and its Fourier transform at zero, without evaluating the
+`+1` component: `magic = A - B` and `𝓕 magic = A + B` for `A = (πi / 8640) • magicPlus` and
+`B = (i / (240π)) • magicMinus`, with `𝓕 B = -B` by `fourier_magicMinus` and `B` vanishing on the
+nonzero vectors of the unimodular E8 lattice by `magicMinusProfile_two_mul_eq_zero`; then apply
+`CohnElkies.apply_zero_eq_fourier_apply_zero_of_minusPart`. -/
+theorem magic_zero_eq_fourier_magic_zero : magic 0 = 𝓕 (magic : 𝓢(V 8, ℂ)) 0 := by
+  sorry
+
+/-- Nontriviality at zero.  If `Re 𝓕 magic` vanished identically, evenness and Fourier inversion
+would make `Re magic` vanish identically, whereas `Re (𝓕 magic - magic) = 2 Re B` is nonzero at
+squared radius `3`, where the library's `SphereCeti.E8.magicMinusProfile_im_neg_iff` gives a
+negative imaginary part of the `-1` profile.  So `Re 𝓕 magic` is positive somewhere,
+`SchwartzMap.re_apply_zero_pos_of_fourier_nonneg` gives `0 < Re magic 0`, and
+`magic_zero_eq_fourier_magic_zero` moves the value to the Fourier side.  The strict sign
+`fourier_magic_re_pos_of_not_shell` is stronger. -/
+theorem fourier_magic_re_zero_pos : 0 < (𝓕 (magic : 𝓢(V 8, ℂ)) 0).re := by
+  sorry
+
+/-- Check that milestone 1 composes: the weak signs and the three statements above bound the
+packing constant by the volume of a ball of radius `√2 / 2`, which is the density of the E8
+packing at covolume one. -/
+example : SpherePackingConstant 8 ≤ volume (ball (0 : V 8) (Real.sqrt 2 / 2)) :=
+  CohnElkies.constant_le_volume_ball_of_re_eq (d := 8) (by norm_num)
+    (Real.sqrt_pos.2 (by norm_num)) magic (fun _ hx => magic_re_nonpos_of_sqrtTwo_le_norm hx)
+    fourier_magic_re_nonneg (congrArg Complex.re magic_zero_eq_fourier_magic_zero)
+    fourier_magic_re_zero_pos
+
 /-- Normalized Cohn–Elkies certificate. -/
 @[expose] noncomputable def certificate : CohnElkies.Certificate 8 (Real.sqrt 2) :=
   CohnElkies.Certificate.ofRadial (Real.sqrt_pos.2 (by norm_num)) magic
@@ -2591,6 +2892,43 @@ theorem magicProfile_exactZeroOrder_at_laterShell (n : ℕ) (hn : 3 ≤ n) :
 theorem fourierMagicProfile_exactZeroOrder (n : ℕ) (hn : 2 ≤ n) :
     MagicFunction.HasExactZeroOrder fourierMagicProfile (2 * n) 2 := by
   sorry
+
+/-! #### Milestone 1: optimality from the weak signs
+
+As in dimension 8: with the weak signs `magic_re_nonpos_of_two_le_norm` and
+`fourier_magic_re_nonneg`, the three statements below bound the packing constant through
+`CohnElkies.constant_le_volume_ball_of_re_eq`, without reality, exact zero sets, strict signs, or
+`certificate_normalized`. -/
+
+/-- The `-1` component vanishes on every nonzero Leech shell, squared radius `2n` with `n ≥ 2`.
+The first shell, squared radius `4`, needs the dimension-24 Laplace representation of the `-1`
+component and an `O(e^{4πt})` estimate of its kernel at the cusp, as in dimension 8 at squared
+radius `2`. -/
+theorem magicMinusProfile_two_mul_eq_zero (n : ℕ) (hn : 2 ≤ n) :
+    magicMinusProfile (2 * n) = 0 := by
+  sorry
+
+/-- Equality of the auxiliary function and its Fourier transform at zero, without evaluating the
+`+1` component: `magic = A - B` and `𝓕 magic = A + B` for `A = (-πi / 113218560) • magicPlus` and
+`B = (i / (262080π)) • magicMinus`, with `𝓕 B = -B` by `fourier_magicMinus` and `B` vanishing on
+the nonzero vectors of the unimodular Leech lattice by `magicMinusProfile_two_mul_eq_zero`; then
+apply `CohnElkies.apply_zero_eq_fourier_apply_zero_of_minusPart`. -/
+theorem magic_zero_eq_fourier_magic_zero : magic 0 = 𝓕 (magic : 𝓢(V 24, ℂ)) 0 := by
+  sorry
+
+/-- Nontriviality at zero, by the argument of `E8.fourier_magic_re_zero_pos` at a squared radius
+where the `-1` component has nonzero imaginary part.  The strict sign
+`fourier_magic_re_pos_of_not_shell` is stronger. -/
+theorem fourier_magic_re_zero_pos : 0 < (𝓕 (magic : 𝓢(V 24, ℂ)) 0).re := by
+  sorry
+
+/-- Check that milestone 1 composes in dimension 24: the bound is the volume of the unit ball, the
+density of the Leech packing at covolume one. -/
+example : SpherePackingConstant 24 ≤ volume (ball (0 : V 24) 1) := by
+  have h := CohnElkies.constant_le_volume_ball_of_re_eq (d := 24) (r := 2) (by norm_num)
+    (by norm_num) magic (fun _ hx => magic_re_nonpos_of_two_le_norm hx) fourier_magic_re_nonneg
+    (congrArg Complex.re magic_zero_eq_fourier_magic_zero) fourier_magic_re_zero_pos
+  rwa [div_self two_ne_zero] at h
 
 @[expose] noncomputable def certificate : CohnElkies.Certificate 24 2 :=
   CohnElkies.Certificate.ofRadial (by norm_num) magic

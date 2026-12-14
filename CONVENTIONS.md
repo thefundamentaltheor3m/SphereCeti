@@ -40,8 +40,9 @@ Never use `main`, a tag that can move, or an unrecorded local checkout as the ef
 
 The pinned `Sphere-Packing-Lean` semantic baseline is
 `bad3de916074748eb88b7d1ee6dbf9494361ad17`.  Its Lean/Mathlib 4.32 pin requires the temporary
-statement-level model in `SphereCetiRoadmap/Pinned.lean`.  PR A2 deletes that model after the synchronized
-4.36 migration; no production theorem may depend on two competing packing implementations.
+statement-level model in `SphereCetiRoadmap/Pinned.lean`.  PR A2 deletes that model after the
+shared-revision migration of PR A1; no production theorem may depend on two competing packing
+implementations.
 
 ### Declaration and convention checks
 
@@ -95,6 +96,9 @@ Standard normalizations:
 |---|---:|---:|
 | E8 | `Real.sqrt 2` | `Real.sqrt 2 / 2` |
 | Leech | `2` | `1` |
+
+The count-to-volume bridge of Layer 3 compares the number `N(T)` of centers in `closedBall 0 T`
+with the volume covered by the balls of radius `ρ = r / 2`, shifting `T` by `ρ`, never by `r`.
 
 The scale-free packing constant ranges over all positive separations.  Intermediate equality and
 rigidity statements first fix the canonical separation and prove congruence; the final
@@ -251,9 +255,12 @@ theta series is `representationNumber Λ (2 * n)`.
 
 Standard data:
 
-- E8: minimum squared norm `2`; `240` vectors of squared norm `2`.
+- E8: minimum squared norm `2`; `240` vectors of squared norm `2`; `240 σ₃(m)` vectors of squared
+  norm `2m` for `m ≥ 1`.
 - Leech: minimum squared norm `4`; no vectors of squared norm `2`; `196560` vectors of squared norm
-  `4`, which is TauCeti's `kissingNumber` of `leechLattice`.
+  `4`, which is TauCeti's `kissingNumber` of `leechLattice`; `(65520/691)(σ₁₁(m) - τ(m))` vectors
+  of squared norm `2m` for `m ≥ 1`, with `τ(m)` the `m`-th q-coefficient of `Δ`, an identity stated
+  in `ℂ` as TauCeti states it.
 
 Membership simp lemmas are appropriate; full shell-classification or cardinality theorems are not
 simp rules.
@@ -346,6 +353,11 @@ At minimum the certificate records:
 - `f̂(0) > 0`.
 
 Do not carry a separate `f ≠ 0` field: positivity at Fourier zero implies nonzeroness.
+
+Beside the certificate, the real-part theorems `CohnElkies.density_le_of_re` and
+`CohnElkies.constant_le_volume_ball_of_re_eq` take the sign conditions on real parts only, without
+reality of `f` or `f̂`.  They are a lower-level entry point and do not change the certificate.  For
+an even `f`, reality of `f̂` follows from reality of `f` by `Function.Even.im_fourier_eq_zero`.
 
 The bound is normalized by the ratio `f(0)/f̂(0)` and the volume of the radius-`r/2` ball, in the
 same convention as the packing definition.
@@ -485,8 +497,10 @@ positive-definite + even + unimodular + rank 8  ⇒ isometric to E8
 positive-definite + even + unimodular + rank 24 + rootless ⇒ isometric to Leech
 ```
 
-Their intended home is TauCeti's integral-lattice ecosystem (the second either via Niemeier
-classification or a narrower rootless theorem).
+Their intended home is TauCeti's integral-lattice ecosystem.  The second is proved either by
+Niemeier classification or by the narrower direct route M2a–M2c: a frame of 24 orthogonal
+norm-eight vectors in one class modulo `2L`, its binary code, and binary Golay uniqueness.  Upstream
+statements take rootlessness as `L.vectorsOfNorm 2 = ∅`.
 
 ### Lattice packing uniqueness
 

@@ -14,7 +14,7 @@ What has been checked in this repository:
 - every local link in the roadmap's own Markdown documents resolves;
 - the target files contain no theorem whose stated conclusion is merely `True`, and end with final
   newlines;
-- the target-signature files contain 254 intentional `sorry` commands;
+- the target-signature files contain 272 intentional `sorry` commands;
 - the full Lean elaboration passes locally:
 
 ```bash
@@ -30,9 +30,9 @@ weaken them merely to satisfy the parser or typechecker.
 ## Compiled admission policy
 
 The separate `SphereCetiRoadmap` library contains the target modules; the `SphereCeti` library
-remains admission-free. The integration audit inventories 594 compiled declarations (86 in
-`Pinned`, 508 in `Suggested`), including 335 with transitive `sorryAx` dependencies, and no lint
-findings. The 254 textual `sorry` commands above are a different count: generated declarations
+remains admission-free. The integration audit inventories 617 compiled declarations (86 in
+`Pinned`, 531 in `Suggested`), including 356 with transitive `sorryAx` dependencies, and no lint
+findings. The 272 textual `sorry` commands above are a different count: generated declarations
 and dependents also enter the compiled admission ledger.
 
 The 2026-11-10 dependency update moves TauCeti from `271e1af` (Lean 4.36.0-rc1, Mathlib
@@ -90,7 +90,7 @@ isometry in the target presentation's coordinates.  `realIsometry_maps_carrier` 
 determine the extension (for `ℤ ⊂ ℝ`, the identity and negation have the same image).  The new
 target adds one textual `sorry`, one declaration, and one admission: 254, 594, and 335.
 
-`policy/audits.json` proposes the exact 335-entry ledger for human review with this roadmap.
+`policy/audits.json` proposes the exact 356-entry ledger for human review with this roadmap.
 The profile’s `phase = "roadmap"` and `roadmap_approved = true` describe the state proposed
 for landing; checking out the PR does not approve that policy. The authoritative gate continues
 to use its already-approved tooling and policy. Initial adoption of the admission policy requires
@@ -100,3 +100,75 @@ human review, separately from successful candidate validation. No automation is 
 python3 scripts/check_roadmap.py
 lake env python3 -I scripts/check_audits.py
 ```
+
+## Specification change of 2026-12-14: reuse of TauCeti
+
+This change keeps the pins (Lean `v4.36.0-rc2`, TauCeti `83769e4`, Mathlib `1b1ccf4`); every new
+statement elaborates against them.  Results that exist only at the planned shared revision
+TauCeti `e0c9948` are recorded in prose as post-migration targets, not compiled.  The ledger was
+regenerated from the compiled report of `scripts/check_audits.py --report`: its entries are
+exactly the roadmap declarations whose axioms include `sorryAx`, sorted by module and name, with
+the existing per-module reasons.
+
+- Layer 6 representation numbers.  `E8.representationNumber_lattice`,
+  `E8.representationNumber_lattice_two_mul`, and `Leech.representationNumber_lattice_two_mul` are
+  short proofs from TauCeti's `Isometry.representationNumber_eq`,
+  `representationNumber_typeE₈RootLattice_two_mul`, and `representationNumber_leechLattice_two_mul`
+  and the existing bridge targets.  They add no textual `sorry`, but enter the ledger through
+  `E8.integralPresentation`, `IntegralPresentation.shellEquiv`, `E8.integralLatticeIsometry`, and
+  `Leech.representationNumber_lattice`: 254 textual `sorry` commands, 597 declarations, 338
+  admissions.
+- Critical path for optimality.  Thirteen new targets, each with one textual `sorry`: the
+  count-to-volume bridge of Layer 3
+  (`SpherePacking.encard_mul_volume_ball_le_volume_balls_inter_ball`,
+  `volume_balls_inter_ball_le_encard_mul_volume_ball`,
+  `density_le_of_limsup_encard_div_volume_le`, `density_eq_of_tendsto_encard_div_volume`); the
+  real-part entry points of Layer 4 (`CohnElkies.density_le_of_re`,
+  `constant_le_volume_ball_of_re_eq`) and the Poisson normalization lemma
+  `apply_zero_eq_fourier_apply_zero_of_minusPart`; and, in each dimension, the three milestone-1
+  statements of Layer 9 (`magicMinusProfile_two_mul_eq_zero`, `magic_zero_eq_fourier_magic_zero`,
+  `fourier_magic_re_zero_pos`).  Two sorry-free `example`s check that milestone 1 composes with the
+  existing weak-sign targets into an upper bound for `SpherePackingConstant 8` and
+  `SpherePackingConstant 24`.  No existing target changes: 267 textual `sorry` commands, 610
+  declarations, 351 admissions.
+- Rootless rank-24 uniqueness by the direct route.  Five new targets, each with one textual
+  `sorry`: `Leech.representationNumber_two_mul_eq_of_isRootless` (M2a, first step),
+  `Leech.exists_frame_of_isRootless` (M2a), `Leech.isTypeII_frameCode` and
+  `Leech.nonempty_isometry_of_isPermutationEquivalent_frameCode` (M2b), and
+  `Leech.isPermutationEquivalent_golayCode_of_isTypeII` (M2c).  Both M2b targets are stated about
+  the new sorry-free definition `Leech.frameCode L v`: with `F(x)_i = (x, v_i)`, the span over
+  `ZMod 2` of the reductions of the integer vectors `a` with `2a = F(x)` for some `x ∈ L`.  It and
+  its proof auxiliary `frameCode._proof_1` are compiled declarations without a `sorryAx`
+  dependency.  All other objects are at the pin; the counting steps of M2a are recorded in
+  `MIGRATION.md` as post-migration statements.  The first target is provable at the pin from
+  TauCeti alone: a proof through the real model with no `sorryAx` dependency was checked locally,
+  and is left to a library PR.  A sorry-free `example` checks that the three steps give
+  `Leech.rootless_even_unimodular_rank_twentyFour_unique`, whose statement is unchanged: 272
+  textual `sorry` commands, 617 declarations, 356 admissions.
+
+## Plan: completion metrics
+
+This section is a plan; no tooling changes with it.  The progress dashboard (#279) counts a target
+as done when its name appears in a merged PR.  That overcounts a PR that mentions a downstream
+target it does not prove, and undercounts a general lemma that discharges targets it never names.
+Replace name matching by a mapping from each target to evidence, and track three statuses
+separately:
+
+1. **Counterpart found**: a library or pinned upstream declaration, named with its exact source,
+   carries the mathematical content of the target, possibly with more general types or unbundled
+   outputs.
+2. **Type checked**: a short specialization of that declaration elaborates against the target's
+   exact statement.
+3. **No transitive admissions**: the axiom report of that specialization lists only `propext`,
+   `Classical.choice`, and `Quot.sound`.
+
+The mapping and the reports are read from the compiled audit; they never edit the admission ledger
+or `Suggested.lean`, and the library stays independent of the roadmap.  The acceptance tests are
+the six end results: the two constants `spherePackingConstant_eight` and
+`spherePackingConstant_twentyFour`, the optimality theorems `E8.isOptimal` and `Leech.isOptimal`,
+and the periodic uniqueness theorems `E8.uniqueOptimalPeriodic` and
+`Leech.uniqueOptimalPeriodic`.  Each passes only when it is proved, with its roadmap statement, in a
+module that imports no admitted compatibility code (neither `SphereCetiRoadmap.Pinned` nor any
+module with a ledgered admission) and whose axiom report has no `sorryAx`.  Until PR A2 replaces
+the compatibility model, the packing statements depend on `Pinned`, so these tests can pass only
+after A2.

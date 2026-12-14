@@ -98,6 +98,10 @@ SphereCeti follows TauCetiRoadmap's mathematical and library-design discipline, 
 | Exact Mathlib commit resolved by that TauCeti snapshot | `1b1ccf4b088b32fa3f23f2de1127433254a81e1e` |
 | Sphere-Packing semantic baseline | `bad3de916074748eb88b7d1ee6dbf9494361ad17` |
 
+These pins stay in place until the shared-revision migration of
+[MIGRATION A1](MIGRATION.md#pr-a1--one-shared-dependency-revision).  Production is already on Lean
+`v4.37.0-rc1`, and the candidate shared revision is TauCeti `e0c9948` with Mathlib `9a422c5`.
+
 Here “the 4.36.0-rc2 Mathlib pin” means the **Lean/Mathlib release line** selected by the toolchain,
 while source reproducibility is supplied by the exact Mathlib commit in `lake-manifest.json`.  We do
 not add an independent floating Mathlib requirement beside TauCeti: SphereCeti must use the same
@@ -108,10 +112,10 @@ contour-specific release.
 
 The pinned Sphere-Packing baseline uses Lean/Mathlib `v4.32.0`, which is incompatible with this
 package's dependency graph.  [`SphereCetiRoadmap/Pinned.lean`](SphereCetiRoadmap/Pinned.lean) therefore models the
-public structures and semantic normalizations at that exact production commit.  Layer 0 upgrades
-production to the shared dependency line; PR A2 then deletes the compatibility model and replaces
-it with direct imports.  The compatibility model is not permitted to become a second
-implementation.
+public structures and semantic normalizations at that exact production commit.  Layer 0 puts
+production and SphereCeti on one shared dependency revision; PR A2 then deletes the compatibility
+model and replaces it with direct imports.  The compatibility model is not permitted to become a
+second implementation.
 
 The committed `lake-manifest.json` records the entire resolved dependency graph from the TauCeti
 snapshot, not merely the user-facing TauCeti SHA.
@@ -177,7 +181,7 @@ The equality case naturally splits across repositories.
 | Equality in the periodic Cohn–Elkies sum forces all pairwise differences onto the magic-function zero shells | Sphere-Packing/SphereCeti | It depends on packing density, finite periodic patterns, and the specific certificate |
 | The translated center set generates a full even integral lattice, and optimal density forces the packing to equal one coset of it | Sphere-Packing/SphereCeti | This is the geometric rigidity step from a packing to a lattice |
 | Every positive-definite even unimodular rank-eight integral lattice is isometric to E8 | TauCeti IntegralLattices extension | Pure integral-lattice classification, independent of sphere packing |
-| Every rootless positive-definite even unimodular rank-24 integral lattice is isometric to Leech | TauCeti IntegralLattices/Niemeier extension | Niemeier classification, with Leech isolated as the unique empty-root case |
+| Every rootless positive-definite even unimodular rank-24 integral lattice is isometric to Leech | SphereCeti first, by the direct route M2a–M2c, stated for TauCeti; upstream alternative: Niemeier completeness in the TauCetiRoadmap mass roadmap §4.2 | Pure integral-lattice and coding theory: a frame of norm-eight vectors, the binary code read off from it (`Leech.frameCode`), and binary Golay uniqueness; or Niemeier classification, with Leech isolated as the unique empty-root case |
 | Universal optimality, Fourier interpolation, and quantitative stability | Separate TauCeti roadmaps | They require energy, interpolation, and quantitative metric infrastructure beyond packing density |
 
 The most economical exact-uniqueness route is the one isolated by Cohn–Elkies, Section 8.  It
@@ -362,8 +366,18 @@ SphereCeti's explicit basis and Gram matrix with their tensor-product coordinate
 that comparison is the bridge target `IntegralPresentation.ratModelIsometry`.
 
 The classification of rootless positive-definite even unimodular lattices of rank 24 is not at
-the pin, nor in later audited TauCeti snapshots.  A theta identity and a shell count do not prove
-that classification.
+the pin, nor in later audited TauCeti snapshots (rechecked at `e0c9948` and `5d765cb` on
+2026-12-14).  A theta identity and a shell count do not prove that classification.
+
+TauCeti's representation numbers of E8 and Leech, `r(2m) = 240 σ₃(m)` and
+`r(2m) = (65520/691)(σ₁₁(m) - τ(m))` for `m ≥ 1`
+(`TauCeti.IntegralLattice.representationNumber_typeE₈RootLattice_two_mul` and
+`representationNumber_leechLattice_two_mul`), and the general rank-24 formula
+`ZLattice.IsEven.representationNumber_two_mul_of_finrank_eq_twenty_four`, are at the pin
+([E8.lean](https://github.com/TauCetiProject/TauCeti/blob/83769e442d55cda9d85b3927a93b286831c595ff/TauCeti/NumberTheory/ModularForms/ThetaSeries/E8.lean#L56-L66),
+[Leech.lean](https://github.com/TauCetiProject/TauCeti/blob/83769e442d55cda9d85b3927a93b286831c595ff/TauCeti/NumberTheory/ModularForms/ThetaSeries/Leech.lean#L98-L110),
+[RankTwentyFour.lean](https://github.com/TauCetiProject/TauCeti/blob/83769e442d55cda9d85b3927a93b286831c595ff/TauCeti/NumberTheory/ModularForms/ThetaSeries/RankTwentyFour.lean#L180-L194));
+these three files are unchanged at `e0c9948`.
 
 The following table records, for each area, what TauCeti supplies at the pin and what SphereCeti
 must still prove.
@@ -375,7 +389,62 @@ must still prove.
 | Theta series (Layer 5) | Definitions, holomorphy, q-expansions, `T`- and `S`-transformations, the level-one theta form, the rank-8 and rank-24 identities | The presentation bridges through which the identities specialize to E8 and Leech |
 | E8 (Layer 6) | `typeE₈RootLattice` and its 240 roots | A Gram-preserving isometry from the production E8 presentation |
 | Leech (Layer 6) | `leechLattice`, minimum `4`, no roots, kissing number `196560`, the Golay code | The transported Euclidean lattice, its covolume and shells, and the secondary comparisons |
-| Classification (Layer 10) | Rank-8 uniqueness (`IsPosDef.nonempty_isometry_typeE₈RootLattice_of_isEven`), theta-independent; no rootless rank-24 uniqueness | Rootless rank-24 uniqueness remains a required development |
+| Classification (Layer 10) | Rank-8 uniqueness (`IsPosDef.nonempty_isometry_typeE₈RootLattice_of_isEven`), theta-independent; no rootless rank-24 uniqueness | Rootless rank-24 uniqueness remains a required development, by the direct route M2a–M2c of “Leech rigidity” |
+
+#### At the shared revision (post-migration)
+
+The candidate shared revision TauCeti
+[`e0c9948`](https://github.com/TauCetiProject/TauCeti/tree/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c)
+of [MIGRATION A1](MIGRATION.md#pr-a1--one-shared-dependency-revision) adds the following results.
+They are not imported now and no compiled target depends on them; SphereCeti adopts them in the
+pin update of A1, step 3.  The
+[watchlist](UPSTREAM.md#post-migration-results-at-tauceti-e0c9948) records how each is used.
+
+- **Unit-ball volumes** `TauCeti.unitBallVolume_eight` and `TauCeti.unitBallVolume_twentyFour`,
+  `ω₈ = π⁴/24` and `ω₂₄ = π¹²/12!`, for the volume of the unit ball of `EuclideanSpace ℝ (Fin k)`
+  ([UnitBall.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/Geometry/Euclidean/Volume/UnitBall.lean#L210-L221)).
+  At covolume one the ball radii `√2/2` and `1` give the candidate densities `π⁴/384` and
+  `π¹²/12!`.
+- **Packing radius and densities of a positive definite form**: `TauCeti.PosDefForm.packingRadius`,
+  `centerDensity`, `density`
+  ([Density.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/NumberTheory/GeometryOfNumbers/PosDefForm/Density.lean#L146-L196)),
+  and the proportion of a fundamental domain covered by the balls,
+  `measureReal_iUnion_ball_packingRadius_inter_div`
+  ([Density.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/NumberTheory/GeometryOfNumbers/PosDefForm/Density.lean#L244-L258)).
+  The conventions differ: TauCeti's `centerDensity` is `ρ^d / covol`, with `ρ` the packing radius,
+  half the minimal separation, whereas `PeriodicSpherePacking.centerIntensity` and the rigidity
+  argument use `N / covol` for `N` center orbits.  On E8 (`ρ = √2/2`, covolume one) these are
+  `1/16` and `1`.  The fundamental-domain proportion still needs a comparison with the limsup ball
+  density of Layer 3 before it says anything about `SpherePacking.density`.
+- **The norm-eight Leech count** `TauCeti.ncard_vectorsOfNorm_eight_leechLattice`: the Leech lattice
+  has `398034000` vectors of norm `8`
+  ([Count.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/LinearAlgebra/IntegralLattice/Rank24/Leech/NormEightVectors/Count.lean#L643-L649)).
+- **Vectors in one class modulo `2L`**:
+  `TauCeti.IntegralLattice.eq_or_eq_neg_or_form_eq_zero_of_mk_eq` (two congruent vectors whose
+  norms sum to at most four times every nonzero norm are equal, opposite or orthogonal) and
+  `encard_setOf_mem_vectorsOfNorm_and_mk_eq_le` (a class contains at most `2 · rank L` vectors of
+  norm up to twice the minimum)
+  ([AntipodalPairs/ModTwo.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/LinearAlgebra/IntegralLattice/AntipodalPairs/ModTwo.lean#L188-L230)).
+- **The quadratic space `L / 2L`**:
+  `TauCeti.IntegralLattice.nondegenerate_polarBilin_reduceModTwo_quadraticForm`, the reduction
+  `Q₂` of `B(x, x) / 2` modulo two is nonsingular for an even unimodular lattice, and
+  `reduceModTwo_quadraticForm_of_mem_normClassesModTwo`, `Q₂` is `t / 2` modulo two on a class
+  represented by a vector of norm `t`, so the norm-eight classes are zeros of `Q₂`
+  ([Isometry/ModTwo.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/LinearAlgebra/IntegralLattice/Isometry/ModTwo.lean#L62-L107)).
+- **The Arf zero count** `QuadraticMap.card_subtype_apply_eq_zero_of_pos_of_finrank_eq`: a
+  nonsingular quadratic form on `(ZMod 2)^(2m)` has `2^(2m-1) + (-1)^arf · 2^(m-1)` zeros
+  ([Arf/Basic.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/LinearAlgebra/QuadraticForm/Arf/Basic.lean#L546-L556)).
+- **The general rank-24 representation formula**
+  `ZLattice.IsEven.representationNumber_two_mul_of_finrank_eq_twenty_four`
+  ([RankTwentyFour.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/NumberTheory/ModularForms/ThetaSeries/RankTwentyFour.lean#L180-L194)),
+  unchanged from the pin, where it is already available.
+- **Rootless gluing**
+  `TauCeti.BinaryGolay.vectorsOfNorm_two_ofIsotropicSubgroup_constructionBLattice_eq_empty_iff`:
+  among the isotropic subgroups of order two of the discriminant group of the Golay Construction B
+  lattice, only the Leech glue subgroup gives a lattice without roots
+  ([Overlattices.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/LinearAlgebra/IntegralLattice/Rank24/Leech/Overlattices.lean#L78-L98)).
+  It assumes that fixed Construction B sublattice, so it does not apply directly to an arbitrary
+  rootless lattice.
 
 #### Complex and modular analysis
 
@@ -483,24 +552,27 @@ differentiability, and algebraic closure properties.
 
 # Roadmap layers
 
-## Layer 0 — synchronized toolchain migration and direct imports
+## Layer 0 — shared dependency revision and direct imports
 
-**Goal:** move production `Sphere-Packing-Lean/main` to SphereCeti's exact 4.36/TauCeti
-dependency graph, with no mathematical redesign in the same PR.  The frozen semantic baseline
-uses `v4.32.0`; the [audited production head](UPSTREAM.md#g-resync-watchlist) uses `v4.35.0`
-and still needs synchronization.  The versions below are SphereCeti's current pin; any later
-roadmap resync updates this list atomically.
+**Goal:** put production `Sphere-Packing-Lean/main` and SphereCeti on one exactly pinned TauCeti
+revision with one resolved Mathlib, with no mathematical redesign in the same PR, and then replace
+the compatibility model by direct imports.  The frozen semantic baseline uses `v4.32.0`; production
+`main` is already on `v4.37.0-rc1`, ahead of SphereCeti's current pin.  The candidate revisions and
+the order of the steps are in [MIGRATION A1/A2](MIGRATION.md#pr-a1--one-shared-dependency-revision);
+any later roadmap resync updates the pins listed above atomically.
 
 Deliverables:
 
-1. bump `lean-toolchain` to `v4.36.0-rc2`;
-2. pin TauCeti to `83769e442d55cda9d85b3927a93b286831c595ff`;
-3. resolve Mathlib to `1b1ccf4b088b32fa3f23f2de1127433254a81e1e`;
-4. repair source incompatibilities without opportunistic refactors;
-5. add [checks of required declarations and Fourier conventions](CONVENTIONS.md#declaration-and-convention-checks):
+1. test one shared manifest for both projects before any mathematical change;
+2. require the same exact TauCeti commit in both projects, never `main` or a tag, so that both
+   resolve the same Mathlib commit;
+3. repair source incompatibilities without opportunistic refactors;
+4. add [checks of required declarations and Fourier conventions](CONVENTIONS.md#declaration-and-convention-checks):
    preserve the expected types, Fourier sign, measure, and normalization constants;
-6. add Sphere-Packing as a direct SphereCeti dependency;
-7. delete `SphereCeti.Pinned` and rewrite `Suggested.lean` imports against production declarations.
+5. add Sphere-Packing as a direct SphereCeti dependency, importing the smallest production modules
+   that define the real packings;
+6. delete `SphereCeti.Pinned` and rewrite `Suggested.lean` imports against production declarations,
+   after auditing duplicate declarations and instances.
 
 This is the only layer in which the compatibility model is tolerated.
 
@@ -580,7 +652,25 @@ Deliverables:
 - `P.numOrbits = Fintype.card P.Orbit`;
 - the canonical center intensity
   `P.centerIntensity = P.numOrbits / ZLattice.covolume P.lattice`;
-- basis-free density formula
+- the count-to-volume bridge, the common deliverable of the density formula and the unrestricted
+  Cohn–Elkies bound.  For a packing with separation `r`, put `ρ = r/2`, the ball radius,
+  `v_ρ = vol B(0, ρ)` and `N(T) = #(centers ∩ closedBall 0 T)`.  The open packing balls are
+  disjoint, so
+
+```math
+  v_\rho\,N(T-\rho)\;\le\;
+  \operatorname{vol}\Big(B(0,T)\cap\bigcup_{x}B(x,\rho)\Big)\;\le\;
+  v_\rho\,N(T+\rho)
+```
+
+  (`SpherePacking.encard_mul_volume_ball_le_volume_balls_inter_ball` and
+  `SpherePacking.volume_balls_inter_ball_le_encard_mul_volume_ball`).  Divided by the ball volume,
+  with the fixed-shift limits of `SphereCeti/MeasureTheory/Measure/Haar/NormedSpace.lean`, an upper
+  bound on centers per unit volume bounds the density
+  (`SpherePacking.density_le_of_limsup_encard_div_volume_le`), and a limit computes it
+  (`SpherePacking.density_eq_of_tendsto_encard_div_volume`);
+- basis-free density formula, from the bridge and the lattice and finite-coset counts of
+  `SphereCeti/ZLattice/BallCount.lean`
 
 ```math
   \operatorname{density}(P)
@@ -597,7 +687,10 @@ Deliverables:
 - `ε`-approximation of every packing density by a periodic packing density;
 - `PeriodicSpherePackingConstant d = SpherePackingConstant d` as the resulting corollary.
 
-The large density formula must not be a simp lemma.
+The periodic approximation, from the translated boxes to `constant_eq_general`, is a deliverable in
+its own right (PR D5) but is not on the dependency chain of the optimality theorems: the
+unrestricted bound of Layer 4 comes from the bridge and a center count for separated sets, not from
+periodic packings.  The large density formula must not be a simp lemma.
 
 ## Layer 4 — Poisson summation and Cohn–Elkies
 
@@ -623,13 +716,28 @@ Deliverables:
 - `CohnElkies.Certificate d r`, with no radiality requirement;
 - certificate bound and scaling lemmas;
 - `Certificate.ofRadial`, the constructor of a certificate from a radial function;
-- unrestricted sphere-packing bound;
+- unrestricted sphere-packing bound, from the Layer 3 bridge and the center-count bound for
+  separated sets (`SphereCeti.CohnElkies.limsup_encard_inter_closedBall_div_volume_le`), with no
+  periodic approximation: first for one packing at its own separation, from real parts alone
+  (`CohnElkies.density_le_of_re`), then for the packing constant by scaling (`CohnElkies.bound`);
+- the weaker entry point beside `CohnElkies.bound`, the first optimality milestone of Layer 9: a
+  Schwartz function with the weak real-part signs and equal positive real parts at zero bounds
+  `SpherePackingConstant d` by the volume of a ball of radius `r/2`
+  (`CohnElkies.constant_le_volume_ball_of_re_eq`), with no reality hypothesis;
+- the Poisson normalization lemma `CohnElkies.apply_zero_eq_fourier_apply_zero_of_minusPart`: if
+  `f = A - B`, `f̂ = A + B`, `B̂ = -B`, and `B` vanishes on `Λ \ {0}` for a unimodular `Λ`, then
+  Poisson summation for `B` (`SchwartzMap.fourier_apply_zero_eq_covolume_mul`) gives
+  `-B(0) = covol(Λ) B(0) = B(0)`, hence `f(0) = f̂(0)`;
 - lattice sharpness relation;
 - complex periodic structure amplitude and its nonnegative real squared-norm structure factor;
 - exact nonnegative direct and Fourier defects in `ℝ`;
 - equality implies pattern-independent termwise sharpness;
 - sharpness plus `0 < P.numOrbits` implies equality;
 - positivity of `C.f 0` and `C.bound`.
+
+The certificate structure records reality of both `f` and `f̂`.  For an even function the second
+follows from the first (`Function.Even.im_fourier_eq_zero`); the real-part theorems above are the
+lower-level entry point and need neither.
 
 The periodic equality theorem is essential for uniqueness.  The Fourier-side condition is not simply
 “`f̂` vanishes on every nonzero dual vector”: for a multi-coset periodic configuration, a nonzero
@@ -690,6 +798,10 @@ basis descriptions, then package:
 - minimum squared norm `2`;
 - root count `240`, transported through the isometry from TauCeti's explicit enumeration
   `typeE₈RootEquiv` and `kissingNumber_typeE₈RootLattice`;
+- the representation number of every shell, transported through the same isometry
+  (`E8.representationNumber_lattice`, the analogue of `Leech.representationNumber_lattice`), and
+  hence `r(2m) = 240 σ₃(m)` for `m ≥ 1` (`E8.representationNumber_lattice_two_mul`), from TauCeti's
+  `representationNumber_typeE₈RootLattice_two_mul`;
 - valid ADE component indices for the root-system classification;
 - canonical lattice packing and density;
 - theta identity.
@@ -745,7 +857,15 @@ Algebraic structure beyond optimality:
 
 - TauCeti's `TauCeti.kissingNumber_leechLattice`, transported to the real shell of squared norm
   `4`, which has `196560` vectors;
+- `r(2m) = (65520/691)(σ₁₁(m) - τ(m))` for `m ≥ 1`, with `τ(m)` the `m`-th q-coefficient of `Δ`,
+  stated after casting to `ℂ` (`Leech.representationNumber_lattice_two_mul`): TauCeti's
+  `representationNumber_leechLattice_two_mul` transported by `representationNumber_lattice`;
 - theta identity.
+
+The representation-number formulas of both lattices come from TauCeti's theta identities and the
+presentation shells; they are useful for shell sums and for the rootless-uniqueness route
+(`r(8) = 398034000` in M2a), but they do not supply the analytic sign inequalities and are not
+inputs to optimality.
 
 The naive unshifted Construction-A lattice of the extended binary Golay code must not be called the
 Leech lattice.
@@ -886,6 +1006,68 @@ The exact zero set is itself a required result.  Density optimality only needs w
 but periodic uniqueness needs to infer that every nonzero pairwise difference lies on an E8 or Leech
 shell.
 
+### Three milestones
+
+The deliverables above fall into three milestones by what they prove.  Each uses only the earlier
+ones, and every existing target, including the stronger published statements, is kept.  Write
+`f = A - B` and `f̂ = A + B` for the auxiliary function and its Fourier transform, with the
+dimension-specific coefficients absorbed into the `+1` part `A` and the `-1` part `B`, so that
+`B̂ = -B`.
+
+1. **Optimality.**  `CohnElkies.constant_le_volume_ball_of_re_eq` (Layer 4) needs only the two weak
+   real-part signs (`magic_re_nonpos_of_…_le_norm`, `fourier_magic_re_nonneg`) and three facts that
+   never evaluate `A`:
+   - `magicMinusProfile_two_mul_eq_zero`: `B` vanishes on every nonzero lattice shell;
+   - `magic_zero_eq_fourier_magic_zero`: on the self-dual candidate lattice the dual vanishing of
+     `B̂ = -B` is automatic, and the Poisson normalization lemma gives
+     `-B(0) = covol(Λ) B(0) = B(0)`, hence `f(0) = f̂(0)`;
+   - `fourier_magic_re_zero_pos`: if `Re f̂` vanished identically, evenness and Fourier inversion
+     would make `Re f` vanish too, contradicting `Re (f̂ - f) = 2 Re B ≠ 0` at one test radius
+     (squared radius `3` in dimension 8, by the library's `magicMinusProfile_im_neg_iff`); so
+     `Re f̂ > 0` somewhere, `Re f(0) > 0` by Fourier inversion and positivity, and the value moves
+     to `f̂(0)`.
+
+   With `packing_density` the resulting bound is the candidate density, which gives `isOptimal`.
+   Reality, exact zero sets, strict signs, and the exact normalization are not needed; the
+   `example`s after these statements in `Suggested.lean` check that they compose.  The weak sign
+   comparison for the full linear combination, above all `Re f̂ ≥ 0` everywhere, remains the
+   substantial analytic input.
+
+   *The first E8 zero.*  The library proves the zeros of the `-1` profile `φ₋` at squared radius
+   `2n`, `n ≥ 2`, from its Laplace representation
+   `φ₋(s) = -4i sin²(πs/2) ∫₀^∞ ψ_I(it) e^{-πst} dt`, valid for `s > 2`
+   (`SphereCeti.E8.magicMinusProfile_eq_laplace`).  For `s = 2 + h` with `h ↓ 0`: on `(0, 1]` the
+   integral stays bounded by the existing cusp estimate; on `[1, ∞)` the growth estimate
+   `ψ_I = O(e^{2π Im τ})` (`SphereCeti.E8.isBigO_psiI`) leaves the weight `e^{-πht}`, so that part
+   is `O(1/h)`.  The sine square is `O(h²)`, so the representation tends to zero, and continuity of
+   the Schwartz profile gives `φ₋(2) = 0`.  In dimension 24 the same argument at
+   squared radius `4` needs the Leech minus Laplace representation and an `O(e^{4πt})` estimate.
+
+2. **Periodic rigidity.**  Add strict direct negativity off the allowed shells at and beyond the
+   separation (`magic_re_lt_zero_of_…_of_not_shell`) and reality (`magic_im_eq_zero`;
+   `Function.Even.im_fourier_eq_zero` supplies `fourier_magic_im_eq_zero` from it).  At nonzero
+   lattice vectors `f = f̂`, since `B` vanishes there, and the two weak inequalities force both
+   values to vanish: this proves `certificate_isSharpForLattice` without excluding extra zeros.  The
+   defect equality and termwise direct vanishing of Layer 4 then put every nonzero center
+   difference of an optimal periodic packing on an allowed shell.  Translate one center to zero and
+   apply the generated lattice, the index squeeze, and coset occupancy of Layer 10 (each has a
+   general proof in the library); only after every coset is occupied does the separation give
+   minimum squared norm `4` in dimension 24.  E8 finishes by the affine classification theorem and
+   Leech by rootless rank-24 uniqueness.  Strict Fourier signs and exact local orders are
+   independent of this milestone.
+
+3. **Exact normalization and multiplicities.**  The published statements:
+   `certificate_normalized` (`f(0) = f̂(0) = 1`), the exact direct and Fourier zero sets, strict
+   Fourier positivity off the shells, and the exact zero orders.  One possible route to the
+   normalization takes real parts and writes `F`, `G`, `b` for the squared-radius profiles of `f`,
+   `f̂`, `B`, with first squared radius `m` and kissing number `K`.  After milestones 1 and 2, every
+   `G'` at a nonzero shell and every `F'` at a later shell vanishes, and `F'(m) = -2 b'(m)`.
+   Poisson summation applied to `x · ∇f`, whose Fourier transform is `-d f̂ - x · ∇f̂` on Schwartz
+   functions, leaves only the first shell and the origin, so `d G(0) = 4 m K b'(m)`; for
+   `(d, m, K) = (8, 2, 240)` and `(24, 4, 196560)` the slopes giving value one are `1/240` and
+   `1/131040`.  This optional route needs the Euler identity and sharp first-shell asymptotics;
+   later zero orders need a separate argument.
+
 So that the stability roadmaps recorded in `UPSTREAM.md` can reuse the hard analytic work,
 preserve multiplicity and quantitative lower-bound information rather than proving only
 `f x = 0` statements and discarding the stronger estimates.
@@ -939,29 +1121,87 @@ packing-coset bridges remain SphereCeti's work.
 The Leech shell spectrum gives a rootless positive-definite even unimodular rank-24 lattice.  Use the
 uniqueness characterization of Leech and transport the center coset.
 
-The rank-24 dependency is uniqueness of the rootless even unimodular lattice of rank 24, again an
-assumed theorem: an unproved roadmap target on which the uniqueness proof relies.  Its intended
-home is an extension of the TauCeti Integral Lattices roadmap proving that Niemeier's list is
-complete: that roadmap defines the twenty-four Niemeier lattices but does not prove completeness,
-so the statement remains a required dependency here, recorded in `UPSTREAM.md`.  SphereCeti uses
-only the uniqueness statement and does not restate the list of Niemeier lattices or the case
-analysis.  If TauCeti has not provided it when the SphereCeti uniqueness proof needs it, the
-SphereCeti library proves it locally, with exactly the intended statement, and replaces the
-local proof by an import once TauCeti provides the result.
+The rank-24 dependency is uniqueness of the rootless even unimodular lattice of rank 24,
+`Leech.rootless_even_unimodular_rank_twentyFour_unique`, again an assumed theorem: an unproved
+roadmap target on which the uniqueness proof relies.  Its statement is fixed.  The primary route is
+a direct proof in three steps, stated by targets in `Suggested.lean` whose objects are all at the
+pin, apart from the auxiliary definition `Leech.frameCode` made from pinned objects; a sorry-free
+`example` there checks that the three give the final statement.  Below, `L` is the lattice, `Λ` is
+Leech, and “norm” means squared length.
+
+- **M2a · force a frame** (`Leech.exists_frame_of_isRootless`).  Nonzero vectors of `L` have norm
+  at least `4`.  TauCeti's rank-24 formula, through the real model of `L`, depends on `L` only
+  through `r_L(2) = 0`, so `r_L(2m) = r_Λ(2m)` for `m ≥ 1`
+  (`Leech.representationNumber_two_mul_eq_of_isRootless`, provable at the pin); with TauCeti's
+  norm-eight count, `r_L(8) = 398034000`.  On `L/2L` the form `Q₂([x]) = (x, x)/2 mod 2` is
+  nonsingular and the norm-eight classes are its zeros, so the Arf zero count allows at most
+  `2^23 + 2^11 = 8390656` of them, whatever the Arf invariant.  Since
+  `47 · 8390656 = 394360832 < 398034000`, some class contains at least 48 norm-eight vectors.  Any
+  two of them are equal, opposite, or orthogonal, and a class contains at most 48, so they form 24
+  orthogonal pairs; one vector `v_i` from each pair is the frame.  Neither the exact number of
+  occupied classes nor the Arf invariant of `L` is needed.  The counting steps use TauCeti results
+  at the shared revision `e0c9948` (MIGRATION, PR M2).
+- **M2b · recover the code by duality** (`Leech.isTypeII_frameCode` and
+  `Leech.nonempty_isometry_of_isPermutationEquivalent_frameCode`).  Put `F(x)_i = (x, v_i)`, so
+  that `(x, z) = F(x)·F(z)/8`.  The *frame code* `Leech.frameCode L v` is the set of reductions
+  modulo 2 of the integer vectors `a` with `2a = F(x)` for some `x ∈ L`, that is,
+  `C = {ā : 2a ∈ F(L)}`.  In `Suggested.lean` it is a definition, generic in `v`: the span over
+  `ZMod 2` of that set, which is already a subgroup.  Both M2b targets are stated about
+  `frameCode L v` for a frame `v`, so they specify the code that is recovered; an unspecified code
+  would be met by `BinaryGolay.code` itself.  On `L` the 24 coordinates are integers of one parity,
+  because the `v_i` agree modulo `2L`, and some vector is odd, or else `v_1/2 ∈ L* = L` would be a
+  root.  Choose signs so that an odd image is `y = 1 + 4t`; the signs do not change `C`, and
+  evenness gives `Σ y_i ≡ 4 mod 8`.  With `M = F(L)`, pairing with the even vectors and with `y`
+  gives `2u ∈ M ⇔ ū ∈ C^⊥ and Σ u_i ≡ 0 mod 4`, whence `C = C^⊥`; evenness makes `C` doubly even,
+  and a word of weight 4 would lift to a root.  So `C` is a Type II code of length 24 and minimum
+  weight at least 8 (`isTypeII_frameCode`), and for `m ∈ {0, 1}`, `2u + m·1 ∈ M ⇔ ū ∈ C` and
+  `Σ (2u_i + m) ≡ 4m mod 8`.  After a coordinate permutation identifying `C` with
+  `BinaryGolay.code`, `F/2` is an isometry onto TauCeti's congruence model
+  (`mem_leechLattice_carrier_iff_exists`), so a permutation equivalence of `C` with
+  `BinaryGolay.code` gives an isometry `L ≅ Λ`
+  (`nonempty_isometry_of_isPermutationEquivalent_frameCode`).  This avoids an index calculation
+  and a glue classification.
+- **M2c · binary Golay uniqueness by shortening**
+  (`Leech.isPermutationEquivalent_golayCode_of_isTypeII`).  Every Type II code of length 24 with
+  minimum weight at least 8 is permutation equivalent to `BinaryGolay.code`.  Shortening on ten
+  coordinates leaves dimension at least 2, and the weights of `u`, `v`, `u + v` force an octad `S`.
+  The subcode supported on `S` is spanned by `1_S`, the subcode `D` supported on `T = S^c` has
+  dimension 5 and is the first-order Reed–Muller code up to permutation, and lifting words gives an
+  isomorphism from the even-weight code on `S` modulo `1_S` to `D^⊥ / D`.  The 28 classes of weight
+  two modulo four form a graph whose automorphisms permute the eight stars of size seven, so the
+  comparison of two such codes is induced by a permutation of `S`.  This finite proof is
+  independent of the lattice steps.  The
+  [Gauss development](https://github.com/math-inc/Sphere-Packing-Lean/blob/1e98fb493088948ca7bbf47d7faed49cc5b39fc4/SpherePacking/Dim24/Uniqueness/BS81/CodingTheory/GolayUniqueness/Uniqueness.lean)
+  proves the same classification through Witt designs and octad generation and is an alternative
+  source; the existing cyclic-code comparison treats only two specified codes and does not replace
+  M2c.
+
+The upstream alternative is Niemeier completeness: [§4.2 of the TauCetiRoadmap mass roadmap](https://github.com/TauCetiProject/TauCetiRoadmap/blob/8a3bb96e555138a28e6ddec3e89a539bcf3d0539/TauCetiRoadmap/OrthogonalTamagawaAndLatticeMass/README.md#L534-L540)
+targets the rank-24 class number and deduces uniqueness of the rootless class; it is open there.
+TauCeti's rank-24 reference lattices already isolate the Leech row as the only one without roots.
+SphereCeti does not restate the list of Niemeier lattices or the case analysis.  Whichever route
+lands first proves exactly the stated theorem; a local proof is replaced by an import once TauCeti
+provides the result.
 
 ## Layer 11 — assembly of the main theorems
 
 Assemble:
 
-- periodic equals unrestricted packing constant;
 - E8 lower bound from its packing;
-- E8 upper bound from its certificate;
+- E8 upper bound from milestone 1 of Layer 9, through `CohnElkies.constant_le_volume_ball_of_re_eq`
+  (or from its certificate through `CohnElkies.bound`);
 - Leech lower bound from its packing;
-- Leech upper bound from its certificate;
+- Leech upper bound, likewise;
 - numerical constant formulas;
 - E8 unique optimal periodic packing;
 - Leech unique optimal periodic packing;
-- lattice uniqueness corollaries.
+- lattice uniqueness corollaries;
+- separately, periodic equals unrestricted packing constant.
+
+The optimality chain is the count-to-volume bridge (Layer 3), the real-part bound (Layer 4), the
+candidate lattices (Layer 6), and milestone 1 of Layer 9.  Periodic approximation
+(`PeriodicSpherePacking.constant_eq_general`, PR D5) is not an input to optimality or to periodic
+uniqueness, whose hypothesis is `P.density = SpherePackingConstant d`.
 
 The main-theorem files contain only imports, two inequalities, `le_antisymm`, and the
 equality-case theorem.  Analytic or lattice classification work in a main-theorem file signals

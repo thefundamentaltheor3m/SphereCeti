@@ -6,9 +6,10 @@ proofs land in SphereCeti under `SphereCeti/<Topic>/`. Start from this repositor
 #420 are provenance sources.
 
 Steps that edit existing Sphere-Packing-Lean files describe work specific to that repository.
-A1 upgrades its toolchain and A2 replaces SphereCeti's frozen compatibility layer with direct
-imports. A proof using SphereCeti's existing pinned dependencies can proceed today. A proof
-that requires direct imports from the migrated external project still depends on A2.
+A1 puts production and SphereCeti on one shared, exactly pinned dependency revision, and A2
+replaces SphereCeti's frozen compatibility layer with direct imports. A proof using
+SphereCeti's existing pinned dependencies can proceed today. A proof that requires direct
+imports from the migrated external project still depends on A2.
 
 ## 1. Migration invariants
 
@@ -68,51 +69,105 @@ Acceptance:
 - no placeholder theorem is disguised as `True`;
 - `lake build` passes on the pinned toolchain.
 
-### PR A1 — production toolchain migration only
+### PR A1 — one shared dependency revision
 
-**Repository:** `Sphere-Packing-Lean`
+**Repositories:** `Sphere-Packing-Lean` and `SphereCeti`
 
-Bump production to:
+Production no longer has to be brought up to SphereCeti's pin: it is already newer.  Production
+`main` at [`9cc76ab`][prod-toolchain] (2026-12-12) builds on Lean `v4.37.0-rc1` with Mathlib
+[`31ce06e`][prod-manifest], and its open
+[#528](https://github.com/thefundamentaltheor3m/Sphere-Packing-Lean/pull/528) adds TauCeti
+[`e0e414c`][tc-e0e414c] on those versions.  #528 adds no mathematical imports, and `e0e414c`
+predates the results recorded for the next resync in the
+[watchlist](UPSTREAM.md#g-resync-watchlist); it has, for example, no norm-eight Leech count.
+SphereCeti's pin (Lean `v4.36.0-rc2`, TauCeti `83769e4`, Mathlib `1b1ccf4`) is older than both.
+A1 therefore chooses one revision to which both projects resolve the same dependency graph.
 
-```text
-Lean       v4.36.0-rc2
-TauCeti    83769e442d55cda9d85b3927a93b286831c595ff
-Mathlib    1b1ccf4b088b32fa3f23f2de1127433254a81e1e
-```
+| Candidate | TauCeti | Lean | Mathlib |
+|---|---|---|---|
+| Preferred | [`e0c9948c9a026d0ec4127fb1b9869c43aac2c83c`][tc-e0c9948] | [`v4.37.0-rc1`][tc-e0c9948-toolchain] | [`9a422c5b432b4aff2bbb4f8c6a3dd49f0c778e52`][tc-e0c9948-manifest] |
+| Alternative | [`5d765cbcf944d5c0281663ce9d2d841a58d28e94`][tc-5d765cb] | [`v4.37.0-rc2`][tc-5d765cb-toolchain] | [`a7bad5ae42e320dcf36ebf887120108d5239c727`][tc-5d765cb-manifest] |
 
-Scope:
+`e0c9948` is the last TauCeti revision before its switch to `v4.37.0-rc2`.  With it production keeps
+its Lean line and moves only Mathlib, from `31ce06e` to `9a422c5`, and SphereCeti gains the
+results that the watchlist records for the next resync.  The alternative moves both projects to
+`v4.37.0-rc2`.  Neither migration has been built yet.  Whichever is chosen, both manifests must
+resolve the same Mathlib commit and the same commit of every shared package.
 
-- toolchain and Lake files;
-- syntax/API repairs forced by the bump;
-- exact imports of the required TauCeti modules;
-- no mathematical refactor;
-- no directory move;
-- no new abstraction beyond compatibility shims required for the build.
+Do the steps in order.  No mathematical change starts before step 1 is green.
+
+1. **Test one shared manifest.**  On a branch of each repository, require the chosen TauCeti commit
+   exactly, regenerate both manifests, and compare them package by package.  (#528 records
+   `inputRev = "v4.37.0-rc1"`, a movable tag; the requirement must be the commit.)  Build production
+   in full, and build SphereCeti's two libraries with the compiled audit.  Record every breakage;
+   repair only syntax and API fallout.
+2. **Production pin (Sphere-Packing-Lean).**  Land that manifest, superseding or updating #528.
+   Scope: toolchain and Lake files, repairs forced by the bump, and exact imports of the required
+   TauCeti modules; no mathematical refactor, no directory move, and no new abstraction beyond
+   compatibility shims required for the build.
+3. **SphereCeti pin.**  Make the atomic update of [CONTRIBUTING.md](CONTRIBUTING.md#pin-updates) to
+   the same TauCeti commit.  Imports replace the local targets that the new snapshot supplies, and
+   the post-migration statements recorded in this file and in the watchlist become targets.
 
 Acceptance:
 
-- full production build green;
+- both manifests record one Mathlib commit and one commit of each shared package;
+- the full production build is green;
 - E8 public declarations remain available;
 - the main theorem retains its statement;
 - checks of the Fourier convention pass: the kernel sign and Gaussian transform agree with
   [CONVENTIONS.md §10](CONVENTIONS.md#10-fourier-transform), using proofs without new admissions;
-- no dependency has an unpinned branch revision.
+- no dependency has an unpinned branch or tag revision.
 
 ### PR A2 — direct SphereCeti imports
 
 **Repository:** `SphereCeti`
 
-Add `Sphere-Packing-Lean` as an exact dependency at the migrated production commit.  Replace
-`SphereCetiRoadmap.Pinned` imports and temporary declarations with exact production imports.  Delete
-`Pinned.lean` in full.
+Add `Sphere-Packing-Lean` as an exact dependency at the production commit of A1, step 2.  Import
+the smallest production modules that define the real packings, namely
+`SpherePacking/Basic/SpherePacking.lean`, `SpherePacking/Basic/PeriodicPacking.lean`, and
+`SpherePacking/Basic/E8.lean` with what they import, not the production root.
+
+1. **E8 carrier.**  Production's [`E8Lattice`][prod-e8-lattice] is the image of `Submodule.E8 ℝ`
+   under `(WithLp.linearEquiv 2 ℤ (Fin 8 → ℝ)).symm`, with membership
+   [`Submodule.mem_E8''`][prod-mem-e8]: the coordinates are all integers or all in `ℤ + 1/2`, and
+   their sum is `0` modulo `2`.  Prove extensional equality with `SphereCeti.E8.lattice` from
+   `SphereCeti.E8.mem_lattice_iff_coordinates`, after unwinding `WithLp` and matching the
+   orientation of the coordinate equalities.  Do not introduce a third E8 carrier.
+2. **E8 density.**  Reuse production's [`E8Packing_density`][prod-e8-density],
+   `E8Packing.density = ENNReal.ofReal π ^ 4 / 384`, rather than proving the density again.  The
+   roadmap states `ENNReal.ofReal (π ^ 4 / 384)`; reconcile the placement of `ENNReal.ofReal` in
+   one named lemma (`ENNReal.ofReal_pow` with `0 ≤ π`, then `ENNReal.ofReal_div_of_pos`).
+3. **Compatibility root.**  Replace the `SphereCetiRoadmap.Pinned` imports and temporary
+   declarations by those production imports, and delete `Pinned.lean` in full.
+4. **Duplicate audit.**  List every declaration and instance defined both in the imported production
+   modules and in SphereCeti's library or roadmap: the packing structures and density,
+   `Function.IsRadial` and `RadialSchwartzMap`, the E8 coordinates, and the global heterogeneous
+   `NNReal`/`ENNReal` arithmetic instances.  Resolve each by an import, an alias, or a deletion,
+   preserving the existing semantics: separation versus radius, limsup density in `ℝ≥0∞`, and the
+   Fourier convention.
 
 Acceptance:
 
 - every required declaration in `Suggested.lean` resolves to production or pinned TauCeti
   declarations, and typed checks confirm the expected interfaces (a bare `#check` checks only
   name resolution);
-- no duplicate `SpherePacking`, `PeriodicSpherePacking`, or `RadialSchwartzMap` remains;
+- no duplicate `SpherePacking`, `PeriodicSpherePacking`, or `RadialSchwartzMap`, and no duplicate
+  instance, remains;
 - the manifest records exact commits for both dependencies.
+
+[prod-toolchain]: https://github.com/thefundamentaltheor3m/Sphere-Packing-Lean/blob/9cc76ab7daf2fb673bdd8b27802f570042aaa890/lean-toolchain
+[prod-manifest]: https://github.com/thefundamentaltheor3m/Sphere-Packing-Lean/blob/9cc76ab7daf2fb673bdd8b27802f570042aaa890/lake-manifest.json
+[prod-mem-e8]: https://github.com/thefundamentaltheor3m/Sphere-Packing-Lean/blob/9cc76ab7daf2fb673bdd8b27802f570042aaa890/SpherePacking/Basic/E8.lean#L195-L198
+[prod-e8-lattice]: https://github.com/thefundamentaltheor3m/Sphere-Packing-Lean/blob/9cc76ab7daf2fb673bdd8b27802f570042aaa890/SpherePacking/Basic/E8.lean#L528-L529
+[prod-e8-density]: https://github.com/thefundamentaltheor3m/Sphere-Packing-Lean/blob/9cc76ab7daf2fb673bdd8b27802f570042aaa890/SpherePacking/Basic/E8.lean#L673
+[tc-e0e414c]: https://github.com/TauCetiProject/TauCeti/commit/e0e414ce57522ba17560057ad0d7f2edab91bf0c
+[tc-e0c9948]: https://github.com/TauCetiProject/TauCeti/tree/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c
+[tc-e0c9948-toolchain]: https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/lean-toolchain
+[tc-e0c9948-manifest]: https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/lake-manifest.json
+[tc-5d765cb]: https://github.com/TauCetiProject/TauCeti/tree/5d765cbcf944d5c0281663ce9d2d841a58d28e94
+[tc-5d765cb-toolchain]: https://github.com/TauCetiProject/TauCeti/blob/5d765cbcf944d5c0281663ce9d2d841a58d28e94/lean-toolchain
+[tc-5d765cb-manifest]: https://github.com/TauCetiProject/TauCeti/blob/5d765cbcf944d5c0281663ce9d2d841a58d28e94/lake-manifest.json
 
 ## 4. Phase B — stabilize the existing public definitions
 
@@ -264,18 +319,43 @@ and `numReps'`.  Migrate the declarations that use the old counts, define `cente
 `numOrbits / covolume`, deprecate `numReps` and `numReps'`, then remove the duplicate
 representative code in PR O3.
 
-### PR D4 — basis-free density formula
+### PR D4 — the count-to-volume bridge and the basis-free density formula
 
-State the density formula in terms of:
+First prove the bridge.  For a packing with separation `r`, ball radius `ρ = r / 2`,
+`v_ρ = vol B(0, ρ)`, and `N(T) = #(centers ∩ closedBall 0 T)`, the disjointness of the open
+packing balls gives
+
+```text
+v_ρ N(T - ρ) ≤ vol (B(0, T) ∩ balls) ≤ v_ρ N(T + ρ)
+```
+
+(`SpherePacking.encard_mul_volume_ball_le_volume_balls_inter_ball` and
+`SpherePacking.volume_balls_inter_ball_le_encard_mul_volume_ball`).  Divide by the ball volume and
+use the fixed-shift limit `MeasureTheory.Measure.tendsto_addHaar_closedBall_add_div`
+(`SphereCeti/MeasureTheory/Measure/Haar/NormedSpace.lean`) to obtain
+`SpherePacking.density_le_of_limsup_encard_div_volume_le` and
+`SpherePacking.density_eq_of_tendsto_encard_div_volume`.  The bridge is the common input of this
+PR and of F3, and follows the center-count bound of #124.
+
+Then state the density formula in terms of:
 
 - the canonical `P.numOrbits`;
 - ball volume;
-- lattice covolume.
+- lattice covolume,
+
+proving it from `density_eq_of_tendsto_encard_div_volume` and the lattice and finite-coset counts
+`ZLattice.tendsto_ncard_closedBall_inter_div_volume` and
+`ZLattice.tendsto_ncard_closedBall_inter_iUnion_vadd_div_volume`
+(`SphereCeti/ZLattice/BallCount.lean`).
 
 Remove the global heterogeneous arithmetic instances.  Remove `@[simp]` from the large expansion.
 Add explicit, short specializations for one-coset lattice packings.
 
 ### PR D5 — periodic approximation
+
+This is a deliverable in its own right, `PeriodicSpherePackingConstant d = SpherePackingConstant d`,
+but it is not on the dependency chain of the optimality or periodic-uniqueness theorems: F3 derives
+the unrestricted bound from D4's bridge instead.
 
 Use translated coordinate boxes with a guard band of one center separation.  Define the finite
 patch, its period lattice, and the repeated center set, then state explicit equations
@@ -358,8 +438,21 @@ until nonnegativity is applied.
 
 ### PR F3 — unrestricted bound
 
-Combine the periodic theorem with D5.  Retire `CohnElkies/Prereqs.lean` once every result that uses
-it relies instead on TauCeti's Poisson summation (E1).
+Derive the unrestricted bound from D4's bridge and the center-count bound for separated sets,
+`SphereCeti.CohnElkies.limsup_encard_inter_closedBall_div_volume_le` (#124), not from periodic
+approximation:
+
+1. `CohnElkies.density_le_of_re`, for one packing at its own separation, from the real parts of the
+   sign conditions alone;
+2. `CohnElkies.bound`, by scaling each packing to separation `r`;
+3. the first optimality milestone `CohnElkies.constant_le_volume_ball_of_re_eq`: the same bound when
+   `Re f(0) = Re f̂(0) > 0`, with no reality hypothesis and no `Certificate`;
+4. the Poisson normalization lemma `CohnElkies.apply_zero_eq_fourier_apply_zero_of_minusPart`:
+   `SchwartzMap.fourier_apply_zero_eq_covolume_mul` applied to the `-1` part `B` of `f = A - B`,
+   `f̂ = A + B` on a unimodular lattice gives `f(0) = f̂(0)`.
+
+D5 is not an input.  Retire `CohnElkies/Prereqs.lean` once every result that uses it relies instead
+on TauCeti's Poisson summation (E1).
 
 ### PR F4 — equality relation
 
@@ -568,6 +661,13 @@ Do not force the two into one general contour framework; no circular-arc contour
 
 Each PR adapts proofs from a named source range and is rebased onto current `main`.
 
+Phases K and L deliver the three milestones of README Layer 9 in order.  Milestone 1, optimality,
+needs the weak signs, the shell zeros of the `-1` component (including the first one),
+`magic_zero_eq_fourier_magic_zero`, and `fourier_magic_re_zero_pos`; with F3 it gives the upper
+bound without reality, exact zero sets, strict signs, or the exact normalization.  Milestone 2 adds
+strict direct signs off the shells and reality for Phase N.  Milestone 3 proves the exact
+normalization, the zero sets, the strict Fourier signs, and the zero orders.
+
 ### PR K1 — E8 `a` Fourier permutation
 
 Port the completed integral/Fourier interchange and contour identities for the `+1`
@@ -691,23 +791,112 @@ sphere packings.
 
 ### PR M2 — rootless rank-24 uniqueness
 
-Target:
+Target, unchanged (`Leech.rootless_even_unimodular_rank_twentyFour_unique`):
 
 ```text
 Every positive-definite even unimodular rootless rank-24 lattice is isometric to Leech.
 ```
 
-Use Niemeier classification.  Define the exact 24-case type: Leech and the 23 root systems
-`A1^24`, `A2^12`, `A3^8`, `A4^6`, `A5^4 D4`, `A6^4`, `A7^2 D5^2`, `A8^3`, `A9^2 D6`,
-`A11 D7 E6`, `A12^2`, `A15 D9`, `A17 E7`, `A24`, `D4^6`, `D6^4`, `D8^3`, `D10 E7^2`,
-`D12^2`, `D16 E8`, `D24`, `E6^4`, and `E8^3`.  The classification development constructs each
-canonical lattice from its root system and glue code and produces an integral-lattice isometry.
-Prove the criterion that the norm-two root set is empty if and only if the classified case is
-Leech, then derive the rootless uniqueness target.
+The primary route is direct, in three steps that can proceed independently; README, “Leech
+rigidity”, gives the argument.  Each step is stated by targets in `Suggested.lean`, and an
+`example` there checks that the three imply the target.
 
-The classification sources are Niemeier, *Journal of Number Theory* 5 (1973), 142–178, and
-Conway–Sloane, Chapter 16, §1 and Table 16.1 plus §3.  The root-system proof and the rootless
-characterization follow Conway–Sloane, Chapter 18, §§2–5, especially §5.
+#### PR M2a — force a frame
+
+At the pin:
+
+- `Leech.representationNumber_two_mul_eq_of_isRootless`: `r_L(2m) = r_Λ(2m)` for `m ≥ 1`, from
+  `ZLattice.IsEven.representationNumber_two_mul_of_finrank_eq_twenty_four` applied to
+  `IntegralLattice.realModel` and transferred back by `representationNumber_realModel`, as TauCeti's
+  `ThetaSeries/Leech.lean` does for `Λ`;
+- `Leech.exists_frame_of_isRootless`: 24 pairwise orthogonal norm-eight vectors in one class
+  modulo `2L`.
+
+The counting steps of `exists_frame_of_isRootless` use TauCeti declarations that exist only at the
+shared revision `e0c9948` ([watchlist](UPSTREAM.md#post-migration-results-at-tauceti-e0c9948)):
+`normClassesModTwo`, `QuadraticForm.reduceModTwo` of `IntegralLattice.quadraticForm`,
+`nondegenerate_polarBilin_reduceModTwo_quadraticForm`,
+`reduceModTwo_quadraticForm_of_mem_normClassesModTwo`,
+`QuadraticMap.card_subtype_apply_eq_zero_of_pos_of_finrank_eq`,
+`ncard_vectorsOfNorm_eight_leechLattice`, `eq_or_eq_neg_or_form_eq_zero_of_mk_eq`, and
+`encard_setOf_mem_vectorsOfNorm_and_mk_eq_le`.  These post-migration statements become targets in
+the SphereCeti pin update of A1, step 3; they have not been elaborated, since they need that
+revision:
+
+```lean
+namespace SphereCeti.Suggested.Leech
+
+variable {W : Type u} [AddCommGroup W] [Module ℚ W] (L : TauCeti.IntegralLattice W)
+
+/-- `r_L(8) = 398034000`: `representationNumber_two_mul_eq_of_isRootless` at `m = 4` with TauCeti's
+`ncard_vectorsOfNorm_eight_leechLattice`. -/
+theorem ncard_vectorsOfNorm_eight_of_isRootless (hrank : Module.finrank ℚ W = 24)
+    (hpos : L.IsPosDef) (heven : L.IsEven) (hunimodular : L.IsUnimodular)
+    (hrootless : EuclideanLattice.IsRootless L) :
+    (L.vectorsOfNorm 8).ncard = 398034000
+
+/-- The norm-eight classes are zeros of the nonsingular form `Q₂` on `L / 2L`, which has
+`2 ^ 23 ± 2 ^ 11` zeros. -/
+theorem ncard_normClassesModTwo_eight_le (hrank : Module.finrank ℚ W = 24)
+    (heven : L.IsEven) (hunimodular : L.IsUnimodular) :
+    (L.normClassesModTwo 8).ncard ≤ 2 ^ 23 + 2 ^ 11
+
+/-- Since `47 · 8390656 < 398034000`, some class contains 48 norm-eight vectors, the most allowed
+by `encard_setOf_mem_vectorsOfNorm_and_mk_eq_le`. -/
+theorem exists_ncard_vectorsOfNorm_eight_mk_eq (hrank : Module.finrank ℚ W = 24)
+    (hpos : L.IsPosDef) (heven : L.IsEven) (hunimodular : L.IsUnimodular)
+    (hrootless : EuclideanLattice.IsRootless L) :
+    ∃ c : QuotSMulTop (2 : ℤ) L,
+      {x ∈ L.vectorsOfNorm 8 | (Submodule.Quotient.mk x : QuotSMulTop (2 : ℤ) L) = c}.ncard = 48
+
+end SphereCeti.Suggested.Leech
+```
+
+Before the migration, a local proof of these steps is possible but must re-prove the norm-eight
+count and the zero count of a nonsingular form; prefer the shared revision.
+
+#### PR M2b — the frame code
+
+At the pin, about the frame code `Leech.frameCode L v`.  With `F(x)_i = (x, v_i)` for `x ∈ L`,
+it is the set of reductions modulo 2 of the integer vectors `a` with `2a = F(x)` for some `x ∈ L`,
+defined in `Suggested.lean` as the span over `ZMod 2` of that set, which is already a subgroup.
+The definition is generic in `v`; the targets assume that `v` is a frame:
+
+- `Leech.isTypeII_frameCode`: `frameCode L v` is a Type II binary code of length 24 with minimum
+  weight at least 8;
+- `Leech.nonempty_isometry_of_isPermutationEquivalent_frameCode`: a permutation equivalence of
+  `frameCode L v` with `BinaryGolay.code` gives an isometry onto `leechLattice`, through TauCeti's
+  congruence model `mem_leechLattice_carrier_iff_exists` (at the shared revision also in the
+  integer form `intCast_div_two_mem_leechLattice_carrier_iff`).
+
+Stating M2b about this definition ties the code to the frame; a target asserting only that some
+such code exists would be met by `BinaryGolay.code` itself.  The proof is by duality with `F`; it
+needs no index calculation and no glue classification.
+
+#### PR M2c — binary Golay uniqueness
+
+`Leech.isPermutationEquivalent_golayCode_of_isTypeII`, at the pin: every Type II binary code of
+length 24 with minimum weight at least 8 is permutation equivalent to `BinaryGolay.code`.  It is
+pure coding theory (UPSTREAM C2) and independent of M2a and M2b.  Prove it first by shortening on an
+octad (README, “Leech rigidity”).  An alternative source is the
+[Gauss development](https://github.com/math-inc/Sphere-Packing-Lean/blob/1e98fb493088948ca7bbf47d7faed49cc5b39fc4/SpherePacking/Dim24/Uniqueness/BS81/CodingTheory/GolayUniqueness/Uniqueness.lean)
+(`math-inc/Sphere-Packing-Lean`, commit `1e98fb493088948ca7bbf47d7faed49cc5b39fc4`, path
+`SpherePacking/Dim24/Uniqueness/BS81/CodingTheory/GolayUniqueness/Uniqueness.lean`, Apache-2.0,
+Lean `v4.28.0`), which derives the Steiner system `S(5, 8, 24)` from the 759 octads and uses its
+uniqueness.  Adapt one coherent result at a time with that provenance; it is a source, not a branch
+base.
+
+#### Upstream alternative: Niemeier classification
+
+[§4.2 of the TauCetiRoadmap mass roadmap](https://github.com/TauCetiProject/TauCetiRoadmap/blob/8a3bb96e555138a28e6ddec3e89a539bcf3d0539/TauCetiRoadmap/OrthogonalTamagawaAndLatticeMass/README.md#L534-L540) targets the rank-24 class number and deduces
+uniqueness of the rootless class; its status lists the class number as open.  TauCeti's rank-24
+reference lattices already isolate the Leech row as the only one without roots
+(`TauCeti.NiemeierType.vectorsOfNorm_two_lattice_eq_empty_iff`).  The classification sources are
+Niemeier, *Journal of Number Theory* 5 (1973), 142–178, and Conway–Sloane, Chapter 16, §1 and
+Table 16.1 plus §3; the root-system proof and the rootless characterization follow Conway–Sloane,
+Chapter 18, §§2–5, especially §5.  The 24-case list, the glue codes, and the case analysis are
+developed upstream, not in SphereCeti.  Whichever route lands first proves exactly the target; if
+TauCeti provides it, import it.
 
 Do not postulate the theorem as an opaque axiom in production.
 
@@ -829,13 +1018,18 @@ After A1:
   waits for G3.
 - J1–J6 can run in parallel with G and Leech lattice construction; J6 is independent of J4–J5.
 - K can start after J foundations and F1; K5 waits for F2/F3.  K6 does not wait for H3.
+- Milestone 1 in each dimension waits for F3 and D4's bridge, not for D5, reality, or exact zero
+  sets.
+- D5 runs in parallel with everything; no optimality or uniqueness PR waits for it.
 - L1–L7 can start after J foundations and F1, in parallel with the Leech lattice package;
   L8 waits for I1/I2 and the generic lattice/periodic bound, not for I3, I4, or G.
 - M1 is supplied by TauCeti's classifier; the E8 uniqueness argument that uses it needs only the
   lattice bridges, not G3 or the magic function.
-- M2 can proceed once the transported Leech lattice and the required classification results exist;
-  it does not wait for the magic function.
-- N1–N3 wait for F4 plus the dimension-specific exact zero results, and do not wait for M1/M2;
+- M2b and M2c can proceed now and in parallel; M2a's statements are at the pin, but its counting
+  steps wait for the shared revision of A1 (or a local proof of the norm-eight count and the zero
+  count).  None of them waits for the magic function.
+- N1–N3 wait for F4 plus the dimension-specific milestone 2 (strict direct signs off the shells
+  and reality), and do not wait for M1/M2;
   N4 additionally waits for M1, N5 for M2, and N6 follows from N4/N5.  The packing-free lemmas of
   N2 and N3 wait for none of these.
 

@@ -23,8 +23,8 @@ admitted targets and frozen compatibility model. Cite the target and any remaini
 
 `SphereCetiRoadmap/Pinned.lean` is temporary and frozen to the public semantics of
 `Sphere-Packing-Lean@bad3de916074748eb88b7d1ee6dbf9494361ad17`.  Do not extend it with new project
-concepts.  After production migrates to the pinned 4.36 dependency line, delete it and import
-production directly.
+concepts.  After production and SphereCeti share one exact dependency revision (MIGRATION.md,
+PR A1), delete it and import production directly.
 
 Never:
 
