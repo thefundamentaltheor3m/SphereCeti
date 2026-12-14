@@ -80,34 +80,68 @@ Production no longer has to be brought up to SphereCeti's pin: it is already new
 [`e0e414c`][tc-e0e414c] on those versions.  #528 adds no mathematical imports, and `e0e414c`
 predates the results recorded for the next resync in the
 [watchlist](UPSTREAM.md#g-resync-watchlist); it has, for example, no norm-eight Leech count.
-SphereCeti's pin (Lean `v4.36.0-rc2`, TauCeti `83769e4`, Mathlib `1b1ccf4`) is older than both.
-A1 therefore chooses one revision to which both projects resolve the same dependency graph.
+SphereCeti's pin until 2026-12-14 (Lean `v4.36.0-rc2`, TauCeti `83769e4`, Mathlib `1b1ccf4`) was
+older than both.  A1 therefore chooses one revision to which both projects resolve the same
+dependency graph.
 
 | Candidate | TauCeti | Lean | Mathlib |
 |---|---|---|---|
-| Preferred | [`e0c9948c9a026d0ec4127fb1b9869c43aac2c83c`][tc-e0c9948] | [`v4.37.0-rc1`][tc-e0c9948-toolchain] | [`9a422c5b432b4aff2bbb4f8c6a3dd49f0c778e52`][tc-e0c9948-manifest] |
+| Preferred, adopted | [`e0c9948c9a026d0ec4127fb1b9869c43aac2c83c`][tc-e0c9948] | [`v4.37.0-rc1`][tc-e0c9948-toolchain] | [`9a422c5b432b4aff2bbb4f8c6a3dd49f0c778e52`][tc-e0c9948-manifest] |
 | Alternative | [`5d765cbcf944d5c0281663ce9d2d841a58d28e94`][tc-5d765cb] | [`v4.37.0-rc2`][tc-5d765cb-toolchain] | [`a7bad5ae42e320dcf36ebf887120108d5239c727`][tc-5d765cb-manifest] |
 
 `e0c9948` is the last TauCeti revision before its switch to `v4.37.0-rc2`.  With it production keeps
 its Lean line and moves only Mathlib, from `31ce06e` to `9a422c5`, and SphereCeti gains the
 results that the watchlist records for the next resync.  The alternative moves both projects to
-`v4.37.0-rc2`.  Neither migration has been built yet.  Whichever is chosen, both manifests must
-resolve the same Mathlib commit and the same commit of every shared package.
+`v4.37.0-rc2`.  Step 1 built both on 2026-12-14 and chose `e0c9948`.  Both manifests must resolve
+the same Mathlib commit and the same commit of every shared package.
 
 Do the steps in order.  No mathematical change starts before step 1 is green.
 
 1. **Test one shared manifest.**  On a branch of each repository, require the chosen TauCeti commit
    exactly, regenerate both manifests, and compare them package by package.  (#528 records
    `inputRev = "v4.37.0-rc1"`, a movable tag; the requirement must be the commit.)  Build production
-   in full, and build SphereCeti's two libraries with the compiled audit.  Record every breakage;
-   repair only syntax and API fallout.
+   in full, and build SphereCeti's two libraries with the compiled audit.  The compiled audit is
+   mandatory, and so is a scan for declarations that SphereCeti and the candidate snapshot both
+   define: `lake build` sees a duplicate only in a module that imports both copies, and the audit
+   only within SphereCeti's import closure, while most of TauCeti lies outside it.  Record every
+   breakage; repair only syntax and API fallout.
 2. **Production pin (Sphere-Packing-Lean).**  Land that manifest, superseding or updating #528.
    Scope: toolchain and Lake files, repairs forced by the bump, and exact imports of the required
    TauCeti modules; no mathematical refactor, no directory move, and no new abstraction beyond
    compatibility shims required for the build.
 3. **SphereCeti pin.**  Make the atomic update of [CONTRIBUTING.md](CONTRIBUTING.md#pin-updates) to
-   the same TauCeti commit.  Imports replace the local targets that the new snapshot supplies, and
-   the post-migration statements recorded in this file and in the watchlist become targets.
+   the same TauCeti commit.  Imports replace the local declarations that the new snapshot supplies.
+   A separate roadmap change then imports the new results, replaces the local targets that the
+   snapshot supplies, and turns the post-migration statements recorded in this file and in the
+   watchlist into targets.
+
+**Status on 2026-12-14.**
+
+- *Step 1 is done.*  The trial used SphereCeti `448d391`, production `main` `9cc76ab`, and the
+  #528 head `a3639e3`.  After `lake update TauCeti`, SphereCeti's manifest pins TauCeti
+  `e0c9948` and resolves its nine other packages to the commits in TauCeti's own manifest.
+  Production resolves the same ten commits once both of its requirements name commits;
+  `checkdecls` is production-only.  Production then builds with no code
+  changes; its only new warnings are four deprecations of `ENNReal.div_eq_top` in
+  `SpherePacking/ForMathlib/ENNReal.lean`.  In SphereCeti, `lake build` passed while four
+  declarations duplicated TauCeti's (`SchwartzMap.dilate`, `dilate_apply`, `fourier_dilate_apply`
+  and `fourier_fourier_apply`); the compiled audit caught them.  A scan of TauCeti's whole source
+  tree found a fifth, `TauCeti.jacobiTheta₂_add_one_right`, in a TauCeti module outside
+  SphereCeti's import closure that neither the build nor the audit loads.  TauCeti moved Poisson
+  summation from `TauCeti/Analysis/Fourier/PoissonSummation.lean` to
+  `TauCeti/Analysis/Fourier/Poisson/Lattice.lean` (`e7840f3`, #47566), so every import of the old
+  module, including `Suggested.lean`'s, names the new one.
+- *Step 2 is open.*  Production's Lake files change in two lines.  Its Mathlib requirement
+  `rev = "v4.37.0-rc1"` must name the commit `9a422c5b432b4aff2bbb4f8c6a3dd49f0c778e52`, since no
+  tag exists there and a root requirement wins in Lake, so a tag would split the graph.  #528's
+  TauCeti requirement `rev = "v4.37.0-rc1"`, a movable tag at `e0e414c`, must name
+  `e0c9948c9a026d0ec4127fb1b9869c43aac2c83c`.  Mathlib advances 248 commits and batteries 16; Lean
+  and the other shared packages are unchanged.
+- *Step 3 is done for SphereCeti*, ahead of step 2: SphereCeti does not depend on production until
+  A2.  The pin update repairs the API fallout and replaces the five duplicates by TauCeti's
+  declarations.  TauCeti's `SchwartzMap.dilate` scales the argument by `c` where SphereCeti's
+  scaled it by `c⁻¹` ([CONVENTIONS §10](CONVENTIONS.md#10-fourier-transform)).  The update adds
+  no targets; the separate roadmap change of step 3 is still to come.
 
 Acceptance:
 
@@ -812,16 +846,17 @@ At the pin:
 - `Leech.exists_frame_of_isRootless`: 24 pairwise orthogonal norm-eight vectors in one class
   modulo `2L`.
 
-The counting steps of `exists_frame_of_isRootless` use TauCeti declarations that exist only at the
-shared revision `e0c9948` ([watchlist](UPSTREAM.md#post-migration-results-at-tauceti-e0c9948)):
+The counting steps of `exists_frame_of_isRootless` use TauCeti declarations that first exist at
+the shared revision `e0c9948` ([watchlist](UPSTREAM.md#post-migration-results-at-tauceti-e0c9948)),
+the pin since 2026-12-14:
 `normClassesModTwo`, `QuadraticForm.reduceModTwo` of `IntegralLattice.quadraticForm`,
 `nondegenerate_polarBilin_reduceModTwo_quadraticForm`,
 `reduceModTwo_quadraticForm_of_mem_normClassesModTwo`,
 `QuadraticMap.card_subtype_apply_eq_zero_of_pos_of_finrank_eq`,
 `ncard_vectorsOfNorm_eight_leechLattice`, `eq_or_eq_neg_or_form_eq_zero_of_mk_eq`, and
 `encard_setOf_mem_vectorsOfNorm_and_mk_eq_le`.  These post-migration statements become targets in
-the SphereCeti pin update of A1, step 3; they have not been elaborated, since they need that
-revision:
+the roadmap change that follows the SphereCeti pin update of A1, step 3; the pin update added no
+targets, and they have not been elaborated yet:
 
 ```lean
 namespace SphereCeti.Suggested.Leech
@@ -852,8 +887,8 @@ theorem exists_ncard_vectorsOfNorm_eight_mk_eq (hrank : Module.finrank ℚ W = 2
 end SphereCeti.Suggested.Leech
 ```
 
-Before the migration, a local proof of these steps is possible but must re-prove the norm-eight
-count and the zero count of a nonsingular form; prefer the shared revision.
+Since the pin update a proof can use TauCeti's norm-eight count and zero count directly; a local
+proof of either is no longer needed.
 
 #### PR M2b — the frame code
 
@@ -1025,9 +1060,9 @@ After A1:
   L8 waits for I1/I2 and the generic lattice/periodic bound, not for I3, I4, or G.
 - M1 is supplied by TauCeti's classifier; the E8 uniqueness argument that uses it needs only the
   lattice bridges, not G3 or the magic function.
-- M2b and M2c can proceed now and in parallel; M2a's statements are at the pin, but its counting
-  steps wait for the shared revision of A1 (or a local proof of the norm-eight count and the zero
-  count).  None of them waits for the magic function.
+- M2b and M2c can proceed now and in parallel; M2a's statements are at the pin, and since the
+  pin update of A1, step 3 its counting steps can use TauCeti's results directly.  None of them
+  waits for the magic function.
 - N1–N3 wait for F4 plus the dimension-specific milestone 2 (strict direct signs off the shells
   and reality), and do not wait for M1/M2;
   N4 additionally waits for M1, N5 for M2, and N6 follows from N4/N5.  The packing-free lemmas of

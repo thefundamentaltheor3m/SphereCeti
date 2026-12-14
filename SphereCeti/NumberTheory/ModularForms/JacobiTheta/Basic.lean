@@ -12,6 +12,7 @@ public import TauCeti.NumberTheory.ModularForms.ThetaSeries.Basic
 import SphereCeti.NumberTheory.ModularForms.JacobiTheta.TwoVariable
 import TauCeti.NumberTheory.ModularForms.Cusps.Basic
 import TauCeti.NumberTheory.ModularForms.JacobiTheta.OneVariable
+import TauCeti.NumberTheory.ModularForms.JacobiTheta.TwoVariable
 import TauCeti.NumberTheory.ModularForms.ThetaSeries.Cusp
 
 /-!
@@ -136,7 +137,7 @@ theorem Θ₃_eq_tsum (τ : ℍ) : Θ₃ τ = ∑' n : ℤ, cexp (π * I * n ^ 2
 theorem Θ₄_eq_tsum (τ : ℍ) : Θ₄ τ = ∑' n : ℤ, (-1) ^ n * cexp (π * I * n ^ 2 * τ) := by
   rw [Θ₄_def, jacobiTheta₂]
   refine tsum_congr fun n ↦ ?_
-  rw [jacobiTheta₂_term, ← exp_pi_mul_I, ← exp_int_mul, ← Complex.exp_add]
+  rw [jacobiTheta₂_term, ← exp_pi_mul_I, ← exp_intCast_mul, ← Complex.exp_add]
   ring_nf
 
 /-- `Θ₂` is the theta series of the translate `1 / 2 + ℤ` of the lattice `ℤ ⊆ ℝ`:
@@ -216,7 +217,7 @@ theorem tendsto_Θ₃_atImInfty : Tendsto Θ₃ atImInfty (𝓝 1) := by
 /-- `Θ₄ τ → 1` as `im τ → ∞`. -/
 theorem tendsto_Θ₄_atImInfty : Tendsto Θ₄ atImInfty (𝓝 1) := by
   have h : Tendsto (fun τ : ℍ ↦ (1 : ℝ) +ᵥ τ) atImInfty atImInfty := by
-    simpa only [TauCeti.Matrix.GeneralLinearGroup.upperRightHom_smul] using
+    simpa only [_root_.UpperHalfPlane.upperRightHom_smul] using
       UpperHalfPlane.tendsto_smul_atImInfty (g := Matrix.GeneralLinearGroup.upperRightHom (1 : ℝ))
         (by simp [Matrix.GeneralLinearGroup.upperRightHom_apply])
   simpa [Function.comp_def, Θ₃_one_vadd] using tendsto_Θ₃_atImInfty.comp h

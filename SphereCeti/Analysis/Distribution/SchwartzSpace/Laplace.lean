@@ -53,9 +53,9 @@ noncomputable def ofFiniteLaplace {f : ℝ → ℂ} {a T M : ℝ}
   mkOfHalfLineSqrtExponentialDecay 1 one_pos
     (fun r : ℝ ↦ ∫ (t : ℝ) in Ioc 0 T, f t * cexp (-(c * (r : ℂ)) * t))
     (by
-      have hi := (intervalIntegrable_iff_integrableOn_Ioc_of_le hT.le).mpr hf
       simpa only [intervalIntegral.integral_of_le hT.le] using
-        (TauCeti.contDiff_intervalIntegral_mul_cexp_neg_mul_real hi c).contDiffOn)
+        (TauCeti.contDiff_intervalIntegral_mul_cexp_neg_mul_real (f := f) (a := 0) (b := T)
+          c).contDiffOn)
     (fun n ↦ ⟨2 * Real.sqrt a * Real.sqrt c.re, by positivity,
       TauCeti.isBigO_iteratedDeriv_integral_Ioc_mul_cexp_neg_mul_exp_neg_mul_sqrt ha.le hT hf
         hbound c hc.le n⟩)

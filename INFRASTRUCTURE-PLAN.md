@@ -14,7 +14,7 @@ activation status. Use native SphereCeti PR numbers. Keep queue counts out of th
 | Source | Pinned reference | Paths and role |
 | --- | --- | --- |
 | TauCeti infrastructure | [b743b60](https://github.com/TauCetiProject/TauCeti/tree/b743b607ce3e9742b18026ad79082e5d15badff5) | `scripts/`, `.github/workflows/`: trusted builds, compiled audits, docs/cache, profiling and maintenance; Apache-2.0 |
-| TauCeti mathematical dependency | [83769e4](https://github.com/TauCetiProject/TauCeti/tree/83769e442d55cda9d85b3927a93b286831c595ff) | Fixed Lake dependency; historical module-inventory provenance remains in `tools/upstream-lock.toml` |
+| TauCeti mathematical dependency | [e0c9948](https://github.com/TauCetiProject/TauCeti/tree/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c) | Fixed Lake dependency; historical module-inventory provenance remains in `tools/upstream-lock.toml` |
 | TauCetiReview | [afb424e](https://github.com/TauCetiProject/TauCetiReview/tree/afb424eda89e8ac96d9eb69f6a88972055a4cd1b) | `runner/`, `rubrics/`, `tests/`, references and license; Apache-2.0 |
 | TauCetiProgress | [880e8b9](https://github.com/TauCetiProject/TauCetiProgress/tree/880e8b9737973bfbd8f1f214f4ac2ded67f5b856) | `progress/`, tests, prompts, references and license; Apache-2.0 |
 | TauCetiWorker | [27c234a](https://github.com/TauCetiProject/TauCetiWorker/blob/27c234a5722cfe557279aa47fbfd8e51450481a6/README.md) | Behavioral reference: README only. SphereCeti's Worker is independently authored under Apache-2.0; no source, prompts, tests or assets copied |

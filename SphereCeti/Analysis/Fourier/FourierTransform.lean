@@ -18,10 +18,10 @@ isometry (`Function.isRadial_iff_comp_linearIsometryEquiv`).  The Fourier transf
 Fourier transform of a radial function are radial.  The inverse Fourier transform of an even
 function is its Fourier transform, and both are even.
 
-The Fourier transform of a real-valued even function `f : V → ℂ` is real-valued.  For integrable
-`f` this is a special case of `TauCeti.fourier_im_eq_zero_of_map_neg_eq_conj`, about
-conjugate-symmetric functions; `Function.Even.im_fourier_eq_zero` assumes no integrability, and for
-a nonintegrable `f` the transform `𝓕 f` is zero.
+The Fourier transform of a real-valued even function `f : V → ℂ` is real-valued.  This is a
+special case of `TauCeti.fourier_im_eq_zero_of_map_neg_eq_conj`, about conjugate-symmetric
+functions; `Function.Even.im_fourier_eq_zero` assumes no integrability, and for a nonintegrable `f`
+the transform `𝓕 f` is zero.
 
 ## Main statements
 
@@ -86,11 +86,8 @@ variable {f : V → ℂ}
 /-- The Fourier transform of a real-valued even function is real-valued.  No integrability is
 assumed: for a nonintegrable `f`, `𝓕 f` is zero. -/
 theorem im_fourier_eq_zero (hf : f.Even) (hre : ∀ x, (f x).im = 0) (ξ : V) :
-    (𝓕 f ξ).im = 0 := by
-  by_cases hint : Integrable f
-  · exact TauCeti.fourier_im_eq_zero_of_map_neg_eq_conj f
-      (fun x ↦ (hf x).trans (Complex.conj_eq_iff_im.mpr (hre x)).symm) hint ξ
-  · rw [Real.fourier_eq, integral_undef (mt (Real.fourierIntegral_convergent_iff ξ).mp hint),
-      Complex.zero_im]
+    (𝓕 f ξ).im = 0 :=
+  TauCeti.fourier_im_eq_zero_of_map_neg_eq_conj f
+    (fun x ↦ (hf x).trans (Complex.conj_eq_iff_im.mpr (hre x)).symm) ξ
 
 end Function.Even

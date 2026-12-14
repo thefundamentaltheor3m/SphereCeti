@@ -107,7 +107,7 @@ theorem isBigO_psiS : psiS =O[atImInfty] fun τ ↦ Real.exp (-π * τ.im) := by
     simp only [Pi.neg_apply, Pi.div_apply, Pi.add_apply, Pi.smul_apply, Pi.mul_apply,
       Pi.pow_apply, smul_eq_mul]
     ring
-  · rw [mul_one, ← Real.exp_neg, ← Real.exp_nat_mul, ← Real.exp_nat_mul, ← Real.exp_add]
+  · rw [mul_one, ← Real.exp_neg, ← Real.exp_natCast_mul, ← Real.exp_natCast_mul, ← Real.exp_add]
     congr 1
     push_cast
     ring

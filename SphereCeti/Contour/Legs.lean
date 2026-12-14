@@ -139,8 +139,8 @@ private theorem curveIntegral_segment_add_mul_curveIntegral_segment_eq {s p₀ p
     TauCeti.im_neg_inv_pos.1 (mem_wedgeSet.1 (hmem y hy).1).1
   rw [curveIntegral_segment_eq_mul_curveIntegral_map' hlaw hf him]
   -- The straight-line homotopy from the image of `[p₀, p₁]` to `[q₀, q₁]`.
-  set φ := ContinuousMap.Homotopy.affine ((Path.segment p₀ p₁).map' hf : C(unitInterval, ℂ))
-    (Path.segment q₀ q₁ : C(unitInterval, ℂ))
+  set φ := ContinuousMap.Homotopy.affine ((Path.segment p₀ p₁).map' hf).toContinuousMap
+    (Path.segment q₀ q₁).toContinuousMap
   have hφ (x y : unitInterval) :
       φ (x, y) = lineMap (-(lineMap p₀ p₁ (y : ℝ))⁻¹) (lineMap q₀ q₁ (y : ℝ)) (x : ℝ) := by
     simp [φ]
@@ -149,11 +149,11 @@ private theorem curveIntegral_segment_add_mul_curveIntegral_segment_eq {s p₀ p
   · -- The homotopy's end segments are `[-p₁⁻¹, q₁]` and `[-p₀⁻¹, q₀]`, up to casts of endpoints.
     simp only [φ, ContinuousMap.Homotopy.evalAt_affine] at key
     rw [← Path.cast_segment (by simp :
-          ((Path.segment p₀ p₁).map' hf : C(unitInterval, ℂ)) 1 = -p₁⁻¹)
-        (by simp : (Path.segment q₀ q₁ : C(unitInterval, ℂ)) 1 = q₁), curveIntegral_cast,
+          ((Path.segment p₀ p₁).map' hf).toContinuousMap 1 = -p₁⁻¹)
+        (by simp : (Path.segment q₀ q₁).toContinuousMap 1 = q₁), curveIntegral_cast,
       ← Path.cast_segment (by simp :
-          ((Path.segment p₀ p₁).map' hf : C(unitInterval, ℂ)) 0 = -p₀⁻¹)
-        (by simp : (Path.segment q₀ q₁ : C(unitInterval, ℂ)) 0 = q₀), curveIntegral_cast] at key
+          ((Path.segment p₀ p₁).map' hf).toContinuousMap 0 = -p₀⁻¹)
+        (by simp : (Path.segment q₀ q₁).toContinuousMap 0 = q₀), curveIntegral_cast] at key
     linear_combination s * key
   · -- The open square is mapped into the wedge, by convexity.
     intro x hx y hy

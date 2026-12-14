@@ -8,7 +8,7 @@ module
 
 public import SphereCeti.Analysis.ExactZeroOrder
 
-import TauCeti.Analysis.Normed.Module.LocalFactorization
+import TauCeti.Topology.Algebra.Module.LocalFactorization
 
 /-!
 # Local properties of exact zero orders
@@ -24,7 +24,11 @@ The uniqueness theorem applies `TauCeti.eq_of_eventually_sub_pow_smul_eq` from
 `TauCeti/Analysis/Normed/Module/LocalFactorization.lean` (Apache-2.0).
 The continuity and isolation arguments follow the local-factorization arguments in
 `TauCeti/Analysis/Complex/ContinuousLog/ArgumentPrinciple.lean` at the same commit.
-The original license and author credit are retained.
+The original license and author credit are retained.  At the current pin
+`TauCetiProject/TauCeti@e0c9948c9a026d0ec4127fb1b9869c43aac2c83c` the theorem is
+`ContinuousAt.eq_of_eventually_sub_pow_smul_eq`, in
+`TauCeti/Topology/Algebra/Module/LocalFactorization.lean` (TauCeti `a47b973`, #49963), with the
+factorizations assumed only on a punctured neighborhood.
 -/
 
 public section
@@ -57,7 +61,8 @@ theorem HasExactZeroOrder.unique {f : ℝ → ℂ} {a : ℝ} {m n : ℕ}
     (hf : HasExactZeroOrder f a m) (hf' : HasExactZeroOrder f a n) : m = n := by
   obtain ⟨u, hu, hua, hfu⟩ := hasExactZeroOrder_iff.mp hf
   obtain ⟨v, hv, hva, hfv⟩ := hasExactZeroOrder_iff.mp hf'
-  apply TauCeti.eq_of_eventually_sub_pow_smul_eq hu hua hv hva
+  apply ContinuousAt.eq_of_eventually_sub_pow_smul_eq hu hua hv hva
+  refine nhdsWithin_le_nhds ?_
   filter_upwards [hfu, hfv] with x hfx hfx'
   simpa only [Complex.real_smul, Complex.ofReal_pow, Complex.ofReal_sub] using hfx.symm.trans hfx'
 

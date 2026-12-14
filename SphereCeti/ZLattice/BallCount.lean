@@ -112,7 +112,7 @@ theorem tendsto_ncard_closedBall_inter_div_volume (L : Submodule ℤ E) [Discret
   have hB1 : 0 < μ.real (closedBall (0 : E) 1) :=
     ENNReal.toReal_pos (measure_closedBall_pos μ 0 one_pos).ne' measure_closedBall_lt_top.ne
   have h3 := h2.div_const (μ.real (closedBall (0 : E) 1))
-  rw [div_div_cancel_left' hB1.ne'] at h3
+  rw [div_div_cancel_left₀ hB1.ne'] at h3
   refine h3.congr' ?_
   filter_upwards [eventually_ge_atTop 0] with R hR
   rw [Measure.addHaar_real_closedBall' μ 0 hR, div_div]

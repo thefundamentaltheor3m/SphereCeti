@@ -8,21 +8,19 @@ module
 
 public import Mathlib.Analysis.Distribution.SchwartzSpace.Fourier
 public import SphereCeti.Analysis.Fourier.FourierTransform
-public import SphereCeti.Analysis.Fourier.Inversion
+public import TauCeti.Analysis.Distribution.SchwartzSpace.Fourier
 
 /-!
 # The Fourier transform applied twice to a Schwartz function
 
 For a Schwartz function `f` on a finite-dimensional real inner product space, Fourier inversion
-gives `𝓕 (𝓕 f) x = f (-x)`; this is the Schwartz case of
-`MeasureTheory.Integrable.fourier_fourier_apply`.  Hence the Fourier transform is an involution on
-even Schwartz functions, and in particular on radial ones.  That it maps radial Schwartz functions
-to radial ones is `Function.IsRadial.fourier`, since `⇑(𝓕 f) = 𝓕 ⇑f` holds by definition
-(`SchwartzMap.fourier_coe`).
+gives `𝓕 (𝓕 f) x = f (-x)`, TauCeti's `SchwartzMap.fourier_fourier_apply`.  Hence the Fourier
+transform is an involution on even Schwartz functions, and in particular on radial ones.  That it
+maps radial Schwartz functions to radial ones is `Function.IsRadial.fourier`, since
+`⇑(𝓕 f) = 𝓕 ⇑f` holds by definition (`SchwartzMap.fourier_coe`).
 
 ## Main statements
 
-* `SchwartzMap.fourier_fourier_apply`: `𝓕 (𝓕 f) x = f (-x)`.
 * `SchwartzMap.fourier_fourier_of_even`: `𝓕 (𝓕 f) = f` for even `f`.
 * `SchwartzMap.fourier_fourier_of_isRadial`: `𝓕 (𝓕 f) = f` for radial `f`.
 -/
@@ -36,13 +34,7 @@ namespace SchwartzMap
 variable {V E : Type*} [NormedAddCommGroup V] [InnerProductSpace ℝ V] [FiniteDimensional ℝ V]
   [MeasurableSpace V] [BorelSpace V] [NormedAddCommGroup E] [NormedSpace ℂ E] [CompleteSpace E]
 
-/-- Applying the Fourier transform twice to a Schwartz function reflects it:
-`𝓕 (𝓕 f) x = f (-x)`. -/
-@[simp]
-theorem fourier_fourier_apply (f : 𝓢(V, E)) (x : V) : 𝓕 (𝓕 f) x = f (-x) := by
-  simpa only [fourier_coe] using
-    f.integrable.fourier_fourier_apply (fourier_coe f ▸ (𝓕 f).integrable) f.continuous.continuousAt
-
+/-- Check that `simp` applies `SchwartzMap.fourier_fourier_apply` twice. -/
 example (f : 𝓢(V, E)) (x : V) : 𝓕 (𝓕 (𝓕 (𝓕 f))) x = f x := by simp
 
 /-- The Fourier transform is an involution on even Schwartz functions. -/

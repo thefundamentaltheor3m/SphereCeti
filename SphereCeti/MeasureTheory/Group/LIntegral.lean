@@ -74,7 +74,7 @@ theorem exists_encard_mul_le_encard_inter_vadd_mul {S : Set G} (hS : S.Finite) {
   have hsupp : Function.support f ⊆ K := by
     intro a ha
     obtain ⟨s, hsS, hsQ⟩ : (S ∩ (a +ᵥ Q)).Nonempty :=
-      Set.nonempty_iff_ne_empty.mpr fun h ↦ ha (by simp [hf, h])
+      Set.ne_empty_iff_nonempty.mp fun h ↦ ha (by simp [hf, h])
     obtain ⟨q, hq, rfl⟩ := hsQ
     simpa using hSQK _ hsS q hq
   have hint : ∫⁻ a in K, f a ∂μ = S.encard * μ Q := by

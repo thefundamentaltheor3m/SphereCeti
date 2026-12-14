@@ -16,13 +16,15 @@ they leave `SphereCeti.lean` and `UPSTREAM.md` alone (see [AGENTS.md](AGENTS.md)
 The roadmap package uses:
 
 ```text
-Lean       leanprover/lean4:v4.36.0-rc2
-TauCeti    83769e442d55cda9d85b3927a93b286831c595ff
-Mathlib    1b1ccf4b088b32fa3f23f2de1127433254a81e1e
+Lean       leanprover/lean4:v4.37.0-rc1
+TauCeti    e0c9948c9a026d0ec4127fb1b9869c43aac2c83c
+Mathlib    9a422c5b432b4aff2bbb4f8c6a3dd49f0c778e52
 ```
 
 The Mathlib commit is not an independent choice: it is the resolved Mathlib revision in the pinned
-TauCeti manifest.  The committed `lake-manifest.json` is authoritative.
+TauCeti manifest.  The committed `lake-manifest.json` is authoritative.  This is the shared
+revision of [MIGRATION A1](MIGRATION.md#pr-a1--one-shared-dependency-revision), adopted on
+2026-12-14; the previous pin was TauCeti `83769e4` (Lean `v4.36.0-rc2`, Mathlib `1b1ccf4`).
 
 Every dependency update is atomic:
 
@@ -30,7 +32,9 @@ Every dependency update is atomic:
 2. update the TauCeti SHA;
 3. regenerate the manifest;
 4. record the resolved Mathlib SHA;
-5. build both `SphereCeti` and `SphereCetiRoadmap` libraries and run the compiled audit;
+5. build both `SphereCeti` and `SphereCetiRoadmap` libraries and run the compiled audit, then scan
+   for declarations that SphereCeti and the new snapshot both define (`lake build` and the audit
+   only see modules in SphereCeti's import closure);
 6. check required declarations and mathematical conventions as described below;
 7. synchronize the project configuration, publication toolchain, workflow and test fixtures,
    and validation/admission records listed in [CONTRIBUTING.md](CONTRIBUTING.md#pin-updates);
@@ -43,6 +47,12 @@ The pinned `Sphere-Packing-Lean` semantic baseline is
 statement-level model in `SphereCetiRoadmap/Pinned.lean`.  PR A2 deletes that model after the
 shared-revision migration of PR A1; no production theorem may depend on two competing packing
 implementations.
+
+**Declarations in TauCeti's namespace.**  About 107 public SphereCeti declarations, in 18 files,
+live in `TauCeti.*` namespaces, mostly theta, Laplace and q-expansion lemmas stated in their
+intended upstream form.  Each one can collide with a later TauCeti declaration of the same name,
+which `lake build` reports only once a module imports both.  Check them at every dependency update
+(step 5 above), and replace a local declaration by an import as soon as TauCeti supplies it.
 
 ### Declaration and convention checks
 
@@ -299,6 +309,17 @@ but the centered Gaussian is even and cannot by itself distinguish the two Fouri
 
 Do not define a second Fourier transform for the magic-function layer.
 
+**Dilation of Schwartz functions.**  SphereCeti uses TauCeti's `SchwartzMap.dilate`
+(`TauCeti/Analysis/Distribution/SchwartzSpace/Dilation.lean`).  For `c ≠ 0`, `f.dilate hc` is
+`x ↦ f (c • x)` (`SchwartzMap.dilate_apply`): the scalar multiplies the argument, so `c > 1`
+compresses the graph.  In dimension `d` its Fourier transform is
+`ξ ↦ |c ^ d|⁻¹ • 𝓕 f (c⁻¹ • ξ)` (`SchwartzMap.fourier_dilate_apply`, in
+`TauCeti/Analysis/Distribution/SchwartzSpace/Fourier.lean`).  Until the 2026-12-14 dependency update
+SphereCeti had its own `SchwartzMap.dilate hc f` with the opposite convention, `x ↦ f (c⁻¹ • x)`,
+and the arguments in the other order; it was deleted in favor of TauCeti's.  Stretching by `c > 0`,
+`x ↦ f (c⁻¹ • x)`, is therefore `f.dilate (inv_ne_zero hc.ne')`, with Fourier transform
+`ξ ↦ c ^ d • 𝓕 f (c • ξ)`.
+
 ## 11. Radial functions and squared-norm profiles
 
 Intrinsic radiality means factorization through `‖x‖`.  Keep
@@ -360,7 +381,10 @@ reality of `f` or `f̂`.  They are a lower-level entry point and do not change t
 an even `f`, reality of `f̂` follows from reality of `f` by `Function.Even.im_fourier_eq_zero`.
 
 The bound is normalized by the ratio `f(0)/f̂(0)` and the volume of the radius-`r/2` ball, in the
-same convention as the packing definition.
+same convention as the packing definition.  Dilating a certificate by `c > 0`
+(`Certificate.dilate`) stretches `f` to `x ↦ f (c⁻¹ • x)`, which is `f.dilate (inv_ne_zero hc.ne')`
+in TauCeti's convention (§10).  It scales the threshold `r`, a center separation, to `c * r`, and
+the ball radius `r/2` to `c * r / 2`; the bound is unchanged (`Certificate.bound_dilate`).
 
 Equality data are separate from the inequality certificate.  They include exact zero sets and,
 for a periodic finite pattern, the direct and Fourier structure-factor terms that must vanish.

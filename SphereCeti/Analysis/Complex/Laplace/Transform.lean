@@ -6,8 +6,9 @@ Authors: The Tau Ceti contributors, Bakhyt Momunov
 
 module
 
-public import TauCeti.Analysis.Complex.LaplaceTransform
+public import TauCeti.Analysis.LaplaceTransform.Truncated
 public import Mathlib.Analysis.InnerProductSpace.Calculus
+public import Mathlib.Analysis.Complex.LocallyUniformLimit
 
 /-!
 # Derivatives of truncated Laplace transforms
@@ -160,11 +161,10 @@ theorem iteratedDeriv_intervalIntegral_mul_cexp_neg_mul_real
     ring
 
 /-- Truncated Laplace transforms with a real parameter are smooth for any complex coefficient. -/
-theorem contDiff_intervalIntegral_mul_cexp_neg_mul_real
-    (hf : IntervalIntegrable f volume a b) (c : ℂ) :
+theorem contDiff_intervalIntegral_mul_cexp_neg_mul_real (c : ℂ) :
     ContDiff ℝ ∞ (fun r : ℝ ↦ ∫ t in a..b, f t * cexp (-(c * (r : ℂ)) * t)) := by
   have h : ContDiff ℂ ∞ (fun z : ℂ ↦ ∫ t in a..b, f t * cexp (-z * t)) :=
-    (differentiable_intervalIntegral_mul_cexp_neg_mul hf).contDiff
+    (differentiable_intervalIntegral_mul_cexp_neg_mul (f := f) (a := a) (b := b)).contDiff
   exact (h.restrict_scalars ℝ).comp (contDiff_const.mul Complex.ofRealCLM.contDiff)
 
 /-- The first derivative of the profile on `(0, 1]` in the sphere-packing normalization. -/
@@ -193,22 +193,19 @@ theorem iteratedDeriv_integral_Ioc_mul_cexp_neg_pi_mul
     iteratedDeriv_intervalIntegral_mul_cexp_neg_mul_real hi (Real.pi : ℂ) n r
 
 /-- The bounded-interval magic-function profile is smooth on all of `ℝ`, including `r = 0`. -/
-theorem contDiff_integral_Ioc_mul_cexp_neg_pi_mul (hf : IntegrableOn f (Ioc 0 1)) :
+theorem contDiff_integral_Ioc_mul_cexp_neg_pi_mul :
     ContDiff ℝ ∞ (fun r : ℝ ↦ ∫ t in Ioc (0 : ℝ) 1,
       f t * cexp (-(Real.pi : ℂ) * (r : ℂ) * t)) := by
-  have hi := (intervalIntegrable_iff_integrableOn_Ioc_of_le (a := 0) (b := 1)
-    zero_le_one).mpr hf
   simpa only [intervalIntegral.integral_of_le zero_le_one, neg_mul] using
-    contDiff_intervalIntegral_mul_cexp_neg_mul_real hi (Real.pi : ℂ)
+    contDiff_intervalIntegral_mul_cexp_neg_mul_real (f := f) (a := 0) (b := 1) (Real.pi : ℂ)
 
 /-- Substituting squared norm into a bounded-interval magic-function profile gives a smooth
 function on a real inner product space, including at the origin. -/
 theorem contDiff_integral_Ioc_mul_cexp_neg_pi_mul_norm_sq
-    {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
-    (hf : IntegrableOn f (Ioc 0 1)) :
+    {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] :
     ContDiff ℝ ∞ (fun x : E ↦ ∫ t in Ioc (0 : ℝ) 1,
       f t * cexp (-(Real.pi : ℂ) * (‖x‖ ^ 2 : ℝ) * t)) :=
-  (contDiff_integral_Ioc_mul_cexp_neg_pi_mul hf).comp (contDiff_norm_sq ℝ)
+  (contDiff_integral_Ioc_mul_cexp_neg_pi_mul (f := f)).comp (contDiff_norm_sq ℝ)
 
 /-! ## Vertical segments -/
 

@@ -7,8 +7,8 @@ Authors: SphereCeti contributors
 module
 
 public import Mathlib.Analysis.InnerProductSpace.PiL2
-public import SphereCeti.Analysis.Distribution.SchwartzSpace.Dilation
 public import SphereCeti.Analysis.Distribution.SchwartzSpace.Fourier.Positivity
+public import TauCeti.Analysis.Distribution.SchwartzSpace.Fourier
 
 /-!
 # Cohn–Elkies certificates
@@ -24,10 +24,11 @@ The value `f(0)` of a certificate, and hence its density bound, is positive, by 
 positivity `SchwartzMap.re_apply_zero_pos_of_fourier_nonneg`.
 
 Certificates transport along linear isometries `A` of `ℝ^d`, as `f ∘ A`, and along dilations by
-`c > 0`, as `x ↦ f (c⁻¹ • x)` with radius `c * r`.  The Fourier transform of the dilation is
-`y ↦ c ^ d • f̂ (c • y)`, so both transports leave the density bound unchanged, as does
-multiplication by `t > 0`.  Every certificate has a normalized counterpart: a certificate with
-`f(0) = f̂(0) = 1` and the same density bound, possibly of another radius.
+`c > 0`, as `x ↦ f (c⁻¹ • x)` with radius `c * r`.  In TauCeti's convention, where
+`SchwartzMap.dilate f hc` is `x ↦ f (c • x)`, this is `f.dilate (inv_ne_zero hc.ne')`.  The Fourier
+transform of the dilation is `y ↦ c ^ d • f̂ (c • y)`, so both transports leave the density bound
+unchanged, as does multiplication by `t > 0`.  Every certificate has a normalized counterpart: a
+certificate with `f(0) = f̂(0) = 1` and the same density bound, possibly of another radius.
 
 ## Main definitions
 
@@ -150,10 +151,11 @@ theorem bound_compLinearIsometryEquiv (C : Certificate d r)
     fourier_compLinearIsometryEquiv_f_apply, map_zero]
 
 /-- The dilation of a certificate by `c > 0`: the function `x ↦ f (c⁻¹ • x)`, a certificate of
-radius `c * r`. -/
+radius `c * r`.  In TauCeti's convention (`SchwartzMap.dilate_apply`) this is the dilation of `f`
+by `c⁻¹`. -/
 noncomputable def dilate (C : Certificate d r) {c : ℝ} (hc : 0 < c) : Certificate d (c * r) where
   radius_pos := mul_pos hc C.radius_pos
-  f := SchwartzMap.dilate hc.ne' C.f
+  f := C.f.dilate (inv_ne_zero hc.ne')
   real_f x := by
     rw [SchwartzMap.dilate_apply]
     exact C.real_f (c⁻¹ • x)
@@ -165,15 +167,16 @@ noncomputable def dilate (C : Certificate d r) {c : ℝ} (hc : 0 < c) : Certific
     rw [norm_smul, Real.norm_of_nonneg (inv_nonneg.mpr hc.le), le_inv_mul_iff₀ hc]
     exact hx
   fourier_nonneg x := by
-    rw [SchwartzMap.fourier_dilate_apply, Complex.smul_re, smul_eq_mul]
+    rw [SchwartzMap.fourier_dilate_apply, inv_inv, Complex.smul_re, smul_eq_mul]
     exact mul_nonneg (by positivity) (C.fourier_nonneg (c • x))
   fourier_zero_pos := by
     rw [SchwartzMap.fourier_dilate_apply, Complex.smul_re, smul_zero, smul_eq_mul]
     exact mul_pos (by positivity) C.fourier_zero_pos
 
-/-- The function of the dilated certificate is the dilation of `f`. -/
+/-- The function of the dilated certificate is the dilation of `f` by `c⁻¹`, in TauCeti's
+convention. -/
 theorem dilate_f (C : Certificate d r) {c : ℝ} (hc : 0 < c) :
-    (C.dilate hc).f = SchwartzMap.dilate hc.ne' C.f :=
+    (C.dilate hc).f = C.f.dilate (inv_ne_zero hc.ne') :=
   (rfl)
 
 /-- The dilated certificate is `x ↦ f (c⁻¹ • x)`. -/

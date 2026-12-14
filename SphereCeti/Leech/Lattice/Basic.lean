@@ -109,7 +109,7 @@ instance lattice_isZLattice : IsZLattice ℝ lattice where
     rw [eq_top_iff, ← (EuclideanSpace.basisFun (Fin 24) ℝ).toBasis.span_eq, Submodule.span_le]
     rintro _ ⟨i, rfl⟩
     have hi := hmem (Pi.single i 1) (by
-      rw [TauCeti.leechLattice.isLattice.span_eq_top]; exact Submodule.mem_top)
+      rw [TauCeti.leechLattice.isFullLattice.span_eq_top]; exact Submodule.mem_top)
     have heq : (EuclideanSpace.basisFun (Fin 24) ℝ).toBasis i =
         Real.sqrt 2 • embedding (Pi.single i 1) := by
       ext j

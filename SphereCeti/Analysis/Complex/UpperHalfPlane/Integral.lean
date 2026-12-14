@@ -243,7 +243,7 @@ theorem exists_norm_le_exp_mul_Ici {F : ℂ → ℂ} {a : ℝ} (hF : ContinuousO
       (hF.comp (by fun_prop) fun t ht ↦ by simpa using zero_lt_one.trans_le ht.1).norm.mul
         (by fun_prop)
   obtain ⟨M, hM, hMW⟩ :=
-    (hW.isBigO_principal_Ici one_pos (fun _ _ ↦ by simp) hcont).exists_nonneg
+    (hW.isBigO_principal_Ici (fun _ ↦ ⟨1, one_pos, fun _ _ ↦ by simp⟩) hcont).exists_nonneg
   refine ⟨M, hM, fun t ht ↦ ?_⟩
   have h := isBigOWith_principal.mp hMW t ht
   rw [norm_one, mul_one, Real.norm_of_nonneg (by positivity)] at h

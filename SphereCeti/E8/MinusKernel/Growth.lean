@@ -46,7 +46,7 @@ theorem isBigO_psiI : psiI =O[atImInfty] fun τ : ℍ ↦ Real.exp (2 * π * τ.
   have hfirst' : (fun τ : ℍ ↦ (H₃ τ + H₄ τ) * (H₂ τ)⁻¹ ^ 2)
       =O[atImInfty] fun τ : ℍ ↦ Real.exp (2 * π * τ.im) := by
     refine hfirst.congr_right fun τ ↦ ?_
-    rw [one_mul, ← Real.exp_nat_mul]
+    rw [one_mul, ← Real.exp_natCast_mul]
     congr 1
     ring
   have hsecond := ((tendsto_H₄_atImInfty.sub isZeroAtImInfty_H₂).isBigO_one ℝ).mul

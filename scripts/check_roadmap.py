@@ -10,9 +10,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 EXPECTED = {
-    "lean": "leanprover/lean4:v4.36.0-rc2",
-    "tauceti": "83769e442d55cda9d85b3927a93b286831c595ff",
-    "mathlib": "1b1ccf4b088b32fa3f23f2de1127433254a81e1e",
+    "lean": "leanprover/lean4:v4.37.0-rc1",
+    "tauceti": "e0c9948c9a026d0ec4127fb1b9869c43aac2c83c",
+    "mathlib": "9a422c5b432b4aff2bbb4f8c6a3dd49f0c778e52",
     "sphere_packing": "bad3de916074748eb88b7d1ee6dbf9494361ad17",
 }
 
@@ -69,8 +69,8 @@ require(packages.get("TauCeti", {}).get("inputRev") == EXPECTED["tauceti"],
         "TauCeti manifest inputRev is not the exact commit pin")
 require(packages.get("mathlib", {}).get("rev") == EXPECTED["mathlib"],
         "Mathlib manifest revision does not match the TauCeti snapshot")
-require(packages.get("Cli", {}).get("inputRev") == "v4.36.0-rc2",
-        "Lean CLI dependency is not on the v4.36.0-rc2 release line")
+require(packages.get("Cli", {}).get("inputRev") == "v4.37.0-rc1",
+        "Lean CLI dependency is not on the v4.37.0-rc1 release line")
 
 readme = (ROOT / "README.md").read_text()
 provenance = (ROOT / "PROVENANCE.md").read_text()

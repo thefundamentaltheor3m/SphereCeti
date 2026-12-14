@@ -8,18 +8,19 @@ adapted.  It is a record of provenance, not an instruction to copy an entire bra
 ### SphereCeti toolchain
 
 ```text
-leanprover/lean4:v4.36.0-rc2
+leanprover/lean4:v4.37.0-rc1
 ```
 
 ### TauCeti
 
 ```text
 repository  https://github.com/TauCetiProject/TauCeti
-commit      83769e442d55cda9d85b3927a93b286831c595ff
+commit      e0c9948c9a026d0ec4127fb1b9869c43aac2c83c
 ```
 
 The commit is the complete sibling-library snapshot imported by SphereCeti.  It is not described as
-a contour-integration release or a sphere-packing release.
+a contour-integration release or a sphere-packing release.  It is the shared revision of
+[MIGRATION A1](MIGRATION.md#pr-a1--one-shared-dependency-revision), adopted on 2026-12-14.
 
 ### Mathlib
 
@@ -27,11 +28,20 @@ The pinned TauCeti manifest resolves Mathlib to:
 
 ```text
 repository  https://github.com/leanprover-community/mathlib4
-commit      1b1ccf4b088b32fa3f23f2de1127433254a81e1e
+commit      9a422c5b432b4aff2bbb4f8c6a3dd49f0c778e52
 ```
 
 SphereCeti follows that resolved revision.  It does not independently request `master` or a release
 tag.
+
+### Previous pins
+
+| Adopted | Lean | TauCeti | Mathlib |
+|---|---|---|---|
+| 2026-11-10 | `v4.36.0-rc2` | `83769e442d55cda9d85b3927a93b286831c595ff` | `1b1ccf4b088b32fa3f23f2de1127433254a81e1e` |
+
+Paths and commits recorded below and in source notes for that pin stay as recorded: they describe
+the snapshot from which material was taken.
 
 ### Sphere-Packing semantic baseline
 
@@ -54,8 +64,12 @@ necessary before replacing `Pinned.lean` with imports.
 Observed again on 2026-12-14: production `main` is
 [`9cc76ab7daf2fb673bdd8b27802f570042aaa890`](https://github.com/thefundamentaltheor3m/Sphere-Packing-Lean/blob/9cc76ab7daf2fb673bdd8b27802f570042aaa890/lean-toolchain),
 dated 2026-12-12, on Lean `v4.37.0-rc1` with Mathlib `31ce06eaadf4a200c0e1407c5f10953cf606b8f8`,
-newer than this package's pin.  MIGRATION A1 therefore moves both projects to one shared revision
-instead of moving production to `v4.36.0-rc2`.
+newer than this package's pin at the time.  MIGRATION A1 therefore moves both projects to one shared
+revision instead of moving production to `v4.36.0-rc2`.  SphereCeti adopted that revision on
+2026-12-14 (A1, step 3).  Production resolves the same graph once its Mathlib requirement names the
+commit `9a422c5b432b4aff2bbb4f8c6a3dd49f0c778e52` instead of the tag `v4.37.0-rc1` and its TauCeti
+requirement names `e0c9948c9a026d0ec4127fb1b9869c43aac2c83c` (A1, step 2); it then builds without
+code changes.
 
 ## 2. Pinned TauCeti modules used directly
 
@@ -105,7 +119,7 @@ TauCeti/Algebra/Module/ZLattice/RationalModel.lean
 TauCeti/Algebra/Module/ZLattice/RealModel.lean
 TauCeti/Algebra/Module/ZLattice/ModelShell.lean
 TauCeti/Analysis/Distribution/SchwartzSpace/ZLattice.lean
-TauCeti/Analysis/Fourier/PoissonSummation.lean
+TauCeti/Analysis/Fourier/Poisson/Lattice.lean
 TauCeti/NumberTheory/ModularForms/ThetaSeries/Basic.lean
 TauCeti/NumberTheory/ModularForms/ThetaSeries/QExpansion.lean
 TauCeti/NumberTheory/ModularForms/ThetaSeries/Inversion.lean
@@ -119,7 +133,8 @@ TauCeti/NumberTheory/ModularForms/ThetaSeries/Leech.lean
 These supply `ZLattice.dual`, the real predicates `ZLattice.IsIntegral`, `ZLattice.IsEven`, and
 `ZLattice.IsUnimodular`, shells and representation numbers, the summability of Schwartz functions over a lattice and its
 dual, Poisson summation
-`SchwartzMap.tsum_eq_tsum_dual_fourier`, and the theta series `ZLattice.thetaSeries` with its
+`SchwartzMap.tsum_eq_tsum_dual_fourier` (in `TauCeti/Analysis/Fourier/PoissonSummation.lean` at
+`83769e4`; moved by TauCeti `e7840f3`, #47566), and the theta series `ZLattice.thetaSeries` with its
 q-expansion, the `S`-transformation `ZLattice.thetaSeries_S_smul`, the level-one theta form
 `ZLattice.thetaForm`, the rank-8 and rank-24 identities, and the representation numbers
 `representationNumber_typeE₈RootLattice_two_mul` and `representationNumber_leechLattice_two_mul`
@@ -162,6 +177,21 @@ TauCeti/Analysis/Complex/UpperHalfPlane/ResToImagAxis.lean
 TauCeti/Analysis/Fourier/Continuous.lean
 ```
 
+### Schwartz dilation, Fourier inversion, and theta translation
+
+Used directly since the 2026-12-14 update, in place of SphereCeti's former copies:
+
+```text
+TauCeti/Analysis/Distribution/SchwartzSpace/Dilation.lean
+TauCeti/Analysis/Distribution/SchwartzSpace/Fourier.lean
+TauCeti/NumberTheory/ModularForms/JacobiTheta/TwoVariable.lean
+```
+
+These supply `SchwartzMap.dilate` with `SchwartzMap.dilate_apply` and
+`SchwartzMap.fourier_dilate_apply` (for the scale convention see
+[CONVENTIONS §10](CONVENTIONS.md#10-fourier-transform)), `SchwartzMap.fourier_fourier_apply`, and
+`TauCeti.jacobiTheta₂_add_one_right`.
+
 ### Modular forms and q-expansions
 
 Used directly or targeted:
@@ -173,12 +203,14 @@ TauCeti/NumberTheory/ModularForms/QExpansion/Basic.lean
 TauCeti/NumberTheory/ModularForms/QExpansion/BigO.lean
 TauCeti/NumberTheory/ModularForms/QExpansion/Order.lean
 TauCeti/NumberTheory/ModularForms/SturmBound.lean
-TauCeti/NumberTheory/ModularForms/LevelOne/GradedRing.lean
 ```
 
-`LevelOne/GradedRing.lean` supplies `TauCeti.ModularForm.mvPolynomialEquivModularForms`, the
-isomorphism between `ℂ[E₄, E₆]` and the level-one modular forms, for the theta identities of ranks 8
-and 24 once the theta series is a modular form.
+The isomorphism between `ℂ[E₄, E₆]` and the level-one modular forms, for the theta identities of
+ranks 8 and 24 once the theta series is a modular form, is Mathlib's `ModularForm.mvPolynomialEquiv`
+in `Mathlib/NumberTheory/ModularForms/LevelOne/GradedRing.lean`.  At `83769e4` it was
+`TauCeti.ModularForm.mvPolynomialEquivModularForms` in
+`TauCeti/NumberTheory/ModularForms/LevelOne/GradedRing.lean`; TauCeti `7fc30d9` (#45095) deleted
+that file in favor of Mathlib's.
 
 SphereCeti keeps dimension-specific E8 and Leech modular forms in the sphere-packing production
 repository.  The TauCeti material supplies the general results on restriction, transformation,
