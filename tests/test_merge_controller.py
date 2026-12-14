@@ -734,10 +734,10 @@ class WorkflowTests(unittest.TestCase):
         installed=(ROOT/WORKFLOW).read_bytes()
         self.assertEqual(installed,(ROOT/'tools/ci/merge-controller.yml').read_bytes())
         text=installed.decode()
-        # Activated for manual runs: write permissions and the controller selected; the schedule stays
-        # commented out until the live race probe has proven GitHub's refusal (activation.md).
+        # Fully activated: write permissions, the controller selected, and the hourly schedule, added
+        # after the live race probe proved GitHub's refusal (activation.md).
         self.assertIn('permissions:\n  contents: write\n  pull-requests: write\n  actions: write\n  issues: write\nconcurrency:',text)
-        self.assertNotRegex(text,r'(?m)^\s+schedule:')  # Scheduled runs stay commented out.
+        self.assertIn("  schedule:\n    - cron: '17 * * * *'\n",text)  # Hourly sweep.
         self.assertIn('  workflow_dispatch:\n',text)
         self.assertIn("if: github.ref == 'refs/heads/main'",text)
         self.assertIn('ref: ${{ github.sha }}\n          persist-credentials: false',text)
