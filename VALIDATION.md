@@ -1,6 +1,6 @@
 # Validation status
 
-On the pinned Lean 4.36.0-rc2 toolchain, `lake exe cache get` followed by `lake build` elaborates
+On the pinned Lean 4.37.0-rc1 toolchain, `lake exe cache get` followed by `lake build` elaborates
 every target signature locally; the only warnings are the intentional `sorry` markers in the
 target-signature files. CI runs the same elaboration and audit checks.
 
@@ -30,8 +30,8 @@ weaken them merely to satisfy the parser or typechecker.
 ## Compiled admission policy
 
 The separate `SphereCetiRoadmap` library contains the target modules; the `SphereCeti` library
-remains admission-free. The integration audit inventories 617 compiled declarations (86 in
-`Pinned`, 531 in `Suggested`), including 356 with transitive `sorryAx` dependencies, and no lint
+remains admission-free. The integration audit inventories 622 compiled declarations (86 in
+`Pinned`, 536 in `Suggested`), including 356 with transitive `sorryAx` dependencies, and no lint
 findings. The 272 textual `sorry` commands above are a different count: generated declarations
 and dependents also enter the compiled admission ledger.
 
@@ -145,6 +145,40 @@ the existing per-module reasons.
   and is left to a library PR.  A sorry-free `example` checks that the three steps give
   `Leech.rootless_even_unimodular_rank_twentyFour_unique`, whose statement is unchanged: 272
   textual `sorry` commands, 617 declarations, 356 admissions.
+
+## Dependency update of 2026-12-14
+
+The pin moves from TauCeti `83769e4` (Lean `v4.36.0-rc2`, Mathlib `1b1ccf4`) to the shared revision
+TauCeti `e0c9948` (Lean `v4.37.0-rc1`, Mathlib `9a422c5`), MIGRATION A1, step 3.  It adds no
+targets and changes no target statement.  The only edits to the target files are the Poisson
+import of `Suggested.lean` (`TauCeti.Analysis.Fourier.Poisson.Lattice`) and the toolchain sentence
+of `Pinned.lean`'s module docstring.
+
+- The textual `sorry` count stays 272 and the ledger stays exactly 356 entries: the roadmap
+  declarations with a `sorryAx` dependency are the same set as before.
+- Compiled roadmap declarations go from 617 to 622 (86 `Pinned`, 536 `Suggested`).  The five new
+  ones are what the newer compiler generates for the `match` in
+  `MagicFunction.FourierSign.scalar`: two equation lemmas, two congruence equations and a
+  splitter.  None has a `sorryAx` dependency, so none is ledgered.
+- The library has 154 classified sources instead of 155 (`SchwartzSpace/Dilation.lean` is
+  deleted) and nine fewer compiled declarations.  Eleven are gone: the duplicates
+  `SchwartzMap.dilate`, `dilate_apply`, `fourier_dilate_apply`, `fourier_fourier_apply` and
+  `TauCeti.jacobiTheta₂_add_one_right`, all supplied by TauCeti now, four private proof auxiliaries
+  of the deleted `dilate`, and two generated `simp` auxiliaries in `Fourier/PoissonSummation.lean`.
+  Two generated auxiliaries are new.  The audit checks 2084 owned declarations, against 2088
+  before; the axioms of 34 generated proof auxiliaries change within `propext`,
+  `Classical.choice` and `Quot.sound`.
+- The audit's linter set loses `checkType`, which Batteries removed from its default set; the
+  policy must list that set exactly.
+
+Checked at the new pin: `lake build SphereCeti` and `lake build SphereCetiRoadmap` (no warnings
+other than the 272 intentional `sorry` markers), `python3 scripts/check_roadmap.py`,
+`lake env python3 scripts/check_modules.py` (154 modules), and
+`lake env python3 -I scripts/check_audits.py` (154 sources, 2084 owned declarations, 356 ledgered
+roadmap admissions).  A scan of every public SphereCeti name against the compiled Mathlib and
+TauCeti's full source tree finds no remaining duplicate apart from eight compiler-generated `eq_1`
+and `congr_simp` lemmas, which Lean accepts from several modules: a file importing every module
+involved elaborates.
 
 ## Plan: completion metrics
 

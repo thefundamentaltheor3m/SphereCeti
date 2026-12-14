@@ -93,16 +93,16 @@ SphereCeti follows TauCetiRoadmap's mathematical and library-design discipline, 
 
 | Component | Pin |
 |---|---|
-| Lean toolchain line | `leanprover/lean4:v4.36.0-rc2` |
-| TauCeti | `83769e442d55cda9d85b3927a93b286831c595ff` |
-| Exact Mathlib commit resolved by that TauCeti snapshot | `1b1ccf4b088b32fa3f23f2de1127433254a81e1e` |
+| Lean toolchain line | `leanprover/lean4:v4.37.0-rc1` |
+| TauCeti | `e0c9948c9a026d0ec4127fb1b9869c43aac2c83c` |
+| Exact Mathlib commit resolved by that TauCeti snapshot | `9a422c5b432b4aff2bbb4f8c6a3dd49f0c778e52` |
 | Sphere-Packing semantic baseline | `bad3de916074748eb88b7d1ee6dbf9494361ad17` |
 
-These pins stay in place until the shared-revision migration of
-[MIGRATION A1](MIGRATION.md#pr-a1--one-shared-dependency-revision).  Production is already on Lean
-`v4.37.0-rc1`, and the candidate shared revision is TauCeti `e0c9948` with Mathlib `9a422c5`.
+This is the shared revision of [MIGRATION A1](MIGRATION.md#pr-a1--one-shared-dependency-revision):
+production resolves the same Mathlib commit and the same commit of every shared package once its
+Mathlib requirement names `9a422c5` and its TauCeti requirement names `e0c9948` (A1, step 2).
 
-Here “the 4.36.0-rc2 Mathlib pin” means the **Lean/Mathlib release line** selected by the toolchain,
+Here “the 4.37.0-rc1 Mathlib pin” means the **Lean/Mathlib release line** selected by the toolchain,
 while source reproducibility is supplied by the exact Mathlib commit in `lake-manifest.json`.  We do
 not add an independent floating Mathlib requirement beside TauCeti: SphereCeti must use the same
 resolved Mathlib graph as its pinned TauCeti dependency.
@@ -120,11 +120,20 @@ second implementation.
 The committed `lake-manifest.json` records the entire resolved dependency graph from the TauCeti
 snapshot, not merely the user-facing TauCeti SHA.
 
-The pin above was adopted on 2026-11-10 after the [upstream audit](UPSTREAM.md#g-resync-watchlist)
-of the previous pin `271e1af` (Lean 4.36.0-rc1, Mathlib `2cabef9`).  It brings theta inversion,
-modularity, the rank-8/rank-24 identities, the real/rational lattice models, the rank-eight
-lattice classification, and the Leech kissing number into the dependency graph; the local targets
-they supply were replaced by imports and short specializations in the same update.
+The pin above was adopted on 2026-12-14, as step 3 of MIGRATION A1; the previous pin was TauCeti
+`83769e4` (Lean 4.36.0-rc2, Mathlib `1b1ccf4`).  The update repairs the API fallout of the newer
+graph and replaces SphereCeti's Schwartz dilation, Schwartz Fourier inversion, and one theta
+translation lemma by the TauCeti declarations of the same names (see
+[CONVENTIONS §10](CONVENTIONS.md#10-fourier-transform) for the dilation convention).  It adds no
+targets: the [post-migration results](UPSTREAM.md#post-migration-results-at-tauceti-e0c9948) that
+the new snapshot supplies become targets in a separate roadmap change.
+
+The pin `83769e4` was adopted on 2026-11-10 after the
+[upstream audit](UPSTREAM.md#g-resync-watchlist) of the pin before it, `271e1af` (Lean
+4.36.0-rc1, Mathlib `2cabef9`).  It brought theta inversion, modularity, the rank-8/rank-24
+identities, the real/rational lattice models, the rank-eight lattice classification, and the Leech
+kissing number into the dependency graph; the local targets they supply were replaced by imports
+and short specializations in the same update.
 
 ## Main theorems
 
@@ -348,9 +357,11 @@ than a local copy:
 
 #### Modular forms
 
-- the graded-ring isomorphism `TauCeti.ModularForm.mvPolynomialEquivModularForms` between
-  `ℂ[E₄, E₆]` and the level-one modular forms, which turns the theta identities of Layer 5 into
-  coefficient comparisons once the theta series is known to be a modular form.
+- the graded-ring isomorphism between `ℂ[E₄, E₆]` and the level-one modular forms, which turns the
+  theta identities of Layer 5 into coefficient comparisons once the theta series is known to be a
+  modular form.  In the pinned graph it is Mathlib's `ModularForm.mvPolynomialEquiv`; TauCeti's
+  former `TauCeti.ModularForm.mvPolynomialEquivModularForms` (at `83769e4`) was deleted as a
+  duplicate in TauCeti `7fc30d9` (#45095).
 
 #### Theta series, lattice models, and classification
 
@@ -366,8 +377,8 @@ SphereCeti's explicit basis and Gram matrix with their tensor-product coordinate
 that comparison is the bridge target `IntegralPresentation.ratModelIsometry`.
 
 The classification of rootless positive-definite even unimodular lattices of rank 24 is not at
-the pin, nor in later audited TauCeti snapshots (rechecked at `e0c9948` and `5d765cb` on
-2026-12-14).  A theta identity and a shell count do not prove that classification.
+the pin `e0c9948`, nor at `83769e4` or `5d765cb` (checked on 2026-12-14).  A theta identity and a
+shell count do not prove that classification.
 
 TauCeti's representation numbers of E8 and Leech, `r(2m) = 240 σ₃(m)` and
 `r(2m) = (65520/691)(σ₁₁(m) - τ(m))` for `m ≥ 1`
@@ -393,11 +404,12 @@ must still prove.
 
 #### At the shared revision (post-migration)
 
-The candidate shared revision TauCeti
+The shared revision TauCeti
 [`e0c9948`](https://github.com/TauCetiProject/TauCeti/tree/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c)
-of [MIGRATION A1](MIGRATION.md#pr-a1--one-shared-dependency-revision) adds the following results.
-They are not imported now and no compiled target depends on them; SphereCeti adopts them in the
-pin update of A1, step 3.  The
+of [MIGRATION A1](MIGRATION.md#pr-a1--one-shared-dependency-revision), the pin since 2026-12-14,
+adds the following results to those of `83769e4`.  They are in the dependency graph, but the pin
+update of A1, step 3 imported none of them, and no compiled target depends on them yet; a separate
+roadmap change imports them and states the post-migration targets.  The
 [watchlist](UPSTREAM.md#post-migration-results-at-tauceti-e0c9948) records how each is used.
 
 - **Unit-ball volumes** `TauCeti.unitBallVolume_eight` and `TauCeti.unitBallVolume_twentyFour`,
@@ -437,7 +449,7 @@ pin update of A1, step 3.  The
 - **The general rank-24 representation formula**
   `ZLattice.IsEven.representationNumber_two_mul_of_finrank_eq_twenty_four`
   ([RankTwentyFour.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/NumberTheory/ModularForms/ThetaSeries/RankTwentyFour.lean#L180-L194)),
-  unchanged from the pin, where it is already available.
+  unchanged since `83769e4`, where it was already available.
 - **Rootless gluing**
   `TauCeti.BinaryGolay.vectorsOfNorm_two_ofIsotropicSubgroup_constructionBLattice_eq_empty_iff`:
   among the isotropic subgroups of order two of the discriminant group of the Golay Construction B
@@ -557,8 +569,9 @@ differentiability, and algebraic closure properties.
 **Goal:** put production `Sphere-Packing-Lean/main` and SphereCeti on one exactly pinned TauCeti
 revision with one resolved Mathlib, with no mathematical redesign in the same PR, and then replace
 the compatibility model by direct imports.  The frozen semantic baseline uses `v4.32.0`; production
-`main` is already on `v4.37.0-rc1`, ahead of SphereCeti's current pin.  The candidate revisions and
-the order of the steps are in [MIGRATION A1/A2](MIGRATION.md#pr-a1--one-shared-dependency-revision);
+`main` is on `v4.37.0-rc1`, and SphereCeti's pin is the shared revision TauCeti `e0c9948` (A1,
+step 3, 2026-12-14).  The revisions and the order of the steps are in
+[MIGRATION A1/A2](MIGRATION.md#pr-a1--one-shared-dependency-revision);
 any later roadmap resync updates the pins listed above atomically.
 
 Deliverables:
@@ -1257,7 +1270,7 @@ The detailed sequence is in [`MIGRATION.md`](MIGRATION.md). Every SphereCeti pro
 | `.github/workflows/ci.yml` | Static consistency check followed by Lean elaboration |
 | `lakefile.toml` | Exact TauCeti dependency |
 | `lake-manifest.json` | Full resolved pin set |
-| `lean-toolchain` | Lean `v4.36.0-rc2` |
+| `lean-toolchain` | Lean `v4.37.0-rc1` |
 
 # References
 
