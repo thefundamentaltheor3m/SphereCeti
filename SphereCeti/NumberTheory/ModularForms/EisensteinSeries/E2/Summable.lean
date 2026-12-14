@@ -38,7 +38,7 @@ theorem analyticAt_cuspFunction_E2 : AnalyticAt ℂ (cuspFunction 1 E2) 0 :=
 @[simp]
 theorem E2_qExpansion_coeff (m : ℕ) :
     (qExpansion 1 E2).coeff m = if m = 0 then 1 else -24 * (σ 1 m : ℂ) :=
-  (TauCeti.UpperHalfPlane.qExpansion_coeff_unique
+  (_root_.UpperHalfPlane.qExpansion_coeff_unique
     (c := fun m ↦ if m = 0 then 1 else -24 * (σ 1 m : ℂ)) one_pos analyticAt_cuspFunction_E2
     (fun τ ↦ by simpa only [Function.Periodic.qParam, Complex.ofReal_one, div_one]
       using hasSum_qExpansion_E2 (z := τ)) m).symm

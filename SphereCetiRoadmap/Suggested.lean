@@ -19,7 +19,7 @@ public import TauCeti.Algebra.Module.ZLattice.Shell
 public import TauCeti.Analysis.Complex.UpperHalfPlane.ResToImagAxis
 public import TauCeti.Analysis.Distribution.SchwartzSpace.ZLattice
 public import TauCeti.Analysis.Fourier.Continuous
-public import TauCeti.Analysis.Fourier.PoissonSummation
+public import TauCeti.Analysis.Fourier.Poisson.Lattice
 public import TauCeti.InformationTheory.Coding.Binary.Golay.Basic
 public import TauCeti.InformationTheory.Coding.Equivalence
 public import TauCeti.LinearAlgebra.IntegralLattice.Even

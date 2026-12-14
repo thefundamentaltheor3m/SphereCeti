@@ -216,7 +216,7 @@ theorem tendsto_Θ₃_atImInfty : Tendsto Θ₃ atImInfty (𝓝 1) := by
 /-- `Θ₄ τ → 1` as `im τ → ∞`. -/
 theorem tendsto_Θ₄_atImInfty : Tendsto Θ₄ atImInfty (𝓝 1) := by
   have h : Tendsto (fun τ : ℍ ↦ (1 : ℝ) +ᵥ τ) atImInfty atImInfty := by
-    simpa only [TauCeti.Matrix.GeneralLinearGroup.upperRightHom_smul] using
+    simpa only [_root_.UpperHalfPlane.upperRightHom_smul] using
       UpperHalfPlane.tendsto_smul_atImInfty (g := Matrix.GeneralLinearGroup.upperRightHom (1 : ℝ))
         (by simp [Matrix.GeneralLinearGroup.upperRightHom_apply])
   simpa [Function.comp_def, Θ₃_one_vadd] using tendsto_Θ₃_atImInfty.comp h

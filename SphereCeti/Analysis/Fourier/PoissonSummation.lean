@@ -7,7 +7,7 @@ Authors: SphereCeti contributors
 module
 
 import Mathlib.Analysis.InnerProductSpace.PiL2
-public import TauCeti.Analysis.Fourier.PoissonSummation
+public import TauCeti.Analysis.Fourier.Poisson.Lattice
 import Mathlib.Analysis.SpecialFunctions.Gaussian.FourierTransform
 import TauCeti.Analysis.Distribution.SchwartzSpace.Gaussian
 
@@ -38,7 +38,7 @@ at the origin survive, and it becomes `𝓕 f 0 = covol(Λ) * f 0`.
 ## Sources
 
 The proof specializes TauCeti's Poisson summation `SchwartzMap.tsum_eq_tsum_dual_fourier`
-(`TauCeti/Analysis/Fourier/PoissonSummation.lean`) to the Schwartz Gaussian
+(`TauCeti/Analysis/Fourier/Poisson/Lattice.lean`) to the Schwartz Gaussian
 `SchwartzMap.gaussian` (`TauCeti/Analysis/Distribution/SchwartzSpace/Gaussian.lean`) at the
 origin, using Mathlib's `fourier_gaussian_innerProductSpace` for its Fourier transform.
 `SchwartzMap.fourier_apply_zero_eq_covolume_mul` specializes the same TauCeti theorem at the
