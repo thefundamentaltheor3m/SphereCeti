@@ -299,6 +299,17 @@ but the centered Gaussian is even and cannot by itself distinguish the two Fouri
 
 Do not define a second Fourier transform for the magic-function layer.
 
+**Dilation of Schwartz functions.**  SphereCeti uses TauCeti's `SchwartzMap.dilate`
+(`TauCeti/Analysis/Distribution/SchwartzSpace/Dilation.lean`).  For `c ≠ 0`, `f.dilate hc` is
+`x ↦ f (c • x)` (`SchwartzMap.dilate_apply`): the scalar multiplies the argument, so `c > 1`
+compresses the graph.  In dimension `d` its Fourier transform is
+`ξ ↦ |c ^ d|⁻¹ • 𝓕 f (c⁻¹ • ξ)` (`SchwartzMap.fourier_dilate_apply`, in
+`TauCeti/Analysis/Distribution/SchwartzSpace/Fourier.lean`).  Until the 2026-12-14 dependency update
+SphereCeti had its own `SchwartzMap.dilate hc f` with the opposite convention, `x ↦ f (c⁻¹ • x)`,
+and the arguments in the other order; it was deleted in favor of TauCeti's.  Stretching by `c > 0`,
+`x ↦ f (c⁻¹ • x)`, is therefore `f.dilate (inv_ne_zero hc.ne')`, with Fourier transform
+`ξ ↦ c ^ d • 𝓕 f (c • ξ)`.
+
 ## 11. Radial functions and squared-norm profiles
 
 Intrinsic radiality means factorization through `‖x‖`.  Keep
@@ -360,7 +371,10 @@ reality of `f` or `f̂`.  They are a lower-level entry point and do not change t
 an even `f`, reality of `f̂` follows from reality of `f` by `Function.Even.im_fourier_eq_zero`.
 
 The bound is normalized by the ratio `f(0)/f̂(0)` and the volume of the radius-`r/2` ball, in the
-same convention as the packing definition.
+same convention as the packing definition.  Dilating a certificate by `c > 0`
+(`Certificate.dilate`) stretches `f` to `x ↦ f (c⁻¹ • x)`, which is `f.dilate (inv_ne_zero hc.ne')`
+in TauCeti's convention (§10).  It scales the threshold `r`, a center separation, to `c * r`, and
+the ball radius `r/2` to `c * r / 2`; the bound is unchanged (`Certificate.bound_dilate`).
 
 Equality data are separate from the inequality certificate.  They include exact zero sets and,
 for a periodic finite pattern, the direct and Fourier structure-factor terms that must vanish.
