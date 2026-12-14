@@ -19,7 +19,7 @@ proof bodies, and docstrings. It returns structured findings rather than parsing
 The approved Python caller owns inventory and exception policy. No candidate helper is imported.
 -/
 
-open Lean Meta Batteries.Tactic.Lint
+open Lean Meta Batteries.Linter
 
 structure Source where
   name : String
