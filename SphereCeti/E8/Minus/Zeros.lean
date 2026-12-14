@@ -6,20 +6,41 @@ Authors: Bakhyt Momunov
 
 module
 
-public import SphereCeti.E8.MinusLaplace
-public import SphereCeti.E8.MinusKernel.Signs
+public import SphereCeti.E8.Minus.Laplace
+
+import SphereCeti.E8.MinusKernel.Signs
 
 /-!
 # Strict signs and the zero set of the E8 minus profile above squared radius two
 
-The Laplace cofactor is strictly positive and real: its integrand is positive on the
-positive imaginary axis. Thus the minus profile is purely imaginary, has nonpositive
-imaginary part, and vanishes precisely at the even squared radii in `(2, ∞)`.
-These component results support the Layer 9 sign and zero targets; they do not assert
-the corresponding targets for the assembled auxiliary function or at squared radius two.
+For `r > 2` the E8 minus profile is `-4 i sin²(π r / 2)` times the Laplace cofactor
+`∫_{(0, ∞)} ψ_I(i t) exp(-π r t) dt` (`SphereCeti.E8.magicMinusProfile_eq_laplace`).  The cofactor
+is real and strictly positive, since `ψ_I` is positive on the imaginary axis
+(`SphereCeti.E8.psiI_pos_of_re_eq_zero`).  Thus the minus profile is purely imaginary, has
+nonpositive imaginary part, and vanishes exactly at the even squared radii `2n`, `n ≥ 2`.
 
-The proofs independently combine the library's Laplace representation and kernel signs.
-The analytic representation is Viazovska (2017), Section 5, equation (58).
+These are statements about the minus component alone, for `r > 2`; they say nothing about the
+assembled auxiliary function or about squared radius two.
+
+## Main definitions
+
+* `SphereCeti.E8.minusLaplaceCofactor`: the Laplace cofactor of the minus profile.
+
+## Main statements
+
+* `SphereCeti.E8.minusLaplaceCofactor_im`: the cofactor is real.
+* `SphereCeti.E8.minusLaplaceCofactor_re_pos`, `SphereCeti.E8.minusLaplaceCofactor_ne_zero`: for
+  `r > 2` the cofactor is positive, hence nonzero.
+* `SphereCeti.E8.magicMinusProfile_re_eq_zero`, `SphereCeti.E8.magicMinusProfile_im_eq`,
+  `SphereCeti.E8.magicMinusProfile_im_nonpos`, `SphereCeti.E8.magicMinusProfile_im_neg_iff`:
+  the profile is purely imaginary, with imaginary part `-4 sin²(π r / 2)` times the cofactor.
+* `SphereCeti.E8.magicMinusProfile_eq_zero_iff_sin`, `SphereCeti.E8.magicMinusProfile_eq_zero_iff`:
+  the zero set above squared radius two is `{2n | n ≥ 2}`.
+
+## References
+
+* M. Viazovska, *The sphere packing problem in dimension 8*, Annals of Mathematics 185 (2017),
+  991–1015, Section 4, equation (53): the Laplace representation of the minus component.
 -/
 
 public section
@@ -48,12 +69,14 @@ private theorem laplaceIntegrand_pos (r : ℝ) {t : ℝ} (ht : 0 < t) :
   exact mul_pos (psiI_pos_of_re_eq_zero ⟨t * I, hz⟩ (by simp))
     (by exact_mod_cast Real.exp_pos (-π * r * t))
 
-/-- The Laplace cofactor is real on its domain of absolute convergence. -/
-theorem minusLaplaceCofactor_im {r : ℝ} (hr : 2 < r) :
-    (minusLaplaceCofactor r).im = 0 := by
+/-- The Laplace cofactor is real.  Its integrand is real on `(0, ∞)`; where the integral does not
+converge, the cofactor is zero. -/
+theorem minusLaplaceCofactor_im (r : ℝ) : (minusLaplaceCofactor r).im = 0 := by
   rw [minusLaplaceCofactor_eq_integral]
-  change RCLike.im (K := ℂ) _ = 0
-  rw [← integral_im (integrableOn_psiIExt_mul_exp_Ioi hr)]
+  by_cases hint : IntegrableOn (fun t : ℝ ↦ psiIExt (t * I) * cexp (-((π : ℂ) * r) * t)) (Ioi 0)
+  swap
+  · rw [integral_undef hint, zero_im]
+  rw [← RCLike.im_to_complex, ← integral_im hint]
   apply integral_eq_zero_of_ae
   filter_upwards [ae_restrict_mem measurableSet_Ioi] with t ht
   exact (Complex.lt_def.mp (laplaceIntegrand_pos r ht)).2.symm
@@ -61,15 +84,13 @@ theorem minusLaplaceCofactor_im {r : ℝ} (hr : 2 < r) :
 /-- The real part of the Laplace cofactor is strictly positive. -/
 theorem minusLaplaceCofactor_re_pos {r : ℝ} (hr : 2 < r) :
     0 < (minusLaplaceCofactor r).re := by
-  rw [minusLaplaceCofactor_eq_integral]
-  change 0 < RCLike.re (K := ℂ) _
-  rw [← integral_re (integrableOn_psiIExt_mul_exp_Ioi hr)]
+  rw [minusLaplaceCofactor_eq_integral, ← RCLike.re_to_complex,
+    ← integral_re (integrableOn_psiIExt_mul_exp_Ioi hr)]
+  simp only [RCLike.re_to_complex]
   have hp : ∀ᵐ t : ℝ ∂volume.restrict (Ioi 0),
       0 < (psiIExt (t * I) * cexp (-((π : ℂ) * r) * t)).re := by
     filter_upwards [ae_restrict_mem measurableSet_Ioi] with t ht
     exact (Complex.lt_def.mp (laplaceIntegrand_pos r ht)).1
-  change 0 < ∫ t : ℝ in Ioi 0,
-    (psiIExt (t * I) * cexp (-((π : ℂ) * r) * t)).re
   rw [integral_pos_iff_support_of_nonneg_ae (hp.mono fun _ h ↦ h.le)
     (integrableOn_psiIExt_mul_exp_Ioi hr).re]
   have hs : Function.support (fun t : ℝ ↦
@@ -92,7 +113,7 @@ theorem magicMinusProfile_re_eq_zero {r : ℝ} (hr : 2 < r) :
     (magicMinusProfile r).re = 0 := by
   rw [magicMinusProfile_eq_laplace hr, ← minusLaplaceCofactor_eq_integral]
   generalize Real.sin (π * r / 2) = s
-  norm_num [mul_re, mul_im, pow_two, minusLaplaceCofactor_im hr]
+  norm_num [mul_re, mul_im, pow_two, minusLaplaceCofactor_im r]
 
 /-- The imaginary part is the negative sine square times the positive real cofactor. -/
 theorem magicMinusProfile_im_eq {r : ℝ} (hr : 2 < r) :

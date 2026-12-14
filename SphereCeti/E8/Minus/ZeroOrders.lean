@@ -6,24 +6,35 @@ Authors: Bakhyt Momunov
 
 module
 
-public import SphereCeti.E8.MinusZeros
-public import SphereCeti.Analysis.ExactZeroOrder.Sine
+public import SphereCeti.Analysis.ExactZeroOrder
+public import SphereCeti.E8.Minus.Zeros
+
+import SphereCeti.Analysis.ExactZeroOrder.Sine
 
 /-!
 # Exact double zeros of the E8 minus profile above the first shell
 
-Local domination by an integrable Laplace kernel at a smaller squared radius makes the
-Laplace cofactor continuous on `(2, ∞)`. Its strict positivity then preserves the exact
-double zeros of the squared sine factor at squared radii `2n`, `n ≥ 2`.
+For `r > 2` the E8 minus profile is `-4 i sin²(π r / 2)` times the Laplace cofactor
+`SphereCeti.E8.minusLaplaceCofactor r`.  Near a squared radius `r > 2`, the integrand at `r` is
+dominated by the integrable integrand at a smaller squared radius `s ∈ (2, r)`, so the cofactor is
+continuous on `(2, ∞)` (Mathlib's `continuousAt_of_dominated`).  Being nonzero there, it preserves
+the exact double zeros of `sin²(π r / 2)` at the squared radii `2n`, `n ≥ 2`, which come with
+quantitative quadratic lower bounds.
 
-This establishes the component multiplicity needed for the Layer 9 E8 shell analysis,
-with quantitative quadratic lower bounds. The first shell and the assembled auxiliary
-function require separate arguments.
+The zero orders are in the squared-norm variable `r`, not in the radius.  They concern the minus
+component alone; the first shell `r = 2` and the assembled auxiliary function need separate
+arguments.
 
-The proof is independently written from the convergent representation in Viazovska
-(2017), Section 5, equation (58), and Mathlib's dominated continuity theorem at
-`1b1ccf4b088b32fa3f23f2de1127433254a81e1e`,
-`Mathlib/MeasureTheory/Integral/Bochner/Basic.lean`.
+## Main statements
+
+* `SphereCeti.E8.continuousAt_minusLaplaceCofactor`: the cofactor is continuous on `(2, ∞)`.
+* `SphereCeti.E8.magicMinusProfile_hasExactZeroOrder`: every squared radius `2n`, `n ≥ 2`, is an
+  exact double zero of the minus profile.
+
+## References
+
+* M. Viazovska, *The sphere packing problem in dimension 8*, Annals of Mathematics 185 (2017),
+  991–1015, Section 4, equation (53): the Laplace representation of the minus component.
 -/
 
 public section

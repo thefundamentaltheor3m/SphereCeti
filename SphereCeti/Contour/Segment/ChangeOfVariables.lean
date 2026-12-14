@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 SphereCeti contributors. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: SphereCeti contributors
+Authors: SphereCeti contributors, Bakhyt Momunov
 -/
 
 module
@@ -33,6 +33,8 @@ whether or not they converge.
 
 * `SphereCeti.Contour.curveIntegral_segment_scalarOneForm`: the contour integral along `[a, b]` as
   an interval integral over the parametrisation `z(t) = a + t (b - a)`.
+* `SphereCeti.Contour.curveIntegral_horizontal_eq_interval`: along a horizontal segment
+  `[a + z₀, b + z₀]` with real `a`, `b`, the contour integral is `∫ x in a..b, g (x + z₀)`.
 * `SphereCeti.Contour.curveIntegral_segment_change_of_variables`: the substitution formula above.
 
 ## Provenance
@@ -41,6 +43,9 @@ The change-of-variables statement follows the `gauss2` branch of Sphere-Packing-
 `01f23eccf963c50250c9e48dd103e8cc88c36f85`, file
 `SpherePacking/Contour/MobiusInv/WedgeSetContour.lean`.  The proofs in this file were written
 independently of that source; no proof text is copied from it.
+`curveIntegral_horizontal_eq_interval` is by Bakhyt Momunov, from
+`SphereCeti/Contour/SegmentChangeOfVariables.lean` of `thefundamentaltheor3m/SphereCeti` at commit
+`a4cc3dc55679da5db7085b3ad487bfb037f9bcc8` (pull request #257).
 -/
 
 public section
@@ -58,6 +63,25 @@ theorem curveIntegral_segment_scalarOneForm (F : ℂ → ℂ) (a b : ℂ) :
   rw [curveIntegral_segment]
   refine intervalIntegral.integral_congr fun t _ ↦ ?_
   rw [scalarOneForm_apply, lineMap_apply_module', Complex.real_smul, add_comm]
+
+/-- The contour integral of `g` along the horizontal segment from `a + z₀` to `b + z₀`, for real
+`a` and `b`, is the oriented interval integral `∫ x in a..b, g (x + z₀)`. -/
+theorem curveIntegral_horizontal_eq_interval (g : ℂ → ℂ) (a b : ℝ) (z₀ : ℂ) :
+    (∫ᶜ z in Path.segment ((a : ℂ) + z₀) ((b : ℂ) + z₀), scalarOneForm g z) =
+      ∫ x in a..b, g (x + z₀) := by
+  rw [curveIntegral_segment_scalarOneForm]
+  -- Substitute `x = a + (b - a) t` in the interval integral over `[a, b]`.
+  have h := intervalIntegral.smul_integral_comp_add_mul
+    (fun x : ℝ ↦ g (x + z₀)) (a := 0) (b := 1) (b - a) a
+  simp only [mul_zero, add_zero, mul_one, add_sub_cancel] at h
+  rw [← h, Complex.real_smul, ← intervalIntegral.integral_const_mul]
+  refine intervalIntegral.integral_congr fun t _ ↦ ?_
+  have hp : (a : ℂ) + z₀ + t * ((b + z₀) - (a + z₀)) = ((a + (b - a) * t : ℝ) : ℂ) + z₀ := by
+    push_cast
+    ring
+  have hd : ((b : ℂ) + z₀) - (a + z₀) = ((b - a : ℝ) : ℂ) := by push_cast; ring
+  rw [hp, hd]
+  ring
 
 /-- Change of variables along a segment: if `f` is continuous on the segment from `a` to `b`, has
 derivative `f' z` at each interior point `z`, and `F z = f' z * G (f z)` there, then the contour

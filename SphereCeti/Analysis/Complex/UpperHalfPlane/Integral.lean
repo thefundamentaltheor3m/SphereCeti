@@ -29,6 +29,10 @@ ray: `‖F (t I)‖ ≤ M exp(a t)` for all `t ≥ 1` and one constant `M`.  Thr
 `‖F (-1 / (t I)) (t I) ^ k‖ ≤ M exp(-b / t)` on `(0, 1]`, which makes the inverted function
 integrable there.
 
+The decay hypothesis also controls `F` along every vertical line and horizontal segment:
+`t ↦ F (x + t I)` is integrable on `(a, ∞)` for every real `x` and every `a > 0`, and the integral
+of `F` along `[a, b] + i y` tends to zero as `y → ∞`.
+
 ## Main statements
 
 * `UpperHalfPlane.isBigO_mul_I_atTop_of_isBigO`: `F = O(exp(a Im τ))` at `i∞` restricts to
@@ -37,6 +41,10 @@ integrable there.
   `t ↦ F (t I) t ^ s` is integrable on `(a, ∞)`.
 * `UpperHalfPlane.integrableOn_mul_I_Ioi_of_isBigO`: for `0 < a` and `0 < c`,
   `t ↦ F (t I)` is integrable on `(a, ∞)`.
+* `UpperHalfPlane.integrableOn_add_mul_I_Ioi_of_isBigO`: for `0 < a` and `0 < c`,
+  `t ↦ F (x + t I)` is integrable on `(a, ∞)` for every real `x`.
+* `UpperHalfPlane.tendsto_intervalIntegral_add_mul_I_of_isBigO`: for `0 < c`,
+  `∫ x in a..b, F (x + y I) → 0` as `y → ∞`.
 * `UpperHalfPlane.integrableOn_norm_inv_mul_I_mul_rpow_Ioc_of_isBigO`: for `0 < c`,
   `t ↦ ‖F (i / t)‖ t ^ s` is integrable on `(0, 1]`.
 * `UpperHalfPlane.integrableOn_norm_neg_one_div_mul_I_mul_pow_mul_rpow_Ioc_of_isBigO`: for
@@ -66,6 +74,13 @@ is adapted from `thefundamentaltheor3m/Sphere-Packing-Lean` at commit
 (Sidharth Hariharan, Apache-2.0).  At that commit the same roles are played by
 `exists_bound_norm_ψS_resToImagAxis_exp_Ici_one` in `SpherePacking/MagicFunction/b/PsiBounds.lean`
 and by `exists_bound_norm_ψI'_z₅'` in the Schwartz file.
+
+`integrableOn_add_mul_I_Ioi_of_isBigO` and `tendsto_intervalIntegral_add_mul_I_of_isBigO` are
+adapted from `integrableOn_shift_mul_I_of_exp_decay` and `tendsto_horizontal_integral_of_exp_decay`
+in `SphereCeti/Contour/ExponentialDecay.lean` of `thefundamentaltheor3m/SphereCeti` at commit
+`a4cc3dc55679da5db7085b3ad487bfb037f9bcc8` (pull request #257, Bakhyt Momunov, Apache-2.0),
+written for the Laplace representation of the E8 minus component; the vertical rays there start
+at height one.
 -/
 
 public section
@@ -114,6 +129,43 @@ theorem integrableOn_mul_I_Ioi_of_isBigO {F : ℂ → ℂ} {a c : ℝ} (ha : 0 <
     (hO : (fun τ : ℍ ↦ F τ) =O[atImInfty] fun τ ↦ Real.exp (-c * τ.im)) :
     IntegrableOn (fun t : ℝ ↦ F (t * Complex.I)) (Set.Ioi a) := by
   simpa using integrableOn_mul_I_mul_rpow_Ioi_of_isBigO ha hc hF hO 0
+
+/-- A function `F : ℂ → ℂ` that is continuous on the upper half-plane and is `O(exp(-c Im τ))`
+at `i∞`, with `0 < c`, is integrable along the vertical line `t ↦ x + t I` on `(a, ∞)` for every
+real `x` and every `0 < a`. -/
+theorem integrableOn_add_mul_I_Ioi_of_isBigO {F : ℂ → ℂ} {a c : ℝ} (ha : 0 < a) (hc : 0 < c)
+    (hF : ContinuousOn F {z : ℂ | 0 < z.im})
+    (hO : (fun τ : ℍ ↦ F τ) =O[atImInfty] fun τ ↦ Real.exp (-c * τ.im)) (x : ℝ) :
+    IntegrableOn (fun t : ℝ ↦ F (x + t * Complex.I)) (Set.Ioi a) := by
+  -- The translate `z ↦ F (x + z)` satisfies the same hypotheses: translation by a real number
+  -- preserves the imaginary part, hence the filter `atImInfty`.
+  have ht : Tendsto (fun τ : ℍ ↦ x +ᵥ τ) atImInfty atImInfty := by
+    simpa [atImInfty, tendsto_comap_iff, Function.comp_def] using
+      (tendsto_comap : Tendsto im atImInfty atTop)
+  refine integrableOn_mul_I_Ioi_of_isBigO (F := fun z ↦ F (x + z)) ha hc
+    (hF.comp (by fun_prop) fun z (hz : 0 < z.im) ↦ by simpa using hz) ?_
+  simpa only [Function.comp_def, coe_vadd, vadd_im] using hO.comp_tendsto ht
+
+/-- If `F : ℂ → ℂ` is `O(exp(-c Im τ))` at `i∞`, with `0 < c`, then the integral of `F` along the
+horizontal segment `[a, b] + i y` tends to zero as `y → ∞`. -/
+theorem tendsto_intervalIntegral_add_mul_I_of_isBigO {F : ℂ → ℂ} {c : ℝ} (hc : 0 < c)
+    (hO : (fun τ : ℍ ↦ F τ) =O[atImInfty] fun τ ↦ Real.exp (-c * τ.im)) (a b : ℝ) :
+    Tendsto (fun y : ℝ ↦ ∫ x in a..b, F (x + y * Complex.I)) atTop (nhds 0) := by
+  obtain ⟨C, -, hbound⟩ := hO.exists_nonneg
+  obtain ⟨N, hN⟩ := (atImInfty_mem _).mp hbound.bound
+  -- Above height `max N 1` the integrand is bounded by `C exp(-c y)` on a segment of length
+  -- `|b - a|`.
+  have hlim : Tendsto (fun y : ℝ ↦ C * Real.exp (-c * y) * |b - a|) atTop (nhds 0) := by
+    simpa only [mul_zero, zero_mul, Function.comp_apply, id_eq] using
+      ((Real.tendsto_exp_atBot.comp
+        (tendsto_id.const_mul_atTop_of_neg (neg_lt_zero.mpr hc))).const_mul C).mul_const |b - a|
+  refine squeeze_zero_norm' ?_ hlim
+  filter_upwards [eventually_ge_atTop (max N 1)] with y hy
+  refine intervalIntegral.norm_integral_le_of_norm_le_const fun x _ ↦ ?_
+  have hpos : 0 < ((x : ℂ) + y * Complex.I).im := by
+    simpa using zero_lt_one.trans_le ((le_max_right N 1).trans hy)
+  simpa [Real.norm_of_nonneg (Real.exp_nonneg _)] using
+    hN ⟨x + y * Complex.I, hpos⟩ (by simpa using (le_max_left N 1).trans hy)
 
 /-- A function `F : ℂ → ℂ` that is continuous on the upper half-plane and is `O(exp(-c Im τ))`
 at `i∞`, with `0 < c`, has `t ↦ ‖F (i / t)‖ t ^ s` integrable on `(0, 1]` for every real `s`. -/
