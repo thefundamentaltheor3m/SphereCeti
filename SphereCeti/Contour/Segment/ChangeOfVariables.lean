@@ -11,6 +11,8 @@ public import Mathlib.Analysis.Calculus.Deriv.Comp
 public import Mathlib.MeasureTheory.Integral.CurveIntegral.Basic
 public import SphereCeti.Contour.ClosedOneForm
 
+import TauCeti.MeasureTheory.Integral.CurveIntegral.Line
+
 /-!
 # Change of variables along a segment
 
@@ -69,19 +71,13 @@ theorem curveIntegral_segment_scalarOneForm (F : ℂ → ℂ) (a b : ℂ) :
 theorem curveIntegral_horizontal_eq_interval (g : ℂ → ℂ) (a b : ℝ) (z₀ : ℂ) :
     (∫ᶜ z in Path.segment ((a : ℂ) + z₀) ((b : ℂ) + z₀), scalarOneForm g z) =
       ∫ x in a..b, g (x + z₀) := by
-  rw [curveIntegral_segment_scalarOneForm]
-  -- Substitute `x = a + (b - a) t` in the interval integral over `[a, b]`.
-  have h := intervalIntegral.smul_integral_comp_add_mul
-    (fun x : ℝ ↦ g (x + z₀)) (a := 0) (b := 1) (b - a) a
-  simp only [mul_zero, add_zero, mul_one, add_sub_cancel] at h
-  rw [← h, Complex.real_smul, ← intervalIntegral.integral_const_mul]
-  refine intervalIntegral.integral_congr fun t _ ↦ ?_
-  have hp : (a : ℂ) + z₀ + t * ((b + z₀) - (a + z₀)) = ((a + (b - a) * t : ℝ) : ℂ) + z₀ := by
-    push_cast
-    ring
-  have hd : ((b : ℂ) + z₀) - (a + z₀) = ((b - a : ℝ) : ℂ) := by push_cast; ring
-  rw [hp, hd]
-  ring
+  -- The segment lies on the real line through `z₀`, with direction `1`.
+  have h := TauCeti.curveIntegral_segment_line
+    (fun z ↦ (scalarOneForm g z).restrictScalars ℝ) z₀ 1 a b
+  -- Rewrite the endpoints by `rw`: they occur in the type of the path, where `simp` cannot.
+  rw [Complex.real_smul, Complex.real_smul, mul_one, mul_one, add_comm z₀, add_comm z₀] at h
+  simpa only [curveIntegral_restrictScalars, ContinuousLinearMap.coe_restrictScalars',
+    scalarOneForm_apply, Complex.real_smul, mul_one, add_comm z₀] using h
 
 /-- Change of variables along a segment: if `f` is continuous on the segment from `a` to `b`, has
 derivative `f' z` at each interior point `z`, and `F z = f' z * G (f z)` there, then the contour

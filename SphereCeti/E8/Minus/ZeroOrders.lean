@@ -9,7 +9,9 @@ module
 public import SphereCeti.Analysis.ExactZeroOrder
 public import SphereCeti.E8.Minus.Zeros
 
+import SphereCeti.Analysis.Complex.Laplace.Tail
 import SphereCeti.Analysis.ExactZeroOrder.Sine
+import SphereCeti.E8.MinusKernel.Holomorphic
 
 /-!
 # Exact double zeros of the E8 minus profile above the first shell
@@ -47,28 +49,19 @@ namespace SphereCeti.E8
 /-- The Laplace cofactor varies continuously strictly inside its convergence range. -/
 theorem continuousAt_minusLaplaceCofactor {r : ℝ} (hr : 2 < r) :
     ContinuousAt minusLaplaceCofactor r := by
-  let s : ℝ := (r + 2) / 2
-  have hs : 2 < s := by dsimp [s]; linarith
-  have hsr : s < r := by dsimp [s]; linarith
-  have hnear : ∀ᶠ x : ℝ in 𝓝 r, s < x := lt_mem_nhds hsr
-  have he : minusLaplaceCofactor = fun x : ℝ ↦
-      ∫ t : ℝ in Ioi 0, psiIExt (t * I) * cexp (-((π : ℂ) * x) * t) :=
-    funext minusLaplaceCofactor_eq_integral
-  rw [he]
-  refine continuousAt_of_dominated
-    (bound := fun t : ℝ ↦ ‖psiIExt (t * I) * cexp (-((π : ℂ) * s) * t)‖)
-    ?_ ?_ (integrableOn_psiIExt_mul_exp_Ioi hs).norm ?_
-  · filter_upwards [hnear] with x hx
-    exact (integrableOn_psiIExt_mul_exp_Ioi (hs.trans hx)).aestronglyMeasurable
-  · filter_upwards [hnear] with x hx
-    filter_upwards [ae_restrict_mem measurableSet_Ioi] with t ht
-    simp only [norm_mul, norm_exp, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im,
-      Complex.neg_re, Complex.neg_im, mul_zero, sub_zero]
-    apply mul_le_mul_of_nonneg_left _ (norm_nonneg _)
-    apply Real.exp_le_exp.mpr
-    exact mul_le_mul_of_nonneg_right
-      (neg_le_neg (mul_le_mul_of_nonneg_left hx.le Real.pi_pos.le)) (le_of_lt ht)
-  · exact .of_forall fun t ↦ by fun_prop
+  -- The cofactor is a Laplace transform in `r`, and the integrable weight at any squared radius
+  -- `s ∈ (2, r)` makes it differentiable at `r`.
+  obtain ⟨s, hs, hsr⟩ := exists_between hr
+  have hf : AEStronglyMeasurable (fun t : ℝ ↦ psiIExt (t * I)) (volume.restrict (Ioi 0)) :=
+    (continuousOn_psiIExt.comp (s := Ioi 0) (by fun_prop) fun t (ht : 0 < t) ↦ by
+      simpa using ht).aestronglyMeasurable measurableSet_Ioi
+  have hw : IntegrableOn (fun t : ℝ ↦ ‖psiIExt (t * I)‖ * Real.exp (-(π * s) * t)) (Ioi 0) := by
+    simpa [IntegrableOn, norm_exp] using (integrableOn_psiIExt_mul_exp_Ioi hs).norm
+  have h := TauCeti.hasDerivAt_integral_Ioi_pow_mul_cexp_neg_mul_real hf hw (π : ℂ) 0
+    (r := r) (by simpa using mul_lt_mul_of_pos_left hsr Real.pi_pos)
+  simp only [pow_zero, one_mul] at h
+  rw [funext minusLaplaceCofactor_eq_integral]
+  exact h.continuousAt
 
 /-- Every later even shell is an exact double zero of the E8 minus profile.
 The argument is in the squared-norm variable, not the radius. -/
