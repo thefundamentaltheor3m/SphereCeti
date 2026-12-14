@@ -34,7 +34,7 @@ public section
 
 open Complex Filter Asymptotics MeasureTheory Set
 open UpperHalfPlane (atImInfty)
-open scoped Real UpperHalfPlane
+open scoped Real Topology UpperHalfPlane
 
 namespace SphereCeti.Contour
 
@@ -59,13 +59,20 @@ theorem horizontal_add_vertical_eq_vertical_of_exp_decay {F : ℂ → ℂ} {c y 
     (hO : (fun τ : ℍ ↦ F τ) =O[atImInfty] fun τ ↦ Real.exp (-c * τ.im)) (a b : ℝ) :
     (∫ x in a..b, F (x + y * I)) + I * ∫ t in Ioi y, F (b + t * I) =
       I * ∫ t in Ioi y, F (a + t * I) := by
-  -- The decay makes both vertical rays integrable and the horizontal integrals at height `t`
-  -- tend to zero as `t → ∞`, so the half-infinite rectangle above the segment contributes zero.
+  -- The decay makes both vertical rays integrable and `F` tend to zero as `Im z → ∞`, so the
+  -- horizontal integrals at height `t` tend to zero as `t → ∞` and the half-infinite rectangle
+  -- above the segment contributes zero.
+  have hexp : Tendsto (fun τ : ℍ ↦ Real.exp (-c * τ.im)) atImInfty (𝓝 0) :=
+    Real.tendsto_exp_atBot.comp (tendsto_comap.const_mul_atTop_of_neg (neg_lt_zero.mpr hc))
+  have hlim : Tendsto F (comap im atTop) (𝓝 0) := by
+    refine ((hO.trans_tendsto hexp).comp UpperHalfPlane.tendsto_comap_im_ofComplex).congr' ?_
+    filter_upwards [preimage_mem_comap (Ioi_mem_atTop 0)] with z hz
+    simp [UpperHalfPlane.ofComplex_apply_of_im_pos hz]
   have h := horizontal_add_vertical_eq_vertical_of_tendsto_top (f := F)
     (x₁ := a) (x₂ := b) (y := y) (s := ∅) countable_empty ?_ ?_
     (UpperHalfPlane.integrableOn_add_mul_I_Ioi_of_isBigO hy hc hF.continuousOn hO a)
     (UpperHalfPlane.integrableOn_add_mul_I_Ioi_of_isBigO hy hc hF.continuousOn hO b)
-    (UpperHalfPlane.tendsto_intervalIntegral_add_mul_I_of_isBigO hc hO a b)
+    (tendsto_integral_atTop_nhds_zero_of_tendsto_im_atTop_nhds_zero (hlim.mono_left inf_le_left))
   · simpa only [smul_eq_mul] using h
   · exact hF.continuousOn.mono fun z hz ↦ hy.trans_le hz.2
   · intro z hz
