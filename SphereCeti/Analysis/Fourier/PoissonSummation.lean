@@ -6,9 +6,7 @@ Authors: SphereCeti contributors
 
 module
 
-import Mathlib.Analysis.InnerProductSpace.PiL2
 public import TauCeti.Analysis.Fourier.PoissonSummation
-import Mathlib.Analysis.SpecialFunctions.Gaussian.FourierTransform
 import TauCeti.Analysis.Distribution.SchwartzSpace.Gaussian
 
 /-!
@@ -25,15 +23,21 @@ value at `τ = i` of the Jacobi theta transformation for the lattice theta serie
 
 If a Schwartz function `f` vanishes at the nonzero vectors of `Λ` and its Fourier transform
 vanishes at the nonzero vectors of `Λ^∨`, then in Poisson summation at the origin only the terms
-at the origin survive, and it becomes `𝓕 f 0 = covol(Λ) * f 0`.
+at the origin survive, and it becomes `𝓕 f 0 = covol(Λ) * f 0`.  For a unimodular lattice,
+`Λ^∨ = Λ` and `covol(Λ) = 1`, so a function `B` with `𝓕 B = -B` that vanishes on `Λ ∖ {0}`
+satisfies `-B 0 = B 0`, that is, `B 0 = 0`.  Hence if `f = A - B` and `𝓕 f = A + B`, then
+`f 0 = 𝓕 f 0`, whatever `A` is.
 
-## Main results
+## Main statements
 
 * `SphereCeti.Poisson.gaussian_one`: unit-Gaussian Poisson summation for a full lattice in an
   arbitrary finite-dimensional real inner product space, in particular in
   `EuclideanSpace ℝ (Fin d)`.
 * `SchwartzMap.fourier_apply_zero_eq_covolume_mul`: if `f` vanishes on `Λ ∖ {0}` and `𝓕 f`
   vanishes on `Λ^∨ ∖ {0}`, then `𝓕 f 0 = covol(Λ) * f 0`.
+* `SchwartzMap.apply_zero_eq_fourier_apply_zero_of_isUnimodular`: for a unimodular lattice `Λ`,
+  if `f = A - B` and `𝓕 f = A + B`, where `𝓕 B = -B` and `B` vanishes on `Λ ∖ {0}`, then
+  `f 0 = 𝓕 f 0`.
 
 ## Sources
 
@@ -42,7 +46,9 @@ The proof specializes TauCeti's Poisson summation `SchwartzMap.tsum_eq_tsum_dual
 `SchwartzMap.gaussian` (`TauCeti/Analysis/Distribution/SchwartzSpace/Gaussian.lean`) at the
 origin, using Mathlib's `fourier_gaussian_innerProductSpace` for its Fourier transform.
 `SchwartzMap.fourier_apply_zero_eq_covolume_mul` specializes the same TauCeti theorem at the
-origin.  This is an independent formalization; no proof text is adapted from another repository.
+origin, and `SchwartzMap.apply_zero_eq_fourier_apply_zero_of_isUnimodular` applies it with
+TauCeti's `ZLattice.IsUnimodular.dual_eq` and `ZLattice.IsUnimodular.covolume_eq_one`.  This is an
+independent formalization; no proof text is adapted from another repository.
 -/
 
 public section
@@ -112,5 +118,23 @@ theorem fourier_apply_zero_eq_covolume_mul (f : 𝓢(E, ℂ)) (Λ : Submodule �
   simp only [ZeroMemClass.coe_zero, zero_add, inner_zero_left, Complex.ofReal_zero, mul_zero,
     Complex.exp_zero, mul_one] at h
   rw [h, fourier_coe, mul_inv_cancel_left₀ hcov]
+
+/-- Let `Λ` be a unimodular lattice, and write `f = A - B` and `𝓕 f = A + B`, where `𝓕 B = -B` and
+`B` vanishes at the nonzero vectors of `Λ`.  Then `f 0 = 𝓕 f 0`, whatever `A` is.  Since `Λ` is its
+own dual, `𝓕 B = -B` vanishes at the nonzero dual vectors too, so
+`fourier_apply_zero_eq_covolume_mul` applied to `B`, with covolume one, gives `-B 0 = B 0`. -/
+theorem apply_zero_eq_fourier_apply_zero_of_isUnimodular (Λ : Submodule ℤ E)
+    (hΛ : ZLattice.IsUnimodular Λ) {f A B : 𝓢(E, ℂ)} (hf : f = A - B) (hfourier : 𝓕 f = A + B)
+    (hB : 𝓕 B = -B) (hBzero : ∀ x : Λ, x ≠ 0 → B x = 0) :
+    f 0 = 𝓕 f 0 := by
+  -- A unimodular lattice is discrete and of full rank.
+  have := hΛ.isIntegral.discreteTopology
+  have : IsZLattice ℝ Λ := ⟨hΛ.span_eq_top⟩
+  have h := B.fourier_apply_zero_eq_covolume_mul Λ hBzero fun y hy ↦ by
+    simpa [hB] using hBzero ⟨y, hΛ.dual_eq.le y.2⟩ (by simpa using hy)
+  rw [hΛ.covolume_eq_one, hB] at h
+  simp only [neg_apply, Complex.ofReal_one, one_mul] at h
+  rw [hfourier, hf, add_apply, sub_apply]
+  linear_combination h
 
 end SchwartzMap
