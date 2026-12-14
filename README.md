@@ -762,6 +762,10 @@ basis descriptions, then package:
 - minimum squared norm `2`;
 - root count `240`, transported through the isometry from TauCeti's explicit enumeration
   `typeE₈RootEquiv` and `kissingNumber_typeE₈RootLattice`;
+- the representation number of every shell, transported through the same isometry
+  (`E8.representationNumber_lattice`, the analogue of `Leech.representationNumber_lattice`), and
+  hence `r(2m) = 240 σ₃(m)` for `m ≥ 1` (`E8.representationNumber_lattice_two_mul`), from TauCeti's
+  `representationNumber_typeE₈RootLattice_two_mul`;
 - valid ADE component indices for the root-system classification;
 - canonical lattice packing and density;
 - theta identity.
@@ -817,7 +821,15 @@ Algebraic structure beyond optimality:
 
 - TauCeti's `TauCeti.kissingNumber_leechLattice`, transported to the real shell of squared norm
   `4`, which has `196560` vectors;
+- `r(2m) = (65520/691)(σ₁₁(m) - τ(m))` for `m ≥ 1`, with `τ(m)` the `m`-th q-coefficient of `Δ`,
+  stated after casting to `ℂ` (`Leech.representationNumber_lattice_two_mul`): TauCeti's
+  `representationNumber_leechLattice_two_mul` transported by `representationNumber_lattice`;
 - theta identity.
+
+The representation-number formulas of both lattices come from TauCeti's theta identities and the
+presentation shells; they are useful for shell sums and for the rootless-uniqueness route
+(`r(8) = 398034000` in M2a), but they do not supply the analytic sign inequalities and are not
+inputs to optimality.
 
 The naive unshifted Construction-A lattice of the extended binary Golay code must not be called the
 Leech lattice.

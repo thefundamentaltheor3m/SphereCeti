@@ -37,8 +37,10 @@ public import TauCeti.NumberTheory.ModularForms.QExpansion.BigO
 public import TauCeti.NumberTheory.ModularForms.ResToImagAxis
 public import TauCeti.NumberTheory.ModularForms.STransform
 public import TauCeti.NumberTheory.ModularForms.SturmBound
+public import TauCeti.NumberTheory.ModularForms.ThetaSeries.E8
 public import TauCeti.NumberTheory.ModularForms.ThetaSeries.Eisenstein
 public import TauCeti.NumberTheory.ModularForms.ThetaSeries.Inversion
+public import TauCeti.NumberTheory.ModularForms.ThetaSeries.Leech
 public import TauCeti.NumberTheory.ModularForms.ThetaSeries.LevelOne
 public import TauCeti.NumberTheory.ModularForms.ThetaSeries.QExpansion
 public import TauCeti.NumberTheory.ModularForms.ThetaSeries.RankTwentyFour
@@ -132,6 +134,10 @@ abbrev RadialSchwartzMap := SphereCeti.Pinned.RadialSchwartzMap
 #check ZLattice.IsEven.representationNumber_two_of_finrank_eq_eight
 #check ZLattice.IsEven.thetaSeries_eq_E₄_cube_add_mul_discriminant
 #check ZLattice.IsEven.representationNumber_four_of_rootless
+#check ZLattice.IsEven.representationNumber_two_mul_of_finrank_eq_twenty_four
+#check TauCeti.IntegralLattice.representationNumber_typeE₈RootLattice_two_mul
+#check TauCeti.IntegralLattice.representationNumber_leechLattice_two_mul
+#check TauCeti.IntegralLattice.Isometry.representationNumber_eq
 #check TauCeti.IntegralLattice.IsPosDef.nonempty_isometry_typeE₈RootLattice_of_isEven
 #check TauCeti.IntegralLattice.typeE₈RootLattice
 #check TauCeti.IntegralLattice.typeE₈RootEquiv
@@ -1225,6 +1231,28 @@ theorem hasMinNormSq : EuclideanLattice.HasMinNormSq lattice 2 := by
 theorem rootCard : Theta.rootCard lattice = 240 := by
   sorry
 
+/-- Every real shell of E8 is a shell of the canonical algebraic E8 lattice, the analogue of
+`Leech.representationNumber_lattice`: the presentation identifies the real shell of squared norm
+`n` with the vectors of norm `n` in Gram coordinates (`IntegralPresentation.shellEquiv`), and
+`integralLatticeIsometry` preserves representation numbers. -/
+theorem representationNumber_lattice (n : ℕ) :
+    ZLattice.representationNumber lattice n = integralLattice.representationNumber n := by
+  rw [ZLattice.representationNumber_def, ← Nat.card_coe_set_eq,
+    Nat.card_congr (integralPresentation.shellEquiv n), Nat.card_coe_set_eq,
+    ← TauCeti.IntegralLattice.representationNumber_def,
+    integralLatticeIsometry.representationNumber_eq]
+
+open scoped ArithmeticFunction.sigma in
+/-- E8 has `240 σ₃(m)` vectors of squared norm `2m` for every `m ≥ 1`: TauCeti's
+`representationNumber_typeE₈RootLattice_two_mul`, a consequence of `Θ = E₄`, transported by
+`representationNumber_lattice`.  At `m = 1` this is `rootCard`.  It is not an input to the
+optimality theorem. -/
+theorem representationNumber_lattice_two_mul {m : ℕ} (hm : m ≠ 0) :
+    ZLattice.representationNumber lattice (2 * m : ℝ) = 240 * σ 3 m := by
+  have h := representationNumber_lattice (2 * m)
+  push_cast at h
+  rw [h, TauCeti.IntegralLattice.representationNumber_typeE₈RootLattice_two_mul hm]
+
 /-- The analytic theta identity, from `Theta.theta_eq_E4_of_even_unimodular`. -/
 theorem theta_eq_E4 : Theta.latticeTheta lattice = fun τ => Theta.E4 τ :=
   Theta.theta_eq_E4_of_even_unimodular lattice integralPresentation integralPresentation_even
@@ -1393,6 +1421,20 @@ transported by `representationNumber_lattice`. -/
 theorem shellCard_four : ZLattice.representationNumber lattice 4 = 196560 := by
   simpa [TauCeti.IntegralLattice.representationNumber_def,
     TauCeti.ncard_vectorsOfNorm_four_leechLattice] using representationNumber_lattice 4
+
+open scoped ArithmeticFunction.sigma in
+/-- The Leech lattice has `(65520/691)(σ₁₁(m) - τ(m))` vectors of squared norm `2m` for every
+`m ≥ 1`, where `τ(m)` is the `m`-th q-coefficient of `Δ`.  As in TauCeti's
+`representationNumber_leechLattice_two_mul`, which this transports by
+`representationNumber_lattice`, the identity is stated after casting to `ℂ`.  At `m = 2` it gives
+the kissing number `196560`, and at `m = 4` the `398034000` vectors of squared norm `8` used by
+the rootless-uniqueness route. -/
+theorem representationNumber_lattice_two_mul {m : ℕ} (hm : m ≠ 0) :
+    (ZLattice.representationNumber lattice (2 * m : ℝ) : ℂ) =
+      65520 / 691 * (σ 11 m - (qExpansion 1 ModularForm.discriminant).coeff m) := by
+  have h := representationNumber_lattice (2 * m)
+  push_cast at h
+  rw [h, TauCeti.IntegralLattice.representationNumber_leechLattice_two_mul hm]
 
 /-- The Leech theta identity, from `Theta.theta_rank24_rootless_eq_E4_cubed_sub_720_Delta`. -/
 theorem theta_eq_E4_cubed_sub_720_Delta :

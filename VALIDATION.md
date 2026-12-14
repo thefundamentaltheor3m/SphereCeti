@@ -30,8 +30,8 @@ weaken them merely to satisfy the parser or typechecker.
 ## Compiled admission policy
 
 The separate `SphereCetiRoadmap` library contains the target modules; the `SphereCeti` library
-remains admission-free. The integration audit inventories 594 compiled declarations (86 in
-`Pinned`, 508 in `Suggested`), including 335 with transitive `sorryAx` dependencies, and no lint
+remains admission-free. The integration audit inventories 597 compiled declarations (86 in
+`Pinned`, 511 in `Suggested`), including 338 with transitive `sorryAx` dependencies, and no lint
 findings. The 254 textual `sorry` commands above are a different count: generated declarations
 and dependents also enter the compiled admission ledger.
 
@@ -90,7 +90,7 @@ isometry in the target presentation's coordinates.  `realIsometry_maps_carrier` 
 determine the extension (for `ℤ ⊂ ℝ`, the identity and negation have the same image).  The new
 target adds one textual `sorry`, one declaration, and one admission: 254, 594, and 335.
 
-`policy/audits.json` proposes the exact 335-entry ledger for human review with this roadmap.
+`policy/audits.json` proposes the exact 338-entry ledger for human review with this roadmap.
 The profile’s `phase = "roadmap"` and `roadmap_approved = true` describe the state proposed
 for landing; checking out the PR does not approve that policy. The authoritative gate continues
 to use its already-approved tooling and policy. Initial adoption of the admission policy requires
@@ -100,3 +100,21 @@ human review, separately from successful candidate validation. No automation is 
 python3 scripts/check_roadmap.py
 lake env python3 -I scripts/check_audits.py
 ```
+
+## Specification change of 2026-12-14: reuse of TauCeti
+
+This change keeps the pins (Lean `v4.36.0-rc2`, TauCeti `83769e4`, Mathlib `1b1ccf4`); every new
+statement elaborates against them.  Results that exist only at the planned shared revision
+TauCeti `e0c9948` are recorded in prose as post-migration targets, not compiled.  The ledger was
+regenerated from the compiled report of `scripts/check_audits.py --report`: its entries are
+exactly the roadmap declarations whose axioms include `sorryAx`, sorted by module and name, with
+the existing per-module reasons.
+
+- Layer 6 representation numbers.  `E8.representationNumber_lattice`,
+  `E8.representationNumber_lattice_two_mul`, and `Leech.representationNumber_lattice_two_mul` are
+  short proofs from TauCeti's `Isometry.representationNumber_eq`,
+  `representationNumber_typeE₈RootLattice_two_mul`, and `representationNumber_leechLattice_two_mul`
+  and the existing bridge targets.  They add no textual `sorry`, but enter the ledger through
+  `E8.integralPresentation`, `IntegralPresentation.shellEquiv`, `E8.integralLatticeIsometry`, and
+  `Leech.representationNumber_lattice`: 254 textual `sorry` commands, 597 declarations, 338
+  admissions.

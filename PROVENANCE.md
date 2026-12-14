@@ -112,6 +112,8 @@ TauCeti/NumberTheory/ModularForms/ThetaSeries/Inversion.lean
 TauCeti/NumberTheory/ModularForms/ThetaSeries/LevelOne.lean
 TauCeti/NumberTheory/ModularForms/ThetaSeries/Eisenstein.lean
 TauCeti/NumberTheory/ModularForms/ThetaSeries/RankTwentyFour.lean
+TauCeti/NumberTheory/ModularForms/ThetaSeries/E8.lean
+TauCeti/NumberTheory/ModularForms/ThetaSeries/Leech.lean
 ```
 
 These supply `ZLattice.dual`, the real predicates `ZLattice.IsIntegral`, `ZLattice.IsEven`, and
@@ -119,7 +121,9 @@ These supply `ZLattice.dual`, the real predicates `ZLattice.IsIntegral`, `ZLatti
 dual, Poisson summation
 `SchwartzMap.tsum_eq_tsum_dual_fourier`, and the theta series `ZLattice.thetaSeries` with its
 q-expansion, the `S`-transformation `ZLattice.thetaSeries_S_smul`, the level-one theta form
-`ZLattice.thetaForm`, and the rank-8 and rank-24 identities.  The rational and real models
+`ZLattice.thetaForm`, the rank-8 and rank-24 identities, and the representation numbers
+`representationNumber_typeE₈RootLattice_two_mul` and `representationNumber_leechLattice_two_mul`
+of E8 and Leech.  The rational and real models
 `ZLattice.ratModel` and `IntegralLattice.realModel`, with their invariant, dual, and shell
 comparisons, are the target of SphereCeti's presentation bridge.  The
 [resync watchlist](UPSTREAM.md#g-resync-watchlist) records the commits that introduced them.

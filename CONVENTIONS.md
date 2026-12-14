@@ -252,9 +252,12 @@ theta series is `representationNumber Λ (2 * n)`.
 
 Standard data:
 
-- E8: minimum squared norm `2`; `240` vectors of squared norm `2`.
+- E8: minimum squared norm `2`; `240` vectors of squared norm `2`; `240 σ₃(m)` vectors of squared
+  norm `2m` for `m ≥ 1`.
 - Leech: minimum squared norm `4`; no vectors of squared norm `2`; `196560` vectors of squared norm
-  `4`, which is TauCeti's `kissingNumber` of `leechLattice`.
+  `4`, which is TauCeti's `kissingNumber` of `leechLattice`; `(65520/691)(σ₁₁(m) - τ(m))` vectors
+  of squared norm `2m` for `m ≥ 1`, with `τ(m)` the `m`-th q-coefficient of `Δ`, an identity stated
+  in `ℂ` as TauCeti states it.
 
 Membership simp lemmas are appropriate; full shell-classification or cardinality theorems are not
 simp rules.
