@@ -178,23 +178,39 @@ gh run watch "$(gh run list --workflow merge-controller.yml --limit 1 --json dat
 probe race: final check passed: merge #<B> head <H>; main <M0>; tested tree <tree>
 probe race: waiting up to 20 minutes for main to move
 probe race: main moved to <M1>; sending the head-pinned squash PUT
-probe race: PROOF: GitHub refused the stale combination {"status": "405", "message": "..."}
+probe race: PROOF: GitHub refused the stale combination {"status": "405", "message": "Repository rule violations found", "ruleset": {...}}
 ```
 
-The JSON shows `probe.proof: true` and `probe.outcome: "rejected_stale"`, the refusal's status and
-message, and `results[0].main_after` equal to `M1`. Confirm read-only:
+The ruleset refuses with its generic `Repository rule violations found` (first seen in run
+48608068360), so the refusal also carries `ruleset`: what GitHub reported after the refusal, one
+entry per condition, each with its observed values and `ok`
+([refusal classification](merge-controller.md#tested-tree-through-the-merge)). It is a proof only if
+every condition is `ok`:
+
+- `head`: B is open, unmerged and at `<H>`;
+- `main`: `after` is `M1`, which descends from `tested` `M0`;
+- `mergeable_state`: `behind` (`reads` exceeds 1 while GitHub still computes it);
+- `approval`: `review_decision` is `APPROVED` at `<H>`;
+- `checks`: `required` is, for example, `{"build": "SUCCESS"}` at `<H>`;
+- `threads`: `unresolved` is 0.
+
+The JSON shows `probe.proof: true` and `probe.outcome: "rejected_stale"`, the refusal with those
+conditions, and `results[0].main_after` equal to `M1`. Confirm read-only:
 
 ```bash
-gh api repos/thefundamentaltheor3m/SphereCeti/pulls/<B> --jq '.state, .merged'   # open, false
+gh api repos/thefundamentaltheor3m/SphereCeti/pulls/<B> --jq '.state, .merged, .mergeable_state'  # open, false, behind
 gh api repos/thefundamentaltheor3m/SphereCeti/commits/main --jq .sha              # A's merge, M1
 ```
 
 **Not a proof:**
 - `probe_timeout`: main did not move within 20 minutes, and no PUT was sent. Repeat.
 - B merged: enforcement is absent. Revert B, keep the schedule off, and investigate.
-- `rejected_unexpected` (for example a 403, or a missing approval): the race was not tested. This
-  also opens a halt issue; after fixing the cause, a maintainer comments
-  `/sphereceti acknowledge-halt` on it, and the probe is repeated.
+- `rejected_unexpected` (for example a 403, a missing approval, or the ruleset refusal with any
+  `ruleset` condition not `ok`): the race was not tested. This also opens a halt issue; after
+  fixing the cause, a maintainer comments `/sphereceti acknowledge-halt` on it, and the probe is
+  repeated. Run 48608068360 (B = #136, A = #286) got the expected refusal: #136 was `behind`,
+  approved and had no failing check. It still ended here, with halt #290, because the controller
+  then matched only classic protection's wording.
 - A refusal at step 0 or before the hold (`refused`, `blocked`, `needs_update`): B did not qualify.
 
 **6. Afterwards** B is behind main. "Update branch" carries its review and approval over, and once

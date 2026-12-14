@@ -273,15 +273,47 @@ one PUT, and nothing is retried. Without strict, the same PUT would have landed
 
 **Refusal classification.** A definite HTTP 4xx that leaves the PR open is classified:
 
-- **`rejected_stale` (run state `rejected`):** an HTTP 405 whose message says the head is not up to
-  date, the base branch was modified, or a required status check is missing. This is the expected
-  stale-combination refusal. It is reported, and the next run re-evaluates against the new main.
-- **`rejected_unexpected` (run state `stopped`, CLI exit 2):** anything else, such as a 403 for
-  permissions or a 405 for a missing approval. The controller stops and reports, and retries
-  nothing. It also opens a halt issue, and every later applying run halts until a maintainer
-  acknowledges it ([halt](#halt-after-an-unexpected-refusal)).
+- **`rejected_stale` (run state `rejected`):** the expected stale-combination refusal. It is
+  reported, and the next run re-evaluates against the new main. It is one of:
+  - an HTTP 405 in classic branch protection's wording: the head is not up to date, the base branch
+    was modified, or a required status check is missing;
+  - an HTTP 405 `Repository rule violations found` that GitHub's reads after the refusal show came
+    from the up-to-date rule alone. A ruleset, which is how this repository requires up-to-date
+    branches, gives that one message whichever of its rules refused. So it counts only when every
+    condition below holds; one that fails or cannot be read makes the refusal unexpected:
+    - **head:** the reread PR is open, unmerged and still at the head the controller tried to merge;
+    - **main:** `commits/main` differs from the final check's main and descends from it (GET
+      `compare/<tested>...<main>` reports `ahead` with the tested main as merge base);
+    - **mergeable_state:** REST `mergeable_state` is `behind`. GitHub computes it asynchronously, so
+      an `unknown` or missing state is reread up to 5 more times, 3 seconds apart;
+    - **approval:** GitHub's GraphQL `reviewDecision` for the PR at that head is `APPROVED`;
+    - **checks:** at least one check that GitHub reports as required (`isRequired`) is on that head,
+      and every required check is `SUCCESS`;
+    - **threads:** no review thread is unresolved, since the ruleset also requires resolved threads.
 
-Any other failure stays `unconfirmed`. The exact live messages are confirmed by the live procedure.
+    Approval, checks and threads come from one fixed, read-only GraphQL query (`GATES`), and count
+    only if it reports the PR open at the same head. The refusal records every condition under
+    `ruleset`, with its observed values and `ok`, so the entry and the probe show why it counted.
+- **`rejected_unexpected` (run state `stopped`, CLI exit 2):** anything else. Examples are a 403
+  for permissions, a 405 for a missing approval, or a ruleset 405 that fails any condition above.
+  That includes a PR that is up to date, a main that did not advance, `blocked` (what a missing
+  approval or a failing required check looks like), `unknown` throughout, a changed head, a review
+  decision other than `APPROVED`, and a failing, pending or absent required check. The controller
+  stops and reports, and retries nothing. It also opens a halt issue, and every later applying run
+  halts until a maintainer acknowledges it ([halt](#halt-after-an-unexpected-refusal)).
+
+Any other failure stays `unconfirmed`.
+
+The ruleset wording was found by the first live race probe, run
+[48608068360](https://github.com/thefundamentaltheor3m/SphereCeti/actions/runs/48608068360) (B = #136,
+A = #286). The final check passed against main `677d85c`; #286 merged during the hold (main
+`caefda8`); and the head-pinned squash PUT for #136 got HTTP 405 `Repository rule violations found`.
+Nothing landed. Right after, GitHub reported #136 with REST `mergeable_state` `behind` and
+`mergeable` true, GraphQL `mergeStateStatus` `BEHIND` and `reviewDecision` `APPROVED`, no failing
+check, and a head without the new main. The up-to-date rule was the only blocker. The controller
+then matched only the classic wording, so it reported `rejected_unexpected` and opened halt #290.
+`RulesetRefusalTests` in `tests/test_merge_controller.py` replays that refusal and each way it
+must still halt; `RulesetGateReadTests` covers the gate read.
 
 **The live procedure** must perform exactly that sequence with the real executor path and identity:
 the controller's decision, then the workflow's job token. The probe mode is built (`merge-control
@@ -309,13 +341,19 @@ flips ([activation](activation.md)).
   3. sends the executor's head-pinned squash PUT for B with the job token;
   4. records GitHub's status code and message, then rereads B and `commits/main`.
 - **Proof.** All of these hold:
-  - the result is `rejected_stale`: HTTP 405 with the not-up-to-date (or required-check) message;
+  - the result is `rejected_stale`: an HTTP 405 that is either classic protection's not-up-to-date
+    (or required-check) message, or the ruleset's `Repository rule violations found` with every
+    `ruleset` condition `ok`: B at its head and `behind`, still `APPROVED` with its required checks
+    passing and no unresolved thread, and main advanced from `M0` to `M1`;
   - B is still open and unmerged;
   - main is `M1` and does not contain B's change.
 
-  A 403, an approval message, or any other refusal (`rejected_unexpected`) leaves the race untested;
-  fix the setup and repeat. If B lands, enforcement is absent: revert it and keep unattended
-  merging off. Unattended merging is enabled only after this proof.
+  A 403, an approval message, a ruleset refusal with any condition not `ok`, or any other refusal
+  (`rejected_unexpected`) leaves the race untested; fix the setup and repeat. Run 48608068360 got
+  the expected refusal but reported `rejected_unexpected`, because the controller then knew only
+  the classic wording; a repeat needs its halt #290 acknowledged first. If B lands, enforcement is
+  absent: revert it and keep unattended merging off. Unattended merging is enabled only after this
+  proof.
 
 ### Halt after an unexpected refusal
 
