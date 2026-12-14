@@ -30,7 +30,7 @@ ray above `i`.
 
 ## Provenance
 
-The private decay lemma and the three leg theorems are adapted from
+The three leg theorems are adapted from
 `thefundamentaltheor3m/SphereCeti` at commit `920e532be4802dfe8ae30ffd3324fd3758dfa1f7`, file
 `SphereCeti/E8/PlusKernel/Integrability.lean`, where they are stated for the E8 form `φ₀`.  Here the
 form is the Leech `φ` (`phi0Ext`, `isBigO_phi0` and `continuousOn_phi0Ext` become `varphiExt`,
@@ -44,16 +44,9 @@ commit `e8f414c1296226cded667bf43ab736b3e437f380`, with `integrableOn_phi0Ext_mu
 public section
 
 open Complex MeasureTheory Set
-open UpperHalfPlane (atImInfty)
-open scoped Real UpperHalfPlane
+open scoped Real
 
 namespace SphereCeti.Leech
-
-/-- `φ = O(exp(-2π Im τ))` at `i∞`, for `φ` extended by `0` to `ℂ`. -/
-private lemma isBigO_varphiExt :
-    (fun τ : ℍ ↦ varphiExt τ) =O[atImInfty] fun τ ↦ Real.exp (-(2 * π) * τ.im) :=
-  (isBigO_varphi.congr_left fun τ ↦ (varphiExt_of_im_pos τ.im_pos).symm).congr_right
-    fun τ ↦ by ring_nf
 
 /-- `φ` on the imaginary axis, `t ↦ φ(it)`, is integrable on `(1, ∞)`. -/
 theorem integrableOn_varphiExt_mul_I : IntegrableOn (fun t : ℝ ↦ varphiExt (t * I)) (Ioi 1) :=
