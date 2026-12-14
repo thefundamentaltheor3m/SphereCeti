@@ -106,6 +106,7 @@ theorem magicMinus_eq_sixPieceComponent (x : E) :
 variable [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E]
 
 /-- In dimension eight, the Schwartz minus component is a `-1` Fourier eigenfunction. -/
+@[simp]
 theorem fourier_magicMinus (hE : Module.finrank ℝ E = 8) :
     𝓕 (magicMinus (E := E)) = -magicMinus := by
   have heq : (magicMinus : E → ℂ) = Contour.sixPieceComponent minusKernelLeft minusKernelRight
@@ -114,6 +115,9 @@ theorem fourier_magicMinus (hE : Module.finrank ℝ E = 8) :
   rw [SchwartzMap.fourier_coe, neg_apply, heq, fourier_sixPiece_minus hE]
 
 example (x : E) : magicMinus x = magicMinusProfile (‖x‖ ^ 2) := by simp
+
+/-- `simp` removes the Fourier transform from the minus component, given the dimension. -/
+example (hE : Module.finrank ℝ E = 8) : 𝓕 (magicMinus (E := E)) = -magicMinus := by simp [hE]
 
 example : Function.IsRadial (magicMinus (E := E)) := by fun_prop
 

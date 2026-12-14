@@ -103,6 +103,7 @@ theorem magicPlus_eq_sixPieceComponent (x : E) :
 variable [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E]
 
 /-- In dimension twenty-four, the Schwartz plus component is fixed by the Fourier transform. -/
+@[simp]
 theorem fourier_magicPlus (hE : Module.finrank ℝ E = 24) :
     𝓕 (magicPlus (E := E)) = magicPlus := by
   have heq : (magicPlus : E → ℂ) = Contour.sixPieceComponent plusKernelLeft plusKernelRight
@@ -111,6 +112,9 @@ theorem fourier_magicPlus (hE : Module.finrank ℝ E = 24) :
   rw [SchwartzMap.fourier_coe, heq, fourier_sixPiece_plus hE]
 
 example (x : E) : magicPlus x = magicPlusProfile (‖x‖ ^ 2) := by simp
+
+/-- `simp` removes the Fourier transform from the plus component, given the dimension. -/
+example (hE : Module.finrank ℝ E = 24) : 𝓕 (magicPlus (E := E)) = magicPlus := by simp [hE]
 
 example : Function.IsRadial (magicPlus (E := E)) := by fun_prop
 
