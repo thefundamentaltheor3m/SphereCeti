@@ -185,7 +185,7 @@ theorem intCast_div_two_mem_leechLattice_carrier_iff (a : Fin 24 → ℤ) :
   · rintro ⟨a', ha', h⟩
     have ha : a' = a := funext fun i => by
       have hi : ((a i : ℚ) / 2) = (a' i : ℚ) / 2 := congrFun h i
-      exact_mod_cast (div_left_inj' (two_ne_zero (α := ℚ))).mp hi.symm
+      exact_mod_cast (div_left_inj₀ (two_ne_zero (α := ℚ))).mp hi.symm
     exact ha ▸ ha'
   · intro ha
     exact ⟨a, ha, rfl⟩

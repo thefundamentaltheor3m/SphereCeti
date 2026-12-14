@@ -78,7 +78,7 @@ theorem tendsto_H₂_div_exp_atImInfty :
     Tendsto (fun τ : ℍ => H₂ τ / cexp (Real.pi * I * τ)) atImInfty (𝓝 16) := by
   have he (τ : ℍ) : H₂ τ / cexp (Real.pi * I * τ) =
       jacobiTheta₂ (τ / 2) τ ^ 4 := by
-    rw [H₂_def, Θ₂_def, mul_pow, ← Complex.exp_nat_mul]
+    rw [H₂_def, Θ₂_def, mul_pow, ← Complex.exp_natCast_mul]
     norm_num only [Nat.cast_ofNat]
     have hexponent : (4 : ℂ) * (Real.pi * I * τ / 4) = Real.pi * I * τ := by ring
     rw [hexponent]

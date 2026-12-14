@@ -90,7 +90,7 @@ theorem exists_linearIsometryEquiv_image_eq_of_even_unimodular_rank_eight
     ((ZLattice.isEven_comap_iff Μ ψ.symm).mpr hΜ)
     ((ZLattice.isUnimodular_comap_iff Μ ψ.symm).mpr hΜu)
   -- The corresponding lattices of `ℝ⁸` are the images `φ '' Λ` and `ψ '' Μ`.
-  simp only [ZLattice.coe_comap, LinearEquiv.coe_coe, LinearIsometryEquiv.coe_toLinearEquiv,
+  simp only [ZLattice.coe_comap, LinearEquiv.coe_toLinearMap, LinearIsometryEquiv.coe_toLinearEquiv,
     ← LinearIsometryEquiv.image_eq_preimage_symm] at hT
   refine ⟨φ.trans (T.trans ψ.symm), ?_⟩
   calc ⇑(φ.trans (T.trans ψ.symm)) '' (Λ : Set E) = ψ.symm '' (T '' (φ '' Λ)) := by

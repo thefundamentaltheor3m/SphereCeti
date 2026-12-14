@@ -257,7 +257,7 @@ theorem map_cyclicGolayCode :
   apply le_antisymm
   · rw [Submodule.map_le_iff_le_comap, cyclicGolayCode_le_iff]
     intro i
-    rw [Submodule.mem_comap, LinearEquiv.coe_coe, funCongrLeft_golayGeneratorMatrix,
+    rw [Submodule.mem_comap, LinearEquiv.coe_toLinearMap, funCongrLeft_golayGeneratorMatrix,
       ← TauCeti.BinaryGolay.checkedBy_generator, Matrix.mem_checkedBy_iff]
     exact generator_mulVec_relabelledRow i
   · rw [TauCeti.BinaryGolay.code_def, Matrix.generatedBy_le_iff]

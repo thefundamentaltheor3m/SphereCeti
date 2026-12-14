@@ -113,7 +113,7 @@ private theorem thetaProduct_leading :
   have he (τ : ℍ) : (H₂ τ * H₃ τ * H₄ τ) ^ 2 / cexp (2 * Real.pi * I * τ) =
       (H₂ τ / cexp (Real.pi * I * τ)) ^ 2 * H₃ τ ^ 2 * H₄ τ ^ 2 := by
     have hq : cexp (2 * Real.pi * I * τ) = cexp (Real.pi * I * τ) ^ 2 := by
-      rw [← Complex.exp_nat_mul]
+      rw [← Complex.exp_natCast_mul]
       congr 1
       ring
     rw [hq]

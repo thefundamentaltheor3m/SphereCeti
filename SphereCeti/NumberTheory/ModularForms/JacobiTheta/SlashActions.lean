@@ -57,7 +57,7 @@ namespace TauCeti.ModularForm
 theorem H₂_slash_T : H₂ ∣[(2 : ℤ)] T = -H₂ := by
   ext τ
   have h4 : cexp (π * I / 4) ^ 4 = -1 := by
-    rw [← Complex.exp_nat_mul, (by push_cast; ring : ((4 : ℕ) : ℂ) * (π * I / 4) = π * I),
+    rw [← Complex.exp_natCast_mul, (by push_cast; ring : ((4 : ℕ) : ℂ) * (π * I / 4) = π * I),
       exp_pi_mul_I]
   rw [← zpow_one T, slash_T_zpow_apply, Int.cast_one, Pi.neg_apply, H₂_def, H₂_def, Θ₂_one_vadd,
     mul_pow, h4, neg_one_mul]

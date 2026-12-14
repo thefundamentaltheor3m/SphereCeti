@@ -136,7 +136,7 @@ theorem Θ₃_eq_tsum (τ : ℍ) : Θ₃ τ = ∑' n : ℤ, cexp (π * I * n ^ 2
 theorem Θ₄_eq_tsum (τ : ℍ) : Θ₄ τ = ∑' n : ℤ, (-1) ^ n * cexp (π * I * n ^ 2 * τ) := by
   rw [Θ₄_def, jacobiTheta₂]
   refine tsum_congr fun n ↦ ?_
-  rw [jacobiTheta₂_term, ← exp_pi_mul_I, ← exp_int_mul, ← Complex.exp_add]
+  rw [jacobiTheta₂_term, ← exp_pi_mul_I, ← exp_intCast_mul, ← Complex.exp_add]
   ring_nf
 
 /-- `Θ₂` is the theta series of the translate `1 / 2 + ℤ` of the lattice `ℤ ⊆ ℝ`:
