@@ -158,7 +158,7 @@ class VerifyTest(unittest.TestCase):
         (self.repo / '.lake/packages/TauCeti/.lake/build/lib/lean').mkdir(parents=True)
         self.write('.gitignore', '/.lake/\n')
         self.write('lakefile.toml', 'name = "SphereCeti"\ndefaultTargets = ["SphereCeti", "SphereCetiRoadmap"]\n')
-        self.write('lean-toolchain', 'leanprover/lean4:v4.36.0-rc2\n')
+        self.write('lean-toolchain', 'leanprover/lean4:v4.37.0-rc1\n')
         self.write('lake-manifest.json', json.dumps({'version': '1.1.0', 'packagesDir': '.lake/packages',
                                                      'packages': [{'type': 'git', 'name': n, 'rev': r}
                                                                   for n, r in revs.items()]}))
