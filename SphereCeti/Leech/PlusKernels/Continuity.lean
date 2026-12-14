@@ -47,9 +47,7 @@ namespace SphereCeti.Leech
 
 /-- `φ` is bounded at `i∞`. -/
 private lemma isBoundedAtImInfty_varphiExt : IsBoundedAtImInfty fun τ : ℍ ↦ varphiExt τ :=
-  (IsZeroAtImInfty.of_exp_decay ⟨2 * π, Real.two_pi_pos,
-    (isBigO_varphi.congr_left fun τ ↦ (varphiExt_of_im_pos τ.im_pos).symm).congr_right
-      fun τ ↦ by ring_nf⟩).isBoundedAtImInfty
+  (IsZeroAtImInfty.of_exp_decay ⟨2 * π, Real.two_pi_pos, isBigO_varphiExt⟩).isBoundedAtImInfty
 
 /-- The transported left kernel `(i/z)¹² g_L(z) exp(πir (-1/z))` is continuous on the left legs
 `-1 → -1 + i → i`, for every `r`. -/
