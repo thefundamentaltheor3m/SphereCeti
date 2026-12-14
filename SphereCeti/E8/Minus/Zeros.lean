@@ -71,6 +71,7 @@ private theorem laplaceIntegrand_pos (r : ℝ) {t : ℝ} (ht : 0 < t) :
 
 /-- The Laplace cofactor is real.  Its integrand is real on `(0, ∞)`; where the integral does not
 converge, the cofactor is zero. -/
+@[simp]
 theorem minusLaplaceCofactor_im (r : ℝ) : (minusLaplaceCofactor r).im = 0 := by
   rw [minusLaplaceCofactor_eq_integral]
   by_cases hint : IntegrableOn (fun t : ℝ ↦ psiIExt (t * I) * cexp (-((π : ℂ) * r) * t)) (Ioi 0)
@@ -109,11 +110,12 @@ theorem minusLaplaceCofactor_ne_zero {r : ℝ} (hr : 2 < r) :
   simp [h] at hp
 
 /-- The minus profile has zero real part above squared radius two. -/
+@[simp]
 theorem magicMinusProfile_re_eq_zero {r : ℝ} (hr : 2 < r) :
     (magicMinusProfile r).re = 0 := by
   rw [magicMinusProfile_eq_laplace hr, ← minusLaplaceCofactor_eq_integral]
   generalize Real.sin (π * r / 2) = s
-  norm_num [mul_re, mul_im, pow_two, minusLaplaceCofactor_im r]
+  norm_num [mul_re, mul_im, pow_two]
 
 /-- The imaginary part is the negative sine square times the positive real cofactor. -/
 theorem magicMinusProfile_im_eq {r : ℝ} (hr : 2 < r) :
@@ -167,5 +169,9 @@ theorem magicMinusProfile_eq_zero_iff {r : ℝ} (hr : 2 < r) :
 
 example : magicMinusProfile 4 = 0 :=
   (magicMinusProfile_eq_zero_iff (by norm_num)).mpr ⟨2, le_rfl, by norm_num⟩
+
+example (r : ℝ) : (minusLaplaceCofactor r * minusLaplaceCofactor r).im = 0 := by simp
+
+example {r : ℝ} (hr : 2 < r) : (I * magicMinusProfile r).im = 0 := by simp [hr]
 
 end SphereCeti.E8
