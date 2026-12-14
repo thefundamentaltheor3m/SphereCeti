@@ -357,6 +357,13 @@ TauCetiRoadmap/ModularForms/README.md
 Unlike TauCetiRoadmap, SphereCeti pins TauCeti to a fixed commit and maintains one issue-ready
 `UPSTREAM.md` rather than a directory of sibling proposed roadmaps.
 
+Two TauCetiRoadmap sections overlap SphereCeti targets and are coordinated, not copied
+(TauCetiRoadmap `8a3bb96e555138a28e6ddec3e89a539bcf3d0539`):
+`TauCetiRoadmap/OrthogonalTamagawaAndLatticeMass/README.md` §4.2, the rank-24 class number and
+the upstream route to rootless uniqueness (UPSTREAM B2), and
+`TauCetiRoadmap/LatticePackingsAndPerfectForms/README.md` §4.11, the lattice Cohn–Elkies bound
+and the Leech auxiliary function (UPSTREAM H1).
+
 ## 8. License and adaptation rules
 
 The relevant code repositories are Apache-2.0 licensed.  Adapted source files retain:

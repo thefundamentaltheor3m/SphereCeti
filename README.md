@@ -366,8 +366,18 @@ SphereCeti's explicit basis and Gram matrix with their tensor-product coordinate
 that comparison is the bridge target `IntegralPresentation.ratModelIsometry`.
 
 The classification of rootless positive-definite even unimodular lattices of rank 24 is not at
-the pin, nor in later audited TauCeti snapshots.  A theta identity and a shell count do not prove
-that classification.
+the pin, nor in later audited TauCeti snapshots (rechecked at `e0c9948` and `5d765cb` on
+2026-12-14).  A theta identity and a shell count do not prove that classification.
+
+TauCeti's representation numbers of E8 and Leech, `r(2m) = 240 σ₃(m)` and
+`r(2m) = (65520/691)(σ₁₁(m) - τ(m))` for `m ≥ 1`
+(`TauCeti.IntegralLattice.representationNumber_typeE₈RootLattice_two_mul` and
+`representationNumber_leechLattice_two_mul`), and the general rank-24 formula
+`ZLattice.IsEven.representationNumber_two_mul_of_finrank_eq_twenty_four`, are at the pin
+([E8.lean](https://github.com/TauCetiProject/TauCeti/blob/83769e442d55cda9d85b3927a93b286831c595ff/TauCeti/NumberTheory/ModularForms/ThetaSeries/E8.lean#L56-L66),
+[Leech.lean](https://github.com/TauCetiProject/TauCeti/blob/83769e442d55cda9d85b3927a93b286831c595ff/TauCeti/NumberTheory/ModularForms/ThetaSeries/Leech.lean#L98-L110),
+[RankTwentyFour.lean](https://github.com/TauCetiProject/TauCeti/blob/83769e442d55cda9d85b3927a93b286831c595ff/TauCeti/NumberTheory/ModularForms/ThetaSeries/RankTwentyFour.lean#L180-L194));
+these three files are unchanged at `e0c9948`.
 
 The following table records, for each area, what TauCeti supplies at the pin and what SphereCeti
 must still prove.
@@ -380,6 +390,61 @@ must still prove.
 | E8 (Layer 6) | `typeE₈RootLattice` and its 240 roots | A Gram-preserving isometry from the production E8 presentation |
 | Leech (Layer 6) | `leechLattice`, minimum `4`, no roots, kissing number `196560`, the Golay code | The transported Euclidean lattice, its covolume and shells, and the secondary comparisons |
 | Classification (Layer 10) | Rank-8 uniqueness (`IsPosDef.nonempty_isometry_typeE₈RootLattice_of_isEven`), theta-independent; no rootless rank-24 uniqueness | Rootless rank-24 uniqueness remains a required development |
+
+#### At the shared revision (post-migration)
+
+The candidate shared revision TauCeti
+[`e0c9948`](https://github.com/TauCetiProject/TauCeti/tree/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c)
+of [MIGRATION A1](MIGRATION.md#pr-a1--one-shared-dependency-revision) adds the following results.
+They are not imported now and no compiled target depends on them; SphereCeti adopts them in the
+pin update of A1, step 3.  The
+[watchlist](UPSTREAM.md#post-migration-results-at-tauceti-e0c9948) records how each is used.
+
+- **Unit-ball volumes** `TauCeti.unitBallVolume_eight` and `TauCeti.unitBallVolume_twentyFour`,
+  `ω₈ = π⁴/24` and `ω₂₄ = π¹²/12!`, for the volume of the unit ball of `EuclideanSpace ℝ (Fin k)`
+  ([UnitBall.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/Geometry/Euclidean/Volume/UnitBall.lean#L210-L221)).
+  At covolume one the ball radii `√2/2` and `1` give the candidate densities `π⁴/384` and
+  `π¹²/12!`.
+- **Packing radius and densities of a positive definite form**: `TauCeti.PosDefForm.packingRadius`,
+  `centerDensity`, `density`
+  ([Density.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/NumberTheory/GeometryOfNumbers/PosDefForm/Density.lean#L146-L196)),
+  and the proportion of a fundamental domain covered by the balls,
+  `measureReal_iUnion_ball_packingRadius_inter_div`
+  ([Density.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/NumberTheory/GeometryOfNumbers/PosDefForm/Density.lean#L244-L258)).
+  The conventions differ: TauCeti's `centerDensity` is `ρ^d / covol`, with `ρ` the packing radius,
+  half the minimal separation, whereas `PeriodicSpherePacking.centerIntensity` and the rigidity
+  argument use `N / covol` for `N` center orbits.  On E8 (`ρ = √2/2`, covolume one) these are
+  `1/16` and `1`.  The fundamental-domain proportion still needs a comparison with the limsup ball
+  density of Layer 3 before it says anything about `SpherePacking.density`.
+- **The norm-eight Leech count** `TauCeti.ncard_vectorsOfNorm_eight_leechLattice`: the Leech lattice
+  has `398034000` vectors of norm `8`
+  ([Count.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/LinearAlgebra/IntegralLattice/Rank24/Leech/NormEightVectors/Count.lean#L643-L649)).
+- **Vectors in one class modulo `2L`**:
+  `TauCeti.IntegralLattice.eq_or_eq_neg_or_form_eq_zero_of_mk_eq` (two congruent vectors whose
+  norms sum to at most four times every nonzero norm are equal, opposite or orthogonal) and
+  `encard_setOf_mem_vectorsOfNorm_and_mk_eq_le` (a class contains at most `2 · rank L` vectors of
+  norm up to twice the minimum)
+  ([AntipodalPairs/ModTwo.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/LinearAlgebra/IntegralLattice/AntipodalPairs/ModTwo.lean#L188-L230)).
+- **The quadratic space `L / 2L`**:
+  `TauCeti.IntegralLattice.nondegenerate_polarBilin_reduceModTwo_quadraticForm`, the reduction
+  `Q₂` of `B(x, x) / 2` modulo two is nonsingular for an even unimodular lattice, and
+  `reduceModTwo_quadraticForm_of_mem_normClassesModTwo`, `Q₂` is `t / 2` modulo two on a class
+  represented by a vector of norm `t`, so the norm-eight classes are zeros of `Q₂`
+  ([Isometry/ModTwo.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/LinearAlgebra/IntegralLattice/Isometry/ModTwo.lean#L62-L107)).
+- **The Arf zero count** `QuadraticMap.card_subtype_apply_eq_zero_of_pos_of_finrank_eq`: a
+  nonsingular quadratic form on `(ZMod 2)^(2m)` has `2^(2m-1) + (-1)^arf · 2^(m-1)` zeros
+  ([Arf/Basic.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/LinearAlgebra/QuadraticForm/Arf/Basic.lean#L546-L556)).
+- **The general rank-24 representation formula**
+  `ZLattice.IsEven.representationNumber_two_mul_of_finrank_eq_twenty_four`
+  ([RankTwentyFour.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/NumberTheory/ModularForms/ThetaSeries/RankTwentyFour.lean#L180-L194)),
+  unchanged from the pin, where it is already available.
+- **Rootless gluing**
+  `TauCeti.BinaryGolay.vectorsOfNorm_two_ofIsotropicSubgroup_constructionBLattice_eq_empty_iff`:
+  among the isotropic subgroups of order two of the discriminant group of the Golay Construction B
+  lattice, only the Leech glue subgroup gives a lattice without roots
+  ([Overlattices.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/LinearAlgebra/IntegralLattice/Rank24/Leech/Overlattices.lean#L78-L98)).
+  It assumes that fixed Construction B sublattice, so it does not apply directly to an arbitrary
+  rootless lattice.
 
 #### Complex and modular analysis
 
