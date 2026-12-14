@@ -14,7 +14,7 @@ What has been checked in this repository:
 - every local link in the roadmap's own Markdown documents resolves;
 - the target files contain no theorem whose stated conclusion is merely `True`, and end with final
   newlines;
-- the target-signature files contain 271 intentional `sorry` commands;
+- the target-signature files contain 272 intentional `sorry` commands;
 - the full Lean elaboration passes locally:
 
 ```bash
@@ -30,9 +30,9 @@ weaken them merely to satisfy the parser or typechecker.
 ## Compiled admission policy
 
 The separate `SphereCetiRoadmap` library contains the target modules; the `SphereCeti` library
-remains admission-free. The integration audit inventories 614 compiled declarations (86 in
-`Pinned`, 528 in `Suggested`), including 355 with transitive `sorryAx` dependencies, and no lint
-findings. The 271 textual `sorry` commands above are a different count: generated declarations
+remains admission-free. The integration audit inventories 617 compiled declarations (86 in
+`Pinned`, 531 in `Suggested`), including 356 with transitive `sorryAx` dependencies, and no lint
+findings. The 272 textual `sorry` commands above are a different count: generated declarations
 and dependents also enter the compiled admission ledger.
 
 The 2026-11-10 dependency update moves TauCeti from `271e1af` (Lean 4.36.0-rc1, Mathlib
@@ -90,7 +90,7 @@ isometry in the target presentation's coordinates.  `realIsometry_maps_carrier` 
 determine the extension (for `ℤ ⊂ ℝ`, the identity and negation have the same image).  The new
 target adds one textual `sorry`, one declaration, and one admission: 254, 594, and 335.
 
-`policy/audits.json` proposes the exact 355-entry ledger for human review with this roadmap.
+`policy/audits.json` proposes the exact 356-entry ledger for human review with this roadmap.
 The profile’s `phase = "roadmap"` and `roadmap_approved = true` describe the state proposed
 for landing; checking out the PR does not approve that policy. The authoritative gate continues
 to use its already-approved tooling and policy. Initial adoption of the admission policy requires
@@ -131,15 +131,20 @@ the existing per-module reasons.
   existing weak-sign targets into an upper bound for `SpherePackingConstant 8` and
   `SpherePackingConstant 24`.  No existing target changes: 267 textual `sorry` commands, 610
   declarations, 351 admissions.
-- Rootless rank-24 uniqueness by the direct route.  Four new targets, each with one textual
+- Rootless rank-24 uniqueness by the direct route.  Five new targets, each with one textual
   `sorry`: `Leech.representationNumber_two_mul_eq_of_isRootless` (M2a, first step),
-  `Leech.exists_frame_of_isRootless` (M2a), `Leech.exists_isTypeII_code_of_frame` (M2b), and
-  `Leech.isPermutationEquivalent_golayCode_of_isTypeII` (M2c).  All their objects are at the pin;
-  the counting steps of M2a are recorded in `MIGRATION.md` as post-migration statements.  The first
-  is provable at the pin from TauCeti alone: a proof through the real model with no `sorryAx`
-  dependency was checked locally, and is left to a library PR.  A sorry-free `example` checks that
-  the three steps give `Leech.rootless_even_unimodular_rank_twentyFour_unique`, whose statement is
-  unchanged: 271 textual `sorry` commands, 614 declarations, 355 admissions.
+  `Leech.exists_frame_of_isRootless` (M2a), `Leech.isTypeII_frameCode` and
+  `Leech.nonempty_isometry_of_isPermutationEquivalent_frameCode` (M2b), and
+  `Leech.isPermutationEquivalent_golayCode_of_isTypeII` (M2c).  Both M2b targets are stated about
+  the new sorry-free definition `Leech.frameCode L v`: with `F(x)_i = (x, v_i)`, the span over
+  `ZMod 2` of the reductions of the integer vectors `a` with `2a = F(x)` for some `x ∈ L`.  It and
+  its proof auxiliary `frameCode._proof_1` are compiled declarations without a `sorryAx`
+  dependency.  All other objects are at the pin; the counting steps of M2a are recorded in
+  `MIGRATION.md` as post-migration statements.  The first target is provable at the pin from
+  TauCeti alone: a proof through the real model with no `sorryAx` dependency was checked locally,
+  and is left to a library PR.  A sorry-free `example` checks that the three steps give
+  `Leech.rootless_even_unimodular_rank_twentyFour_unique`, whose statement is unchanged: 272
+  textual `sorry` commands, 617 declarations, 356 admissions.
 
 ## Plan: completion metrics
 

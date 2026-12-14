@@ -181,7 +181,7 @@ The equality case naturally splits across repositories.
 | Equality in the periodic Cohn–Elkies sum forces all pairwise differences onto the magic-function zero shells | Sphere-Packing/SphereCeti | It depends on packing density, finite periodic patterns, and the specific certificate |
 | The translated center set generates a full even integral lattice, and optimal density forces the packing to equal one coset of it | Sphere-Packing/SphereCeti | This is the geometric rigidity step from a packing to a lattice |
 | Every positive-definite even unimodular rank-eight integral lattice is isometric to E8 | TauCeti IntegralLattices extension | Pure integral-lattice classification, independent of sphere packing |
-| Every rootless positive-definite even unimodular rank-24 integral lattice is isometric to Leech | SphereCeti first, by the direct route M2a–M2c, stated for TauCeti; upstream alternative: Niemeier completeness in the TauCetiRoadmap mass roadmap §4.2 | Pure integral-lattice and coding theory: a frame of norm-eight vectors, its binary code, and binary Golay uniqueness; or Niemeier classification, with Leech isolated as the unique empty-root case |
+| Every rootless positive-definite even unimodular rank-24 integral lattice is isometric to Leech | SphereCeti first, by the direct route M2a–M2c, stated for TauCeti; upstream alternative: Niemeier completeness in the TauCetiRoadmap mass roadmap §4.2 | Pure integral-lattice and coding theory: a frame of norm-eight vectors, the binary code read off from it (`Leech.frameCode`), and binary Golay uniqueness; or Niemeier classification, with Leech isolated as the unique empty-root case |
 | Universal optimality, Fourier interpolation, and quantitative stability | Separate TauCeti roadmaps | They require energy, interpolation, and quantitative metric infrastructure beyond packing density |
 
 The most economical exact-uniqueness route is the one isolated by Cohn–Elkies, Section 8.  It
@@ -1124,9 +1124,10 @@ uniqueness characterization of Leech and transport the center coset.
 The rank-24 dependency is uniqueness of the rootless even unimodular lattice of rank 24,
 `Leech.rootless_even_unimodular_rank_twentyFour_unique`, again an assumed theorem: an unproved
 roadmap target on which the uniqueness proof relies.  Its statement is fixed.  The primary route is
-a direct proof in three steps, each a target in `Suggested.lean` whose objects are all at the pin;
-a sorry-free `example` there checks that the three give the final statement.  Below, `L` is the
-lattice, `Λ` is Leech, and “norm” means squared length.
+a direct proof in three steps, stated by targets in `Suggested.lean` whose objects are all at the
+pin, apart from the auxiliary definition `Leech.frameCode` made from pinned objects; a sorry-free
+`example` there checks that the three give the final statement.  Below, `L` is the lattice, `Λ` is
+Leech, and “norm” means squared length.
 
 - **M2a · force a frame** (`Leech.exists_frame_of_isRootless`).  Nonzero vectors of `L` have norm
   at least `4`.  TauCeti's rank-24 formula, through the real model of `L`, depends on `L` only
@@ -1140,18 +1141,26 @@ lattice, `Λ` is Leech, and “norm” means squared length.
   orthogonal pairs; one vector `v_i` from each pair is the frame.  Neither the exact number of
   occupied classes nor the Arf invariant of `L` is needed.  The counting steps use TauCeti results
   at the shared revision `e0c9948` (MIGRATION, PR M2).
-- **M2b · recover the code by duality** (`Leech.exists_isTypeII_code_of_frame`).  Put
-  `F(x)_i = (x, v_i)`, so that `(x, z) = F(x)·F(z)/8`.  On `L` the 24 coordinates are integers of
-  one parity, because the `v_i` agree modulo `2L`, and some vector is odd, or else `v_1/2 ∈ L* = L`
-  would be a root.  Choose signs so that an odd image is `y = 1 + 4t`; evenness gives
-  `Σ y_i ≡ 4 mod 8`.  With `M = F(L)` and `C = {ā : 2a ∈ M}`, pairing with the even vectors and
-  with `y` gives `2u ∈ M ⇔ ū ∈ C^⊥ and Σ u_i ≡ 0 mod 4`, whence `C = C^⊥`; evenness makes `C` doubly
-  even, and a word of weight 4 would lift to a root.  So `C` is a Type II code of length 24 and
-  minimum weight at least 8, and for `m ∈ {0, 1}`, `2u + m·1 ∈ M ⇔ ū ∈ C` and
+- **M2b · recover the code by duality** (`Leech.isTypeII_frameCode` and
+  `Leech.nonempty_isometry_of_isPermutationEquivalent_frameCode`).  Put `F(x)_i = (x, v_i)`, so
+  that `(x, z) = F(x)·F(z)/8`.  The *frame code* `Leech.frameCode L v` is the set of reductions
+  modulo 2 of the integer vectors `a` with `2a = F(x)` for some `x ∈ L`, that is,
+  `C = {ā : 2a ∈ F(L)}`.  In `Suggested.lean` it is a definition, generic in `v`: the span over
+  `ZMod 2` of that set, which is already a subgroup.  Both M2b targets are stated about
+  `frameCode L v` for a frame `v`, so they specify the code that is recovered; an unspecified code
+  would be met by `BinaryGolay.code` itself.  On `L` the 24 coordinates are integers of one parity,
+  because the `v_i` agree modulo `2L`, and some vector is odd, or else `v_1/2 ∈ L* = L` would be a
+  root.  Choose signs so that an odd image is `y = 1 + 4t`; the signs do not change `C`, and
+  evenness gives `Σ y_i ≡ 4 mod 8`.  With `M = F(L)`, pairing with the even vectors and with `y`
+  gives `2u ∈ M ⇔ ū ∈ C^⊥ and Σ u_i ≡ 0 mod 4`, whence `C = C^⊥`; evenness makes `C` doubly even,
+  and a word of weight 4 would lift to a root.  So `C` is a Type II code of length 24 and minimum
+  weight at least 8 (`isTypeII_frameCode`), and for `m ∈ {0, 1}`, `2u + m·1 ∈ M ⇔ ū ∈ C` and
   `Σ (2u_i + m) ≡ 4m mod 8`.  After a coordinate permutation identifying `C` with
   `BinaryGolay.code`, `F/2` is an isometry onto TauCeti's congruence model
-  (`mem_leechLattice_carrier_iff_exists`).  This avoids an index calculation and a glue
-  classification.
+  (`mem_leechLattice_carrier_iff_exists`), so a permutation equivalence of `C` with
+  `BinaryGolay.code` gives an isometry `L ≅ Λ`
+  (`nonempty_isometry_of_isPermutationEquivalent_frameCode`).  This avoids an index calculation
+  and a glue classification.
 - **M2c · binary Golay uniqueness by shortening**
   (`Leech.isPermutationEquivalent_golayCode_of_isTypeII`).  Every Type II code of length 24 with
   minimum weight at least 8 is permutation equivalent to `BinaryGolay.code`.  Shortening on ten

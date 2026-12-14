@@ -425,9 +425,11 @@ SphereCeti.
   matching case are developed upstream, not in SphereCeti.
 - [ ] **Direct route, SphereCeti's primary route (MIGRATION, PR M2):** M2a
   (`Leech.exists_frame_of_isRootless`) forces a frame of 24 pairwise orthogonal norm-eight vectors
-  in one class modulo `2L`; M2b (`Leech.exists_isTypeII_code_of_frame`) recovers a doubly even
-  self-dual code of length 24 and minimum distance at least `8` from the frame and identifies `L`
-  with TauCeti's congruence model once that code is the Golay code; M2c
+  in one class modulo `2L`; M2b (`Leech.isTypeII_frameCode`,
+  `Leech.nonempty_isometry_of_isPermutationEquivalent_frameCode`) shows that the code
+  `Leech.frameCode L v = {ā : 2a ∈ F(L)}` read off from the frame, where `F(x)_i = (x, v_i)`, is
+  doubly even self-dual of length 24 and minimum distance at least `8`, and identifies `L` with
+  TauCeti's congruence model once that code is the Golay code; M2c
   (`Leech.isPermutationEquivalent_golayCode_of_isTypeII`) proves that every such code is
   permutation equivalent to `BinaryGolay.code`.  M2a and M2b are IntegralLattices candidates (rank
   24, Leech); M2c is a coding-theory candidate (C2).  The final target statement is the same for

@@ -798,8 +798,8 @@ Every positive-definite even unimodular rootless rank-24 lattice is isometric to
 ```
 
 The primary route is direct, in three steps that can proceed independently; README, “Leech
-rigidity”, gives the argument.  Each step is a target in `Suggested.lean`, and an `example` there
-checks that the three imply the target.
+rigidity”, gives the argument.  Each step is stated by targets in `Suggested.lean`, and an
+`example` there checks that the three imply the target.
 
 #### PR M2a — force a frame
 
@@ -857,12 +857,21 @@ count and the zero count of a nonsingular form; prefer the shared revision.
 
 #### PR M2b — the frame code
 
-`Leech.exists_isTypeII_code_of_frame`, at the pin: a frame determines a Type II binary code of
-length 24 with minimum weight at least 8, and a permutation equivalence of that code with
-`BinaryGolay.code` gives an isometry onto `leechLattice`, through TauCeti's congruence model
-`mem_leechLattice_carrier_iff_exists` (at the shared revision also in the integer form
-`intCast_div_two_mem_leechLattice_carrier_iff`).  The proof is by duality with
-`F(x)_i = (x, v_i)`; it needs no index calculation and no glue classification.
+At the pin, about the frame code `Leech.frameCode L v`.  With `F(x)_i = (x, v_i)` for `x ∈ L`,
+it is the set of reductions modulo 2 of the integer vectors `a` with `2a = F(x)` for some `x ∈ L`,
+defined in `Suggested.lean` as the span over `ZMod 2` of that set, which is already a subgroup.
+The definition is generic in `v`; the targets assume that `v` is a frame:
+
+- `Leech.isTypeII_frameCode`: `frameCode L v` is a Type II binary code of length 24 with minimum
+  weight at least 8;
+- `Leech.nonempty_isometry_of_isPermutationEquivalent_frameCode`: a permutation equivalence of
+  `frameCode L v` with `BinaryGolay.code` gives an isometry onto `leechLattice`, through TauCeti's
+  congruence model `mem_leechLattice_carrier_iff_exists` (at the shared revision also in the
+  integer form `intCast_div_two_mem_leechLattice_carrier_iff`).
+
+Stating M2b about this definition ties the code to the frame; a target asserting only that some
+such code exists would be met by `BinaryGolay.code` itself.  The proof is by duality with `F`; it
+needs no index calculation and no glue classification.
 
 #### PR M2c — binary Golay uniqueness
 
