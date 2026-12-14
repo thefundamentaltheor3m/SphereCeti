@@ -7,7 +7,7 @@ defaultTargets = ["SphereCeti", "SphereCetiRoadmap"]
 [[require]]
 name = "TauCeti"
 git = "https://github.com/TauCetiProject/TauCeti"
-rev = "83769e442d55cda9d85b3927a93b286831c595ff"
+rev = "e0c9948c9a026d0ec4127fb1b9869c43aac2c83c"
 
 [[lean_lib]]
 name = "SphereCeti"
