@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 SphereCeti contributors. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: SphereCeti contributors
+Authors: SphereCeti contributors, Bakhyt Momunov
 -/
 
 module
@@ -10,6 +10,8 @@ public import Mathlib.Analysis.Calculus.Deriv.AffineMap
 public import Mathlib.Analysis.Calculus.Deriv.Comp
 public import Mathlib.MeasureTheory.Integral.CurveIntegral.Basic
 public import SphereCeti.Contour.ClosedOneForm
+
+import TauCeti.MeasureTheory.Integral.CurveIntegral.Line
 
 /-!
 # Change of variables along a segment
@@ -33,6 +35,8 @@ whether or not they converge.
 
 * `SphereCeti.Contour.curveIntegral_segment_scalarOneForm`: the contour integral along `[a, b]` as
   an interval integral over the parametrisation `z(t) = a + t (b - a)`.
+* `SphereCeti.Contour.curveIntegral_horizontal_eq_interval`: along a horizontal segment
+  `[a + z₀, b + z₀]` with real `a`, `b`, the contour integral is `∫ x in a..b, g (x + z₀)`.
 * `SphereCeti.Contour.curveIntegral_segment_change_of_variables`: the substitution formula above.
 
 ## Provenance
@@ -41,6 +45,9 @@ The change-of-variables statement follows the `gauss2` branch of Sphere-Packing-
 `01f23eccf963c50250c9e48dd103e8cc88c36f85`, file
 `SpherePacking/Contour/MobiusInv/WedgeSetContour.lean`.  The proofs in this file were written
 independently of that source; no proof text is copied from it.
+`curveIntegral_horizontal_eq_interval` is by Bakhyt Momunov, from
+`SphereCeti/Contour/SegmentChangeOfVariables.lean` of `thefundamentaltheor3m/SphereCeti` at commit
+`a4cc3dc55679da5db7085b3ad487bfb037f9bcc8` (pull request #257).
 -/
 
 public section
@@ -58,6 +65,19 @@ theorem curveIntegral_segment_scalarOneForm (F : ℂ → ℂ) (a b : ℂ) :
   rw [curveIntegral_segment]
   refine intervalIntegral.integral_congr fun t _ ↦ ?_
   rw [scalarOneForm_apply, lineMap_apply_module', Complex.real_smul, add_comm]
+
+/-- The contour integral of `g` along the horizontal segment from `a + z₀` to `b + z₀`, for real
+`a` and `b`, is the oriented interval integral `∫ x in a..b, g (x + z₀)`. -/
+theorem curveIntegral_horizontal_eq_interval (g : ℂ → ℂ) (a b : ℝ) (z₀ : ℂ) :
+    (∫ᶜ z in Path.segment ((a : ℂ) + z₀) ((b : ℂ) + z₀), scalarOneForm g z) =
+      ∫ x in a..b, g (x + z₀) := by
+  -- The segment lies on the real line through `z₀`, with direction `1`.
+  have h := TauCeti.curveIntegral_segment_line
+    (fun z ↦ (scalarOneForm g z).restrictScalars ℝ) z₀ 1 a b
+  -- Rewrite the endpoints by `rw`: they occur in the type of the path, where `simp` cannot.
+  rw [Complex.real_smul, Complex.real_smul, mul_one, mul_one, add_comm z₀, add_comm z₀] at h
+  simpa only [curveIntegral_restrictScalars, ContinuousLinearMap.coe_restrictScalars',
+    scalarOneForm_apply, Complex.real_smul, mul_one, add_comm z₀] using h
 
 /-- Change of variables along a segment: if `f` is continuous on the segment from `a` to `b`, has
 derivative `f' z` at each interior point `z`, and `F z = f' z * G (f z)` there, then the contour

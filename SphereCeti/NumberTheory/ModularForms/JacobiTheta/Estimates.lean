@@ -15,7 +15,8 @@ import SphereCeti.Analysis.Asymptotics.Pow
 
 As the imaginary part tends to infinity, `H₂`, `H₃ - 1`, and `H₄ - 1` are all
 `O(exp(-π im τ))`. These estimates retain the exponential rate needed for integrability
-of rational theta kernels.
+of rational theta kernels. The reciprocal `1 / H₂` grows at most like `exp(π im τ)`, which
+bounds kernels with `H₂` in the denominator.
 -/
 
 -- The estimates follow from the normalized leading term of `H₂`, Mathlib's one-variable theta
@@ -64,5 +65,18 @@ example : (fun τ : ℍ => H₃ τ - H₄ τ) =O[atImInfty]
     (fun τ : ℍ => Real.exp (-Real.pi * τ.im)) := by
   simpa only [sub_sub_sub_cancel_right] using
     isBigO_H₃_sub_one_atImInfty.sub isBigO_H₄_sub_one_atImInfty
+
+/-- The reciprocal of `H₂` grows at most like `exp(π im τ)` at the infinite cusp. -/
+theorem isBigO_inv_H₂_atImInfty :
+    (fun τ : ℍ => (H₂ τ)⁻¹) =O[atImInfty] (fun τ : ℍ => Real.exp (Real.pi * τ.im)) := by
+  -- Since `H₂ / exp(π i τ)` tends to `16`, `exp(π i τ) = O(H₂)`, and inversion reverses the
+  -- bound.
+  have hExp : (fun τ : ℍ => cexp (Real.pi * I * τ)) =O[atImInfty] H₂ :=
+    isBigO_of_div_tendsto_nhds_of_ne_zero tendsto_H₂_div_exp_atImInfty (by norm_num)
+  have h := hExp.inv_rev (.of_forall fun τ h => absurd h (Complex.exp_ne_zero _))
+  refine h.norm_right.congr_right fun τ => ?_
+  simp only [norm_inv, Complex.norm_exp, ← Real.exp_neg]
+  congr 1
+  simp [mul_re, mul_im]
 
 end TauCeti.ModularForm
