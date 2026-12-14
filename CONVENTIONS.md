@@ -40,8 +40,9 @@ Never use `main`, a tag that can move, or an unrecorded local checkout as the ef
 
 The pinned `Sphere-Packing-Lean` semantic baseline is
 `bad3de916074748eb88b7d1ee6dbf9494361ad17`.  Its Lean/Mathlib 4.32 pin requires the temporary
-statement-level model in `SphereCetiRoadmap/Pinned.lean`.  PR A2 deletes that model after the synchronized
-4.36 migration; no production theorem may depend on two competing packing implementations.
+statement-level model in `SphereCetiRoadmap/Pinned.lean`.  PR A2 deletes that model after the
+shared-revision migration of PR A1; no production theorem may depend on two competing packing
+implementations.
 
 ### Declaration and convention checks
 

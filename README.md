@@ -98,6 +98,10 @@ SphereCeti follows TauCetiRoadmap's mathematical and library-design discipline, 
 | Exact Mathlib commit resolved by that TauCeti snapshot | `1b1ccf4b088b32fa3f23f2de1127433254a81e1e` |
 | Sphere-Packing semantic baseline | `bad3de916074748eb88b7d1ee6dbf9494361ad17` |
 
+These pins stay in place until the shared-revision migration of
+[MIGRATION A1](MIGRATION.md#pr-a1--one-shared-dependency-revision).  Production is already on Lean
+`v4.37.0-rc1`, and the candidate shared revision is TauCeti `e0c9948` with Mathlib `9a422c5`.
+
 Here “the 4.36.0-rc2 Mathlib pin” means the **Lean/Mathlib release line** selected by the toolchain,
 while source reproducibility is supplied by the exact Mathlib commit in `lake-manifest.json`.  We do
 not add an independent floating Mathlib requirement beside TauCeti: SphereCeti must use the same
@@ -108,10 +112,10 @@ contour-specific release.
 
 The pinned Sphere-Packing baseline uses Lean/Mathlib `v4.32.0`, which is incompatible with this
 package's dependency graph.  [`SphereCetiRoadmap/Pinned.lean`](SphereCetiRoadmap/Pinned.lean) therefore models the
-public structures and semantic normalizations at that exact production commit.  Layer 0 upgrades
-production to the shared dependency line; PR A2 then deletes the compatibility model and replaces
-it with direct imports.  The compatibility model is not permitted to become a second
-implementation.
+public structures and semantic normalizations at that exact production commit.  Layer 0 puts
+production and SphereCeti on one shared dependency revision; PR A2 then deletes the compatibility
+model and replaces it with direct imports.  The compatibility model is not permitted to become a
+second implementation.
 
 The committed `lake-manifest.json` records the entire resolved dependency graph from the TauCeti
 snapshot, not merely the user-facing TauCeti SHA.
@@ -483,24 +487,27 @@ differentiability, and algebraic closure properties.
 
 # Roadmap layers
 
-## Layer 0 — synchronized toolchain migration and direct imports
+## Layer 0 — shared dependency revision and direct imports
 
-**Goal:** move production `Sphere-Packing-Lean/main` to SphereCeti's exact 4.36/TauCeti
-dependency graph, with no mathematical redesign in the same PR.  The frozen semantic baseline
-uses `v4.32.0`; the [audited production head](UPSTREAM.md#g-resync-watchlist) uses `v4.35.0`
-and still needs synchronization.  The versions below are SphereCeti's current pin; any later
-roadmap resync updates this list atomically.
+**Goal:** put production `Sphere-Packing-Lean/main` and SphereCeti on one exactly pinned TauCeti
+revision with one resolved Mathlib, with no mathematical redesign in the same PR, and then replace
+the compatibility model by direct imports.  The frozen semantic baseline uses `v4.32.0`; production
+`main` is already on `v4.37.0-rc1`, ahead of SphereCeti's current pin.  The candidate revisions and
+the order of the steps are in [MIGRATION A1/A2](MIGRATION.md#pr-a1--one-shared-dependency-revision);
+any later roadmap resync updates the pins listed above atomically.
 
 Deliverables:
 
-1. bump `lean-toolchain` to `v4.36.0-rc2`;
-2. pin TauCeti to `83769e442d55cda9d85b3927a93b286831c595ff`;
-3. resolve Mathlib to `1b1ccf4b088b32fa3f23f2de1127433254a81e1e`;
-4. repair source incompatibilities without opportunistic refactors;
-5. add [checks of required declarations and Fourier conventions](CONVENTIONS.md#declaration-and-convention-checks):
+1. test one shared manifest for both projects before any mathematical change;
+2. require the same exact TauCeti commit in both projects, never `main` or a tag, so that both
+   resolve the same Mathlib commit;
+3. repair source incompatibilities without opportunistic refactors;
+4. add [checks of required declarations and Fourier conventions](CONVENTIONS.md#declaration-and-convention-checks):
    preserve the expected types, Fourier sign, measure, and normalization constants;
-6. add Sphere-Packing as a direct SphereCeti dependency;
-7. delete `SphereCeti.Pinned` and rewrite `Suggested.lean` imports against production declarations.
+5. add Sphere-Packing as a direct SphereCeti dependency, importing the smallest production modules
+   that define the real packings;
+6. delete `SphereCeti.Pinned` and rewrite `Suggested.lean` imports against production declarations,
+   after auditing duplicate declarations and instances.
 
 This is the only layer in which the compatibility model is tolerated.
 

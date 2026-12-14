@@ -6,9 +6,10 @@ proofs land in SphereCeti under `SphereCeti/<Topic>/`. Start from this repositor
 #420 are provenance sources.
 
 Steps that edit existing Sphere-Packing-Lean files describe work specific to that repository.
-A1 upgrades its toolchain and A2 replaces SphereCeti's frozen compatibility layer with direct
-imports. A proof using SphereCeti's existing pinned dependencies can proceed today. A proof
-that requires direct imports from the migrated external project still depends on A2.
+A1 puts production and SphereCeti on one shared, exactly pinned dependency revision, and A2
+replaces SphereCeti's frozen compatibility layer with direct imports. A proof using
+SphereCeti's existing pinned dependencies can proceed today. A proof that requires direct
+imports from the migrated external project still depends on A2.
 
 ## 1. Migration invariants
 
@@ -68,51 +69,105 @@ Acceptance:
 - no placeholder theorem is disguised as `True`;
 - `lake build` passes on the pinned toolchain.
 
-### PR A1 — production toolchain migration only
+### PR A1 — one shared dependency revision
 
-**Repository:** `Sphere-Packing-Lean`
+**Repositories:** `Sphere-Packing-Lean` and `SphereCeti`
 
-Bump production to:
+Production no longer has to be brought up to SphereCeti's pin: it is already newer.  Production
+`main` at [`9cc76ab`][prod-toolchain] (2026-12-12) builds on Lean `v4.37.0-rc1` with Mathlib
+[`31ce06e`][prod-manifest], and its open
+[#528](https://github.com/thefundamentaltheor3m/Sphere-Packing-Lean/pull/528) adds TauCeti
+[`e0e414c`][tc-e0e414c] on those versions.  #528 adds no mathematical imports, and `e0e414c`
+predates the results recorded for the next resync in the
+[watchlist](UPSTREAM.md#g-resync-watchlist); it has, for example, no norm-eight Leech count.
+SphereCeti's pin (Lean `v4.36.0-rc2`, TauCeti `83769e4`, Mathlib `1b1ccf4`) is older than both.
+A1 therefore chooses one revision to which both projects resolve the same dependency graph.
 
-```text
-Lean       v4.36.0-rc2
-TauCeti    83769e442d55cda9d85b3927a93b286831c595ff
-Mathlib    1b1ccf4b088b32fa3f23f2de1127433254a81e1e
-```
+| Candidate | TauCeti | Lean | Mathlib |
+|---|---|---|---|
+| Preferred | [`e0c9948c9a026d0ec4127fb1b9869c43aac2c83c`][tc-e0c9948] | [`v4.37.0-rc1`][tc-e0c9948-toolchain] | [`9a422c5b432b4aff2bbb4f8c6a3dd49f0c778e52`][tc-e0c9948-manifest] |
+| Alternative | [`5d765cbcf944d5c0281663ce9d2d841a58d28e94`][tc-5d765cb] | [`v4.37.0-rc2`][tc-5d765cb-toolchain] | [`a7bad5ae42e320dcf36ebf887120108d5239c727`][tc-5d765cb-manifest] |
 
-Scope:
+`e0c9948` is the last TauCeti revision before its switch to `v4.37.0-rc2`.  With it production keeps
+its Lean line and moves only Mathlib, from `31ce06e` to `9a422c5`, and SphereCeti gains the
+results that the watchlist records for the next resync.  The alternative moves both projects to
+`v4.37.0-rc2`.  Neither migration has been built yet.  Whichever is chosen, both manifests must
+resolve the same Mathlib commit and the same commit of every shared package.
 
-- toolchain and Lake files;
-- syntax/API repairs forced by the bump;
-- exact imports of the required TauCeti modules;
-- no mathematical refactor;
-- no directory move;
-- no new abstraction beyond compatibility shims required for the build.
+Do the steps in order.  No mathematical change starts before step 1 is green.
+
+1. **Test one shared manifest.**  On a branch of each repository, require the chosen TauCeti commit
+   exactly, regenerate both manifests, and compare them package by package.  (#528 records
+   `inputRev = "v4.37.0-rc1"`, a movable tag; the requirement must be the commit.)  Build production
+   in full, and build SphereCeti's two libraries with the compiled audit.  Record every breakage;
+   repair only syntax and API fallout.
+2. **Production pin (Sphere-Packing-Lean).**  Land that manifest, superseding or updating #528.
+   Scope: toolchain and Lake files, repairs forced by the bump, and exact imports of the required
+   TauCeti modules; no mathematical refactor, no directory move, and no new abstraction beyond
+   compatibility shims required for the build.
+3. **SphereCeti pin.**  Make the atomic update of [CONTRIBUTING.md](CONTRIBUTING.md#pin-updates) to
+   the same TauCeti commit.  Imports replace the local targets that the new snapshot supplies, and
+   the post-migration statements recorded in this file and in the watchlist become targets.
 
 Acceptance:
 
-- full production build green;
+- both manifests record one Mathlib commit and one commit of each shared package;
+- the full production build is green;
 - E8 public declarations remain available;
 - the main theorem retains its statement;
 - checks of the Fourier convention pass: the kernel sign and Gaussian transform agree with
   [CONVENTIONS.md §10](CONVENTIONS.md#10-fourier-transform), using proofs without new admissions;
-- no dependency has an unpinned branch revision.
+- no dependency has an unpinned branch or tag revision.
 
 ### PR A2 — direct SphereCeti imports
 
 **Repository:** `SphereCeti`
 
-Add `Sphere-Packing-Lean` as an exact dependency at the migrated production commit.  Replace
-`SphereCetiRoadmap.Pinned` imports and temporary declarations with exact production imports.  Delete
-`Pinned.lean` in full.
+Add `Sphere-Packing-Lean` as an exact dependency at the production commit of A1, step 2.  Import
+the smallest production modules that define the real packings, namely
+`SpherePacking/Basic/SpherePacking.lean`, `SpherePacking/Basic/PeriodicPacking.lean`, and
+`SpherePacking/Basic/E8.lean` with what they import, not the production root.
+
+1. **E8 carrier.**  Production's [`E8Lattice`][prod-e8-lattice] is the image of `Submodule.E8 ℝ`
+   under `(WithLp.linearEquiv 2 ℤ (Fin 8 → ℝ)).symm`, with membership
+   [`Submodule.mem_E8''`][prod-mem-e8]: the coordinates are all integers or all in `ℤ + 1/2`, and
+   their sum is `0` modulo `2`.  Prove extensional equality with `SphereCeti.E8.lattice` from
+   `SphereCeti.E8.mem_lattice_iff_coordinates`, after unwinding `WithLp` and matching the
+   orientation of the coordinate equalities.  Do not introduce a third E8 carrier.
+2. **E8 density.**  Reuse production's [`E8Packing_density`][prod-e8-density],
+   `E8Packing.density = ENNReal.ofReal π ^ 4 / 384`, rather than proving the density again.  The
+   roadmap states `ENNReal.ofReal (π ^ 4 / 384)`; reconcile the placement of `ENNReal.ofReal` in
+   one named lemma (`ENNReal.ofReal_pow` with `0 ≤ π`, then `ENNReal.ofReal_div_of_pos`).
+3. **Compatibility root.**  Replace the `SphereCetiRoadmap.Pinned` imports and temporary
+   declarations by those production imports, and delete `Pinned.lean` in full.
+4. **Duplicate audit.**  List every declaration and instance defined both in the imported production
+   modules and in SphereCeti's library or roadmap: the packing structures and density,
+   `Function.IsRadial` and `RadialSchwartzMap`, the E8 coordinates, and the global heterogeneous
+   `NNReal`/`ENNReal` arithmetic instances.  Resolve each by an import, an alias, or a deletion,
+   preserving the existing semantics: separation versus radius, limsup density in `ℝ≥0∞`, and the
+   Fourier convention.
 
 Acceptance:
 
 - every required declaration in `Suggested.lean` resolves to production or pinned TauCeti
   declarations, and typed checks confirm the expected interfaces (a bare `#check` checks only
   name resolution);
-- no duplicate `SpherePacking`, `PeriodicSpherePacking`, or `RadialSchwartzMap` remains;
+- no duplicate `SpherePacking`, `PeriodicSpherePacking`, or `RadialSchwartzMap`, and no duplicate
+  instance, remains;
 - the manifest records exact commits for both dependencies.
+
+[prod-toolchain]: https://github.com/thefundamentaltheor3m/Sphere-Packing-Lean/blob/9cc76ab7daf2fb673bdd8b27802f570042aaa890/lean-toolchain
+[prod-manifest]: https://github.com/thefundamentaltheor3m/Sphere-Packing-Lean/blob/9cc76ab7daf2fb673bdd8b27802f570042aaa890/lake-manifest.json
+[prod-mem-e8]: https://github.com/thefundamentaltheor3m/Sphere-Packing-Lean/blob/9cc76ab7daf2fb673bdd8b27802f570042aaa890/SpherePacking/Basic/E8.lean#L195-L198
+[prod-e8-lattice]: https://github.com/thefundamentaltheor3m/Sphere-Packing-Lean/blob/9cc76ab7daf2fb673bdd8b27802f570042aaa890/SpherePacking/Basic/E8.lean#L528-L529
+[prod-e8-density]: https://github.com/thefundamentaltheor3m/Sphere-Packing-Lean/blob/9cc76ab7daf2fb673bdd8b27802f570042aaa890/SpherePacking/Basic/E8.lean#L673
+[tc-e0e414c]: https://github.com/TauCetiProject/TauCeti/commit/e0e414ce57522ba17560057ad0d7f2edab91bf0c
+[tc-e0c9948]: https://github.com/TauCetiProject/TauCeti/tree/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c
+[tc-e0c9948-toolchain]: https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/lean-toolchain
+[tc-e0c9948-manifest]: https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/lake-manifest.json
+[tc-5d765cb]: https://github.com/TauCetiProject/TauCeti/tree/5d765cbcf944d5c0281663ce9d2d841a58d28e94
+[tc-5d765cb-toolchain]: https://github.com/TauCetiProject/TauCeti/blob/5d765cbcf944d5c0281663ce9d2d841a58d28e94/lean-toolchain
+[tc-5d765cb-manifest]: https://github.com/TauCetiProject/TauCeti/blob/5d765cbcf944d5c0281663ce9d2d841a58d28e94/lake-manifest.json
 
 ## 4. Phase B — stabilize the existing public definitions
 

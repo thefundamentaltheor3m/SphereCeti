@@ -51,6 +51,12 @@ dated 2026-11-05, on Lean `v4.35.0`.  The 4.32 baseline above is frozen provenan
 production toolchain.  Production still differs from this package's 4.36.0-rc2 line; A1/A2 remain
 necessary before replacing `Pinned.lean` with imports.
 
+Observed again on 2026-12-14: production `main` is
+[`9cc76ab7daf2fb673bdd8b27802f570042aaa890`](https://github.com/thefundamentaltheor3m/Sphere-Packing-Lean/blob/9cc76ab7daf2fb673bdd8b27802f570042aaa890/lean-toolchain),
+dated 2026-12-12, on Lean `v4.37.0-rc1` with Mathlib `31ce06eaadf4a200c0e1407c5f10953cf606b8f8`,
+newer than this package's pin.  MIGRATION A1 therefore moves both projects to one shared revision
+instead of moving production to `v4.36.0-rc2`.
+
 ## 2. Pinned TauCeti modules used directly
 
 ### Integral lattices
