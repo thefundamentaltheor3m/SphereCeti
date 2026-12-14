@@ -18,8 +18,8 @@ import TauCeti.Analysis.Complex.UpperHalfPlane.Growth
 Unlike `ψ_S`, which decays like `exp(-π Im τ)` at `i∞`, the E8 functions `ψ_I` and `ψ_T` grow
 there, at most like `exp(2π Im τ)`.
 
-The rate `2π` is the convergence threshold of the Laplace representation of the E8 minus
-component: `ψ_I(z) exp(π i r z)` decays at `i∞` exactly when the squared radius `r` exceeds two.
+These bounds give the convergence of the Laplace representation of the E8 minus component: for
+squared radius `r > 2`, `ψ_I(z) exp(π i r z)` decays at `i∞`.
 
 ## Main statements
 

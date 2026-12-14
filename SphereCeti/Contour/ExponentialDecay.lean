@@ -20,8 +20,8 @@ kernels lowers the growth rate by `π r`: the kernel `expKernel F r : z ↦ F z 
 holomorphic on the upper half-plane, the integral of the kernel along a horizontal segment
 `[x₁, x₂] + i y` with `y > 0` can be deformed into the two vertical rays above its endpoints.
 
-This moves the horizontal legs of the six-piece contour to vertical rays above the convergence
-threshold of a Laplace representation.
+This moves the horizontal legs of the six-piece contour to vertical rays wherever the kernel
+decays at `i∞`, as in the range where a Laplace representation converges.
 
 ## Main statements
 
