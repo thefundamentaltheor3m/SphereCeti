@@ -177,6 +177,9 @@ move touching only that file should become rare; it still forces re-review. Ever
 `unrelated_changes`, `reviewed_at_main`). A `SphereCeti.lean`-only case adds the reason
 `measurement: only SphereCeti.lean changed on main since the review`. This measures how often that
 file alone forces re-review before any exception is designed; none is built.
+A read-only experiment ([carry-over-experiment.md](carry-over-experiment.md)) predicts, per rubric,
+which re-reviews a library change outside the PR's import closure would actually need, and logs
+those predictions against the next official record; this rule is unchanged.
 
 **Carry-over to "Update branch" heads** (decision 2 on #100). GitHub's "Update branch" merges main
 into the PR, so the head changes while the PR's own change does not. A review record or a formal
