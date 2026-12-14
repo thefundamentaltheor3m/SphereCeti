@@ -1388,14 +1388,17 @@ example (x y : Fin 24 → ℚ) : integralLattice.form x y = (x ⬝ᵥ y) / 2 := 
 
 /-- Assumed theorem, that is, an unproved roadmap target on which the Leech uniqueness proof
 relies: every positive-definite even unimodular lattice of rank 24 without roots (vectors of
-squared norm `2`) is isometric to the Leech lattice.  Its intended home is an extension of TauCeti's
-Integral Lattices roadmap proving that Niemeier's list is complete: that roadmap defines the
-twenty-four Niemeier lattices but does not prove completeness, so this statement remains a required
-dependency here.  SphereCeti uses only this statement and does not restate the list of Niemeier
-lattices or the case analysis.  If TauCeti has not provided the result when the production
-uniqueness proof needs it, production proves it locally with exactly this statement and replaces
-the local proof by an import once TauCeti provides the result.  Positive-definiteness supplies
-nondegeneracy internally. -/
+squared norm `2`) is isometric to the Leech lattice.  The primary route is the direct
+frame-and-code program of the next section, whose `example` checks that it gives this statement:
+M2a forces a frame `v`; M2b shows that the frame code `frameCode L v` is a Type II code of minimum
+weight at least 8, and that `L` is isometric to Leech once that code is permutation equivalent to
+the Golay code; M2c proves binary Golay uniqueness.  Work on M2a can start at the current pin: its
+first step, `representationNumber_two_mul_eq_of_isRootless`, is provable there, and its later
+counting steps use TauCeti results of the shared revision `e0c9948` or a local proof.  The upstream
+alternative is Niemeier completeness, targeted by §4.2 of the TauCetiRoadmap mass roadmap;
+SphereCeti does not restate the list of Niemeier lattices or the case analysis.  Whichever route
+lands first proves exactly this statement, and a local proof is replaced by an import once TauCeti
+provides the result.  Positive-definiteness supplies nondegeneracy internally. -/
 theorem rootless_even_unimodular_rank_twentyFour_unique
     {W : Type u} [AddCommGroup W] [Module ℚ W]
     (L : TauCeti.IntegralLattice W) (hrank : Module.finrank ℚ W = 24)
