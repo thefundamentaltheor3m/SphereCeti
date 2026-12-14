@@ -15,14 +15,16 @@ package/binary pin, and probe requirements belongs to TauCeti.
 
 ## Three inputs and two verdicts
 
-The `Trusted candidate` workflow handles PRs targeting `main` after #6 lands there.
-It has three distinct inputs:
+The `Trusted candidate` workflow (`pr-build.yml`) handles PRs targeting `main`. It runs only as a
+[dispatched refresh](#dispatched-refresh) on main, which the [trusted sweep](#trusted-sweep) starts
+for each new PR head; it has no `pull_request_target` trigger
+([why](#no-pull_request_target-trigger)). It has three distinct inputs:
 
 - **T:** `github.workflow_sha`, the approved base workflow revision. Checkout, policy,
   configuration, sandbox launcher, checker, and build command all come from T.
-- **H:** the full PR head SHA recorded in the event. The gate fetches that exact commit,
-  reads every tree entry, and materializes raw Git blobs without checkout filters or
-  `export-ignore`. Advancing a branch cannot change H during the run.
+- **H:** the full PR head SHA named by the refresh and confirmed against the PR at run start.
+  The gate fetches that exact commit, reads every tree entry, and materializes raw Git blobs
+  without checkout filters or `export-ignore`. Advancing a branch cannot change H during the run.
 - **D:** T's unchanged `lake-manifest.json`, `lean-toolchain`, and both possible Lakefile
   spellings. Host preparation builds only T, verifies dependency checkout revisions and
   clean tracked sources, rechecks configuration, then moves dependencies into H's fresh `.lake`.
@@ -124,11 +126,14 @@ checked against GitHub's 140-character limit before anything is published.
 
 ## Dispatched refresh
 
-When main moves, a PR whose review is still current may need only a new trusted build. The same
-workflow therefore also runs on `workflow_dispatch`, on main only, with inputs `pr` and `head`. A
-sibling workflow was not used, because it would need its own reviewed workflow ID before any of
-its statuses could qualify. It would also duplicate the sandbox job and drift from it. Extending
-this file keeps one approved workflow ID, one status producer and one copy of the isolation steps.
+The workflow runs on `workflow_dispatch`, on main only, with inputs `pr` and `head`; this is its
+only trigger. The refresh was first added beside `pull_request_target`, so that a PR whose review
+is still current could get a new trusted build when main moves. A sibling workflow was not used,
+because it would need its own reviewed workflow ID before any of its statuses could qualify. It
+would also duplicate the sandbox job and drift from it. Extending this file kept one approved
+workflow ID, one status producer and one copy of the isolation steps. Now that
+`pull_request_target` is gone, every trusted run is a refresh: the [trusted sweep](#trusted-sweep)
+dispatches one for each new head, and the merge controller or a maintainer can dispatch one too.
 
 - `run-name` is `refresh #<pr> at <head>`, so the runs API shows the binding (`display_title`).
 - **Start.** The resolve step validates both inputs. It refuses any ref other than main, then
@@ -137,38 +142,71 @@ this file keeps one approved workflow ID, one status producer and one copy of th
   merge with the dispatched main commit is built regardless. Otherwise nothing is fetched and the
   run fails with the reason.
 - **Build.** The head is fetched by exact SHA from the PR's head repository, anonymously, and
-  checked with `rev-parse`. Everything after that is identical to `pull_request_target`: main's
-  gate and tooling, configuration attestation (`attest-pr-config.sh` accepts `workflow_dispatch`
-  as the same trusted-base mode), and the sandbox. No secret is exposed to candidate code.
+  checked with `rev-parse`. Everything after that is what the former `pull_request_target` path
+  ran: main's gate and tooling, configuration attestation (`attest-pr-config.sh` accepts
+  `workflow_dispatch` as the same trusted-base mode), and the sandbox. No secret is exposed to
+  candidate code. Both the resolve and the publish step refuse any event other than
+  `workflow_dispatch`.
 - **Publish.** The status job re-reads the PR and main before publishing; this is the race guard.
   If the PR is no longer open, or its head, its base or main changed since the start, it
-  publishes nothing, fails, and says why. Otherwise it posts both statuses on the head commit.
+  publishes nothing and says why. Otherwise it posts the statuses on the head commit.
   `trusted-build` attests
   `Approved tooling refresh: <result>; tooling <workflow_sha>; pr <N>; base <sha>`.
-- **Length.** Both event kinds share an explicit 140-character guard. An over-long description
-  (for example a 9-digit PR number with a `cancelled` result) publishes nothing and fails.
-- **Concurrency.** The group is per PR (`github.event.pull_request.number || inputs.pr`), so a new
-  push supersedes an in-progress refresh of the same PR.
+- **Superseded.** When the PR is still open into main and only main or the head moved during the
+  run, the refresh is superseded: the status job ends successfully with a notice such as
+  `refresh superseded: main moved from <old> to <new> during the run; nothing published; the
+  trusted sweep will dispatch a new refresh`. This happens on busy days, and a failure would only
+  send a "Run failed" notification. The sweep dispatches the new head, or the same head again on
+  the new main (see [the sweep](#the-sweep)). A failed or cancelled candidate job still decides
+  the run's conclusion. Every other refusal (a closed or retargeted PR, a changed `base.sha` alone,
+  an unreadable answer) fails the run, as do the length guard and the start refusals.
+- **No evidence without statuses.** Every reader of trusted evidence (`assess_checks`, through
+  the merge controller's observation, auto-approval and the worker) starts from the statuses on
+  the head and follows their run-attempt link; it reads a run's conclusion only for the attempt
+  those statuses name. A superseded run publishes none, so its success is never evidence. The
+  only other reader of a refresh run's conclusion is the sweep's coverage check.
+- **Length.** An explicit 140-character guard runs before the race guard. An over-long description
+  (for example a 9-digit PR number with a `cancelled` result) publishes nothing and fails, even if
+  the run was also superseded.
+- **Concurrency.** The group is per PR (`inputs.pr`), so a newer refresh of the same PR supersedes
+  an in-progress one.
 - **Permissions.** Workflow-level `pull-requests: read` lets both reads happen. `statuses: write`
   stays on the status job alone.
 
-## Trusted sweep (while `pull_request_target` is blocked)
+## Trusted sweep
 
-Since 2026-12-02, GitHub blocks `pull_request_target` workflows on public repositories unless an
-Actions policy allows them. Both `pr-build.yml` and `area-labels.yml` then end in "startup failure"
-on every push, with the annotation "GitHub restricts `pull_request_target` on public repositories
-by default". The proper fix is a repository Actions policy (Settings → Actions → Policies) that
-allows `pull_request_target` for exactly those two workflow files; that needs a repository admin.
+### No `pull_request_target` trigger
 
-Until then, `trusted-sweep.yml` runs from main with the job token only: after every CI run (so
-within minutes of a push), every 15 minutes as a fallback (GitHub throttles schedules on public
-repositories to a few runs a day in practice), and on `workflow_dispatch`:
+Since 2026-12-02, GitHub blocks `pull_request_target` workflows on public repositories by
+default, unless an Actions policy allows them. While `pr-build.yml` still declared that trigger,
+every push to a PR ended in a "startup failure" run, with the annotation "GitHub restricts
+`pull_request_target` on public repositories by default". Each one also sent the maintainer a
+notification, `Run failed at startup: Trusted candidate - <branch> (<sha>)`. These runs never built
+anything, so the trigger was removed. `pr-build.yml` runs only as a
+[dispatched refresh](#dispatched-refresh), and `trusted-build`, `trusted-scope` and `trusted-merge`
+come only from those refreshes. The evidence rules are unchanged: `assess_checks` and the merge
+controller still accept trusted statuses from an earlier `pull_request_target` run attempt, bound
+as before ([merge observation](merge-observation.md#trusted-check-provenance)).
+
+`area-labels.yml` still declares `pull_request_target` and still ends in a startup failure on each
+push; the sweep's `labels` job does its work. A repository Actions policy (Settings → Actions →
+Policies) that allows `pull_request_target` for that one file would restore it; that needs a
+repository admin, and does not bring back the trigger in `pr-build.yml`.
+
+### The sweep
+
+`trusted-sweep.yml` runs from main with the job token only: after every CI run (so within minutes
+of a push), every 15 minutes as a fallback (GitHub throttles schedules on public repositories to a
+few runs a day in practice), and on `workflow_dispatch`:
 
 - **Refresh.** `scripts/trusted_sweep.py refresh` lists open, non-draft PRs against main and
   dispatches the [dispatched refresh](#dispatched-refresh) above for each head that has no
-  `trusted-build` status. It skips a head that already has a refresh run for that exact head, in
-  any state, so each head gets at most one automatic attempt. It also skips a head with a
-  `pull_request_target` run that is still going or succeeded. At most 10 dispatches per sweep; the
+  `trusted-build` status. It skips a head that already has a refresh run for that exact head
+  that is queued, running, failed or cancelled, so each head gets one automatic attempt. A refresh
+  that succeeded covers its head only through the `trusted-build` status it published: a
+  [superseded](#dispatched-refresh) one published nothing, so the head is dispatched again on the
+  new main. It also skips a head with an earlier `pull_request_target` run (from before that
+  trigger was removed) that is still going or succeeded. At most 10 dispatches per sweep; the
   rest wait for the next. Stacked PRs are skipped, as they never get trusted runs.
 - **Labels.** The labeler from `area-labels.yml` runs on open PRs (stacked ones too) updated in the
   last 90 minutes, with `sync-labels: true`.
@@ -176,11 +214,12 @@ repositories to a few runs a day in practice), and on `workflow_dispatch`:
   runs main's workflow and tooling, resolves the PR from the API and checks the head itself, so the
   dispatch inputs are only a request. A refresh started this way is accepted exactly as one a
   maintainer starts.
-- **Cost of the workaround.** A trusted build starts up to about 15 minutes after a push, later if
-  GitHub delays the schedule. A failed refresh is not retried automatically; dispatch it by hand
+- **Latency.** A trusted build starts up to about 15 minutes after a push, later if GitHub delays
+  the schedule. A failed or cancelled refresh is not retried automatically (a superseded one whose
+  candidate job failed included); dispatch it by hand
   (`gh workflow run pr-build.yml --ref main -f pr=N -f head=SHA`).
-- **After the policy fix.** Pushes get their trusted run directly. The head then has a run or a
-  status, so the sweep dispatches nothing; the workflow can then be removed.
+- **Permanent.** The sweep is the only automatic source of trusted runs, so it stays even if an
+  Actions policy later allows `pull_request_target` again.
 
 ## Validation and diagnosis
 

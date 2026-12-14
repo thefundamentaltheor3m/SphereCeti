@@ -2,7 +2,8 @@
 """CI-only integration smoke for proposed tooling; consumes this checkout's dependency cache.
 
 Unprivileged CI may exercise proposed T. This produces no authoritative statuses and does
-not approve T. The separate pull_request_target workflow selects T from approved main.
+not approve T. The separate trusted workflow (pr-build.yml, dispatched on main) selects T from
+approved main.
 """
 import argparse
 from pathlib import Path
@@ -27,7 +28,7 @@ with tempfile.TemporaryDirectory(prefix='sphereceti-full-smoke-') as temp:
     report = prepare(ROOT, head, base, head, candidate)
     assert report['config_attested']
     subprocess.run(['bash', str(ROOT / 'scripts/attest-pr-config.sh'), str(ROOT),
-                    str(candidate), head, 'pull_request_target', '1', '0'], check=True)
+                    str(candidate), head, 'workflow_dispatch', '1', '0'], check=True)
     # CI has finished its ordinary build. Move, rather than duplicate, multi-GB dependencies.
     # No candidate root artifacts are copied; the temp tree and dependencies are then discarded.
     shutil.move(str(ROOT / '.lake/packages'), str(candidate / '.lake/packages'))

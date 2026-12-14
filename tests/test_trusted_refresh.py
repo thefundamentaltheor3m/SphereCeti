@@ -23,7 +23,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools/project'))
 from sphereceti.config import parse_policy
 from sphereceti.merge_checks import (MERGE_CONFLICT, MERGE_MISMATCH, MERGE_MISSING, MERGE_STALE,
-                                     TOOLING_ATTESTATION, assess_checks, assess_merge, refresh_title)
+                                     TOOLING_ATTESTATION, assess_checks, assess_merge, latest_statuses,
+                                     refresh_title, run_reference)
 from sphereceti.merge_controller import Backend, Writer, classify, reconcile
 from sphereceti.review_post import GitHub
 from sphereceti.review_records import RecordError
@@ -681,42 +682,143 @@ class WorkflowScriptTests(unittest.TestCase):
         merge = {a.split('=', 1)[0]: a.split('=', 1)[1] for a in posts[2] if '=' in a}
         self.assertEqual((merge['state'], merge['description']), ('failure', f'No tested merge with main {self.T}'))
 
-    def test_end_of_run_race_guard_publishes_nothing(self):
-        cases = {'head moved': lambda: self.pr['head'].update(sha='c' * 40),
-                 'base moved': lambda: self.pr['base'].update(sha='d' * 40),
-                 'main moved': lambda: self.main.update(sha='e' * 40),
-                 'PR closed': lambda: self.pr.update(state='closed')}
+    def test_a_superseded_refresh_ends_with_a_notice_and_publishes_nothing(self):
+        # Main or the head moved during the run (run 48986223564, refresh #207): nothing is
+        # published, as before, but the step succeeds with a notice instead of failing the run.
+        M2, H2 = 'e' * 40, 'c' * 40
+        main_moved = f'main moved from {self.T} to {M2}'
+        head_moved = f'PR #7 head moved from {self.H} to {H2}'
+        cases = {'main moved': (lambda: self.main.update(sha=M2), main_moved),
+                 'head moved': (lambda: self.pr['head'].update(sha=H2), head_moved),
+                 'both moved': (lambda: (self.main.update(sha=M2), self.pr['head'].update(sha=H2)),
+                                f'{main_moved} and {head_moved}'),
+                 # GitHub re-snapshots base.sha when the head merges main: still only a moved head.
+                 'head merged main': (lambda: (self.pr['head'].update(sha=H2), self.pr['base'].update(sha=M2),
+                                               self.main.update(sha=M2)), f'{main_moved} and {head_moved}')}
+        for name, (change, what) in cases.items():
+            with self.subTest(name):
+                self.setUp()
+                change()
+                done, posts, calls = self.publish()
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                self.assertEqual(posts, [])
+                self.assertFalse([c for c in calls if '/statuses/' in c])
+                self.assertEqual(done.stdout.strip().splitlines(), [
+                    f'::notice::refresh superseded: {what} during the run; nothing published; '
+                    'the trusted sweep will dispatch a new refresh'])
+                self.assertNotIn('::error::', done.stdout + done.stderr)
+        # A failed or cancelled candidate job still fails the run; the notice says so, not "re-dispatch".
+        self.setUp()
+        self.main['sha'] = M2
+        done, posts, _ = self.publish(BUILD_RESULT='failure', MERGE_TREE='')
+        self.assertEqual((done.returncode, posts), (0, []))
+        self.assertIn(f"::notice::refresh superseded: {main_moved} during the run; nothing published; "
+                      "the run's conclusion still follows the candidate job (failure)", done.stdout)
+
+    def test_every_other_end_of_run_refusal_still_fails(self):
+        M2 = 'e' * 40
+        cases = {'base snapshot moved alone': lambda: self.pr['base'].update(sha='d' * 40),
+                 'PR closed': lambda: self.pr.update(state='closed'),
+                 'PR closed while main moved': lambda: (self.pr.update(state='closed'), self.main.update(sha=M2)),
+                 'retargeted while main moved': lambda: (self.pr['base'].update(ref='develop'),
+                                                         self.main.update(sha=M2)),
+                 'unreadable main': lambda: self.main.update(sha=''),
+                 'unreadable head': lambda: self.pr['head'].update(sha=None)}
         for name, change in cases.items():
             with self.subTest(name):
                 self.setUp()
                 change()
                 done, posts, _ = self.publish()
                 self.assertNotEqual(done.returncode, 0);self.assertEqual(posts, [])
-                self.assertIn('refresh not published', done.stdout + done.stderr)
+                self.assertIn('::error::refresh not published', done.stdout + done.stderr)
+                self.assertNotIn('superseded', done.stdout + done.stderr)
         self.setUp()
         done, posts, _ = self.publish(BASE_SHA='')  # The resolve step refused: no base output.
         self.assertNotEqual(done.returncode, 0);self.assertEqual(posts, [])
+        self.assertNotIn('superseded', done.stdout + done.stderr)
 
     def test_description_length_guard(self):
         # A 9-digit PR and a `cancelled` result overflow GitHub's 140 characters: nothing is published.
-        for event in ('workflow_dispatch', 'pull_request_target'):
-            with self.subTest(event):
-                self.setUp()
-                self.pr['number'] = 123456789
-                done, posts, _ = self.publish(EVENT=event, PR_NUMBER='123456789', BUILD_RESULT='cancelled')
-                self.assertNotEqual(done.returncode, 0);self.assertEqual(posts, [])
-                self.assertIn('limit 140', done.stdout + done.stderr)
+        self.pr['number'] = 123456789
+        done, posts, _ = self.publish(PR_NUMBER='123456789', BUILD_RESULT='cancelled')
+        self.assertNotEqual(done.returncode, 0);self.assertEqual(posts, [])
+        self.assertIn('limit 140', done.stdout + done.stderr)
+        # The guard runs before the race guard, so a superseded run with it still fails.
+        self.main['sha'] = 'e' * 40
+        done, posts, _ = self.publish(PR_NUMBER='123456789', BUILD_RESULT='cancelled')
+        self.assertNotEqual(done.returncode, 0);self.assertEqual(posts, [])
+        self.assertIn('limit 140', done.stdout + done.stderr)
+        self.assertNotIn('superseded', done.stdout + done.stderr)
 
-    def test_pull_request_target_path_reads_no_pr_and_keeps_its_attestation(self):
+    def test_a_superseded_refresh_leaves_no_trusted_evidence(self):
+        """The same publish step and readers: a published refresh is accepted; a superseded one
+        (successful run, candidate and status jobs green) leaves nothing that assess_checks or
+        assess_merge accepts, whether the run is looked up from the statuses or handed in."""
+        context, _, _, _, settings, _, run, jobs = evidence()
+        self.T, self.H, tree = context['tooling'], context['head'], 'e' * 40
+        self.pr.update(number=1, head={'sha': self.H, 'repo': {'full_name': 'fork/SphereCeti'}},
+                       base={'sha': self.T, 'ref': 'main', 'repo': {'full_name': REPO}})
+        self.main['sha'] = self.T
+        url = f'https://github.com/{REPO}/actions/runs/100/attempts/1'
+        refresh = {**run, 'event': 'workflow_dispatch', 'head_sha': self.T, 'head_branch': 'main',
+                   'display_title': refresh_title(1, self.H), 'pull_requests': [],
+                   'head_repository': {'full_name': REPO}}
+        bound = {**context, 'head_repository': 'fork/SphereCeti'}
+
+        def published(posts):
+            """The head's status inventory after the step: what GitHub would list."""
+            out = []
+            for i, post in enumerate(posts, 1):
+                f = {a.split('=', 1)[0]: a.split('=', 1)[1] for a in post if '=' in a}
+                out.append({'id': i, 'context': f['context'], 'state': f['state'], 'description': f['description'],
+                            'target_url': f['target_url'], 'creator': {'id': 42, 'type': 'Bot'},
+                            'url': f"https://api.github.com/{post[2]}", 'created_at': '2026-09-12T10:01:00Z'})
+            return out
+
+        def observed(statuses, current):
+            """merge_observation.collect's lookup: the run comes only from the statuses' attempt link."""
+            refs = {run_reference(s['target_url'], REPO) for s in latest_statuses(statuses).values()}
+            found = refresh if refs == {(100, 1)} else None
+            return assess_checks(statuses, found, jobs if found else None, current, settings)
+
+        done, posts, _ = self.publish(PR_NUMBER='1', RUN_URL=url, MERGE_TREE=tree)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        statuses = published(posts)
+        self.assertTrue(observed(statuses, bound)['passed'], observed(statuses, bound))  # The positive control.
+        self.assertEqual(assess_merge(statuses, bound, tree, settings), [])
+
+        self.main['sha'] = M  # Main moved during the run: superseded.
+        done, posts, _ = self.publish(PR_NUMBER='1', RUN_URL=url, MERGE_TREE=tree)
+        self.assertEqual((done.returncode, posts), (0, []))
+        self.assertIn('refresh superseded', done.stdout)
+        for current in (bound, {**bound, 'tooling': M, 'base': M}):  # Before and after main moved.
+            with self.subTest(main=current['tooling']):
+                checks = observed(published(posts), current)
+                self.assertFalse(checks['passed'])
+                self.assertIn('missing trusted-build', checks['reasons'])
+                self.assertIn('missing trusted-scope', checks['reasons'])
+                self.assertIsNone(checks['run'])
+                # Even handed the superseded run itself, with both jobs green, nothing qualifies.
+                reasons = assess_checks([], refresh, jobs, current, settings)['reasons']
+                self.assertIn('missing trusted-build', reasons)
+                self.assertEqual(assess_merge([], current, tree, settings), [MERGE_MISSING])
+        # Statuses from an earlier, published refresh are not blessed by the superseded run's success.
+        earlier = [{**s, 'target_url': f'https://github.com/{REPO}/actions/runs/99/attempts/1'} for s in statuses]
+        reasons = assess_checks(earlier, refresh, jobs, {**bound, 'tooling': M, 'base': M}, settings)['reasons']
+        self.assertIn('trusted run has wrong id', reasons)
+        self.assertIn('trusted-build ran with tooling other than approved main; refresh the trusted run', reasons)
+
+    def test_publish_refuses_any_event_but_a_dispatched_refresh(self):
+        # pr-build.yml has no pull_request_target trigger any more; the publish step refuses one
+        # outright instead of publishing a `build` attestation without the race guard.
         done, posts, calls = self.publish(EVENT='pull_request_target')
-        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertNotEqual(done.returncode, 0);self.assertEqual(posts, [])
         self.assertFalse([c for c in calls if 'pulls/' in c or 'commits/main' in c])
-        description = next(a for a in posts[0] if a.startswith('description='))[len('description='):]
-        self.assertTrue(description.startswith('Approved tooling build: success;'))
+        self.assertIn('publishes only for a dispatched refresh', done.stdout + done.stderr)
 
     def resolve(self, **env):
         base = {'EVENT': 'workflow_dispatch', 'GITHUB_REF': 'refs/heads/main', 'TOOLING_SHA': self.T,
-                'INPUT_PR': '7', 'INPUT_HEAD': self.H, 'EVENT_BASE': '', 'EVENT_HEAD': ''}
+                'INPUT_PR': '7', 'INPUT_HEAD': self.H}
         return self.run_step('Resolve the complete immutable candidate tree', {**base, **env})
 
     def test_resolve_fetches_the_exact_head_from_the_head_repository(self):
@@ -760,17 +862,25 @@ class WorkflowScriptTests(unittest.TestCase):
                 self.assertNotEqual(done.returncode, 0)
                 self.assertFalse([c for c in calls if c.startswith('git ')], calls)
 
-    def test_pull_request_target_resolution_is_unchanged(self):
-        done, calls = self.resolve(EVENT='pull_request_target', EVENT_BASE=self.T, EVENT_HEAD=self.H,
-                                   INPUT_PR='', INPUT_HEAD='', GITHUB_REF='refs/pull/7/merge')
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertFalse([c for c in calls if c.startswith('[')])  # No API read.
-        self.assertIn(f'git -C gate fetch --no-tags origin {self.H}', calls)
+    def test_resolve_refuses_any_event_but_a_dispatched_refresh(self):
+        # The former pull_request_target path (head and base from the event payload) is gone: such a
+        # run reads nothing, fetches nothing and fails.
+        done, calls = self.resolve(EVENT='pull_request_target', INPUT_PR='', INPUT_HEAD='',
+                                   GITHUB_REF='refs/pull/7/merge')
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(calls, [])  # No API read, no fetch.
+        self.assertIn('runs only as a dispatched refresh', done.stdout + done.stderr)
 
     def test_workflow_shape(self):
-        self.assertIn("format('refresh #{0} at {1}', inputs.pr, inputs.head)", WORKFLOW_TEXT)
-        self.assertIn("group: trusted-candidate-${{ github.event.pull_request.number || inputs.pr }}", WORKFLOW_TEXT)
-        self.assertIn("if: github.event_name == 'pull_request_target' || github.ref == 'refs/heads/main'", WORKFLOW_TEXT)
+        # Dispatch only: GitHub blocks pull_request_target on public repositories by default since
+        # 2026-12-02, so that trigger only produced startup failures; trusted-sweep.yml dispatches.
+        triggers = WORKFLOW_TEXT.split('\non:\n', 1)[1].split('\npermissions:', 1)[0]
+        self.assertEqual(re.findall(r'^  (\w+):', triggers, re.M), ['workflow_dispatch'])
+        self.assertNotIn('github.event.pull_request', WORKFLOW_TEXT)
+        self.assertIn("run-name: >-\n  ${{ format('refresh #{0} at {1}', inputs.pr, inputs.head) }}\n", WORKFLOW_TEXT)
+        self.assertIn("group: trusted-candidate-${{ inputs.pr }}", WORKFLOW_TEXT)
+        self.assertIn("    if: github.ref == 'refs/heads/main'\n", WORKFLOW_TEXT)
+        self.assertIn("    if: ${{ always() && github.ref == 'refs/heads/main' }}\n", WORKFLOW_TEXT)
         self.assertEqual(WORKFLOW_TEXT.count('statuses: write'), 1)  # Still only the status job.
         for name in ('Resolve the complete immutable candidate tree', 'Publish separate build and scope verdicts for exact H'):
             self.assertNotIn('${{', step_script(name))  # Inputs reach shell only through env.

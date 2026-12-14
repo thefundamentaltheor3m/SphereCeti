@@ -3,16 +3,14 @@
 name: Trusted candidate
 # A dispatched refresh names its PR and exact head, so the runs API (display_title) shows the binding.
 run-name: >-
-  ${{ github.event_name == 'workflow_dispatch'
-      && format('refresh #{0} at {1}', inputs.pr, inputs.head)
-      || format('Trusted candidate #{0}', github.event.pull_request.number) }}
+  ${{ format('refresh #{0} at {1}', inputs.pr, inputs.head) }}
 
 on:
-  pull_request_target:
-    branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
-  # A refresh of one PR's trusted build with main's tooling, dispatched on main by the merge
-  # controller (or a maintainer). The PR is resolved from the API; inputs are only a request.
+  # The only trigger: a refresh of one PR's trusted build with main's tooling, dispatched on main by
+  # the trusted sweep (trusted-sweep.yml), the merge controller, or a maintainer. The PR is resolved
+  # from the API; inputs are only a request. There is no pull_request_target trigger: since
+  # 2026-12-02 GitHub blocks it on public repositories by default, so every PR push only produced a
+  # startup-failure run and notification. See docs/infrastructure/trusted-build.md.
   workflow_dispatch:
     inputs:
       pr:
@@ -29,14 +27,14 @@ permissions:
   pull-requests: read
 
 concurrency:
-  # One trusted run per PR: a new push supersedes an in-progress refresh of the same PR.
-  group: trusted-candidate-${{ github.event.pull_request.number || inputs.pr }}
+  # One trusted run per PR: a newer refresh of the same PR supersedes an in-progress one.
+  group: trusted-candidate-${{ inputs.pr }}
   cancel-in-progress: true
 
 jobs:
   candidate:
     # A refresh is dispatched only on main, so the workflow and tooling are main's own.
-    if: github.event_name == 'pull_request_target' || github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     outputs:
@@ -57,8 +55,6 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           TOOLING_SHA: ${{ github.workflow_sha }}
-          EVENT_BASE: ${{ github.event.pull_request.base.sha }}
-          EVENT_HEAD: ${{ github.event.pull_request.head.sha }}
           INPUT_PR: ${{ inputs.pr }}
           INPUT_HEAD: ${{ inputs.head }}
           GH_TOKEN: ${{ github.token }}
@@ -81,9 +77,7 @@ jobs:
             [[ "$head_repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "::error::PR head repository is unavailable"; exit 1; }
             HEAD_SOURCE="https://github.com/$head_repo.git"  # anonymous fetch of the exact SHA
           else
-            BASE_SHA="$EVENT_BASE"
-            HEAD_SHA="$EVENT_HEAD"
-            HEAD_SOURCE=origin
+            echo "::error::the trusted candidate runs only as a dispatched refresh, not on $EVENT"; exit 1
           fi
           for sha in "$TOOLING_SHA" "$BASE_SHA" "$HEAD_SHA"; do
             [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
@@ -156,7 +150,7 @@ jobs:
   # Only this separate job receives status-writing permission. No candidate or tool checkout.
   status:
     needs: candidate
-    if: ${{ always() && (github.event_name == 'pull_request_target' || github.ref == 'refs/heads/main') }}
+    if: ${{ always() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     permissions:
       statuses: write
@@ -167,11 +161,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           EVENT: ${{ github.event_name }}
-          # The PR binding comes from the pull_request_target event, or for a refresh from its inputs
-          # and the base resolved at run start, never from candidate code.
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || inputs.head }}
-          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha || needs.candidate.outputs.base }}
+          # The PR binding comes from the refresh's inputs and the base resolved at run start, never
+          # from candidate code.
+          HEAD_SHA: ${{ inputs.head }}
+          PR_NUMBER: ${{ inputs.pr }}
+          BASE_SHA: ${{ needs.candidate.outputs.base }}
           TOOLING_SHA: ${{ github.workflow_sha }}
           MERGE_TREE: ${{ needs.candidate.outputs.merge_tree }}
           BUILD_RESULT: ${{ needs.candidate.result }}
@@ -185,24 +179,12 @@ jobs:
           [[ "$PR_NUMBER" =~ ^[1-9][0-9]{0,8}$ ]]
           [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$BUILD_RESULT" =~ ^[a-z_]+$ ]]
-          kind=build
-          if [ "$EVENT" = workflow_dispatch ]; then
-            kind=refresh
-            # Race guard: publish only if the PR still has the exact head and base resolved at the
-            # start, and main has not moved; otherwise nothing is published and the run fails.
-            IFS=$'\t' read -r state head base base_ref < <(gh api "repos/$GH_REPO/pulls/$PR_NUMBER" \
-              --jq '[.state, .head.sha, .base.sha, .base.ref] | @tsv')
-            main=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
-            if [ "$state" != open ] || [ "$head" != "$HEAD_SHA" ] || [ "$base" != "$BASE_SHA" ] ||
-                [ "$base_ref" != main ] || [ "$main" != "$TOOLING_SHA" ]; then
-              echo "::error::refresh not published: PR #$PR_NUMBER is now $state, head $head, base $base, main $main;" \
-                "the run built head $HEAD_SHA on base $BASE_SHA with tooling $TOOLING_SHA"
-              exit 1
-            fi
+          if [ "$EVENT" != workflow_dispatch ]; then
+            echo "::error::the trusted candidate publishes only for a dispatched refresh, not on $EVENT"; exit 1
           fi
           # The head is bound by the status's own commit; GitHub caps a description at 140 characters.
           # The tested tree does not fit there, so trusted-merge carries it with main (the tooling).
-          build_description="Approved tooling $kind: $BUILD_RESULT; tooling $TOOLING_SHA; pr $PR_NUMBER; base $BASE_SHA"
+          build_description="Approved tooling refresh: $BUILD_RESULT; tooling $TOOLING_SHA; pr $PR_NUMBER; base $BASE_SHA"
           build_state=failure
           scope_state=failure
           merge_state=failure
@@ -220,6 +202,36 @@ jobs:
               exit 1
             fi
           done
+          # Race guard: publish only if the PR is still open into main with the exact head and base
+          # resolved at the start, and main has not moved; otherwise nothing is published. A run that
+          # only main or a newer head overtook is superseded and ends with a notice: the trusted sweep
+          # dispatches a new refresh (a successful run covers its head only through the trusted-build
+          # status it publishes), so a failure would only send a notification. Any other mismatch
+          # (closed, retargeted, another base snapshot, an unreadable answer) fails the run.
+          IFS=$'\t' read -r state head base base_ref < <(gh api "repos/$GH_REPO/pulls/$PR_NUMBER" \
+            --jq '[.state, .head.sha, .base.sha, .base.ref] | @tsv')
+          main=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
+          if [ "$state" != open ] || [ "$head" != "$HEAD_SHA" ] || [ "$base" != "$BASE_SHA" ] ||
+              [ "$base_ref" != main ] || [ "$main" != "$TOOLING_SHA" ]; then
+            moved=()
+            [ "$main" = "$TOOLING_SHA" ] || moved+=("main moved from $TOOLING_SHA to $main")
+            [ "$head" = "$HEAD_SHA" ] || moved+=("PR #$PR_NUMBER head moved from $HEAD_SHA to $head")
+            if [ "$state" = open ] && [ "$base_ref" = main ] && (( ${#moved[@]} > 0 )) &&
+                [[ "$main" =~ ^[0-9a-f]{40}$ ]] && [[ "$head" =~ ^[0-9a-f]{40}$ ]]; then
+              what=${moved[0]}
+              (( ${#moved[@]} == 1 )) || what+=" and ${moved[1]}"
+              if [ "$BUILD_RESULT" = success ]; then
+                next="the trusted sweep will dispatch a new refresh"
+              else
+                next="the run's conclusion still follows the candidate job ($BUILD_RESULT)"
+              fi
+              echo "::notice::refresh superseded: $what during the run; nothing published; $next"
+              exit 0
+            fi
+            echo "::error::refresh not published: PR #$PR_NUMBER is now $state, head $head, base $base, main $main;" \
+              "the run built head $HEAD_SHA on base $BASE_SHA with tooling $TOOLING_SHA"
+            exit 1
+          fi
           gh api "repos/$GH_REPO/statuses/$HEAD_SHA" -f state="$build_state" \
             -f context=trusted-build -f target_url="$RUN_URL" \
             -f description="$build_description"

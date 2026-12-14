@@ -18,9 +18,9 @@ def pr(number, head, base='main', draft=False, updated='2026-12-05T18:00:00Z'):
             'head': {'sha': head}, 'updated_at': updated}
 
 
-def refresh(number, head):
+def refresh(number, head, status='completed', conclusion='failure'):
     return {'event': 'workflow_dispatch', 'display_title': f'refresh #{number} at {head}',
-            'status': 'completed', 'conclusion': 'failure', 'head_sha': 'f' * 40}
+            'status': status, 'conclusion': conclusion, 'head_sha': 'f' * 40}
 
 
 def target(head, status='completed', conclusion='startup_failure'):
@@ -43,6 +43,31 @@ class TrustedSweepTests(unittest.TestCase):
 
     def test_a_new_head_is_refreshed_even_after_its_predecessor_was(self):
         self.assertEqual(sweep.plan([pr(1, B)], [refresh(1, A)], lambda head: False), [(1, B)])
+        # The predecessor's refresh was superseded by the new head (a notice, success): same answer.
+        self.assertEqual(sweep.plan([pr(1, B)], [refresh(1, A, conclusion='success')], lambda head: False),
+                         [(1, B)])
+
+    def test_a_refresh_that_main_superseded_is_dispatched_again(self):
+        # pr-build.yml ends a refresh that main overtook successfully, with a notice and no statuses
+        # (run 48986223564, refresh #207). Its success is not coverage: the same head goes again.
+        superseded = refresh(207, A, conclusion='success')
+        self.assertEqual(sweep.plan([pr(207, A)], [superseded], lambda head: False), [(207, A)])
+        # A refresh that succeeded and published is covered by its trusted-build status instead.
+        self.assertEqual(sweep.plan([pr(207, A)], [superseded], lambda head: head == A), [])
+        # The repeat refresh, once dispatched, covers the head while it is queued or running.
+        for status in ('queued', 'in_progress', 'waiting'):
+            with self.subTest(status=status):
+                again = refresh(207, A, status=status, conclusion=None)
+                self.assertEqual(sweep.plan([pr(207, A)], [again, superseded], lambda head: False), [])
+
+    def test_a_refresh_that_ended_without_success_keeps_covering_its_head(self):
+        # One automatic attempt per head: a failed or cancelled refresh (a refusal, a build failure,
+        # or a superseded run whose candidate job failed) is not dispatched again.
+        for conclusion in ('failure', 'cancelled', 'timed_out', 'startup_failure'):
+            with self.subTest(conclusion=conclusion):
+                self.assertEqual(sweep.plan([pr(1, A)], [refresh(1, A, conclusion=conclusion)], lambda head: False), [])
+                self.assertEqual(sweep.plan([pr(1, A)], [refresh(1, A, conclusion=conclusion),
+                                                         refresh(1, A, conclusion='success')], lambda head: False), [])
 
     def test_a_successful_pull_request_target_run_covers_the_head(self):
         self.assertEqual(sweep.plan([pr(1, A)], [target(A, conclusion='success')], lambda head: False), [])
