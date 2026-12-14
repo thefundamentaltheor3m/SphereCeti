@@ -1,12 +1,13 @@
-# Starts the trusted builds and area labels that pull_request_target no longer starts.
+# Starts the trusted builds that pull_request_target no longer starts, and keeps PR labels current.
 # Since 2026-12-02 GitHub blocks pull_request_target on public repositories unless an Actions
-# policy allows it, so pr-build.yml and area-labels.yml no longer run when a PR is pushed. This
-# sweep runs from the default branch after each CI run and on a schedule, with the job token only:
+# policy allows it, so pr-build.yml no longer runs when a PR is pushed (and area-labels.yml, now
+# removed, never ran). This sweep runs from the default branch after each CI run and on a schedule,
+# with the job token only:
 # - `refresh` dispatches pr-build.yml's existing refresh mode for each open PR against main whose
 #   head has no trusted build, at most once per head (scripts/trusted_sweep.py). The refresh runs
 #   main's own workflow and tooling and resolves and checks the PR itself.
-# - `labels` runs the same labeler as area-labels.yml on PRs updated in the last 90 minutes
-#   (scheduled runs can be late; relabelling is idempotent).
+# - `labels` brings every open PR's area labels (.github/labeler.yml, evaluated as actions/labeler
+#   would) and `stacked` (from its base branch) up to date (scripts/trusted_sweep.py labels).
 # Nothing here checks out or runs pull-request code. See docs/infrastructure/trusted-build.md.
 name: Trusted sweep
 
@@ -58,19 +59,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: scripts/trusted_sweep.py
+          sparse-checkout: |
+            scripts/trusted_sweep.py
+            .github/labeler.yml
           sparse-checkout-cone-mode: false
-      - name: List PRs updated in the last 90 minutes
-        id: recent
+      - name: Bring the area labels and `stacked` of every open PR up to date
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          prs=$(python3 scripts/trusted_sweep.py recent 90)
-          { echo 'prs<<EOF'; echo "$prs"; echo 'EOF'; } >> "$GITHUB_OUTPUT"
-      - if: steps.recent.outputs.prs != ''
-        uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
-        with:
-          pr-number: ${{ steps.recent.outputs.prs }}
-          # As in area-labels.yml: remove area labels that no longer match the current diff.
-          sync-labels: true
+        run: python3 scripts/trusted_sweep.py labels

@@ -155,10 +155,11 @@ this file keeps one approved workflow ID, one status producer and one copy of th
 ## Trusted sweep (while `pull_request_target` is blocked)
 
 Since 2026-12-02, GitHub blocks `pull_request_target` workflows on public repositories unless an
-Actions policy allows them. Both `pr-build.yml` and `area-labels.yml` then end in "startup failure"
-on every push, with the annotation "GitHub restricts `pull_request_target` on public repositories
-by default". The proper fix is a repository Actions policy (Settings → Actions → Policies) that
-allows `pull_request_target` for exactly those two workflow files; that needs a repository admin.
+Actions policy allows them. `pr-build.yml` then ends in "startup failure" on every push, with the
+annotation "GitHub restricts `pull_request_target` on public repositories by default". So did
+`area-labels.yml`, which has been removed: the sweep's `labels` job does its work (below). The
+proper fix is a repository Actions policy (Settings → Actions → Policies) that allows
+`pull_request_target` for `pr-build.yml`; that needs a repository admin.
 
 Until then, `trusted-sweep.yml` runs from main with the job token only: after every CI run (so
 within minutes of a push), every 15 minutes as a fallback (GitHub throttles schedules on public
@@ -170,8 +171,9 @@ repositories to a few runs a day in practice), and on `workflow_dispatch`:
   any state, so each head gets at most one automatic attempt. It also skips a head with a
   `pull_request_target` run that is still going or succeeded. At most 10 dispatches per sweep; the
   rest wait for the next. Stacked PRs are skipped, as they never get trusted runs.
-- **Labels.** The labeler from `area-labels.yml` runs on open PRs (stacked ones too) updated in the
-  last 90 minutes, with `sync-labels: true`.
+- **Labels.** `scripts/trusted_sweep.py labels` brings the area labels and `stacked` of every open
+  PR (stacked and draft ones too) up to date on every sweep; see
+  [below](#area-labels-and-stacked).
 - **Trust.** Nothing here checks out or runs PR code. The refresh is the existing mechanism: it
   runs main's workflow and tooling, resolves the PR from the API and checks the head itself, so the
   dispatch inputs are only a request. A refresh started this way is accepted exactly as one a
@@ -180,7 +182,34 @@ repositories to a few runs a day in practice), and on `workflow_dispatch`:
   GitHub delays the schedule. A failed refresh is not retried automatically; dispatch it by hand
   (`gh workflow run pr-build.yml --ref main -f pr=N -f head=SHA`).
 - **After the policy fix.** Pushes get their trusted run directly. The head then has a run or a
-  status, so the sweep dispatches nothing; the workflow can then be removed.
+  status, so the `refresh` job dispatches nothing. The `labels` job stays: it is the only labeller.
+
+### Area labels and `stacked`
+
+`area-labels.yml` ran `actions/labeler` on `pull_request_target`, so it never ran after 2026-12-02.
+Running that action from the sweep instead was not equivalent. Its `base-branch` rule reads the base
+from the event's `pull_request` payload, which a scheduled or `workflow_run` sweep lacks. So it
+removed `stacked` from every stacked PR it saw (#65 on 2026-12-07). It also costs about three REST
+calls per PR, too many for every open PR on every sweep (up to 18 sweeps an hour against the job
+token's 1000 requests an hour). The `labels` job therefore computes the labels itself:
+
+- **Every open PR, every sweep.** One GraphQL query (one page per 50 PRs) lists each open PR's base,
+  labels and changed files. A PR with more than 100 files is completed from the REST file list, as
+  the action reads it. Only PRs whose labels differ are written, at most 60 writes per sweep.
+- **Area labels.** The rules stay in `.github/labeler.yml` and are evaluated as `actions/labeler` v7
+  evaluates them with `sync-labels`. This covers `any`/`all`, the four `changed-files` options, and
+  minimatch globs with `dot`. Matching area labels are added and the others removed; labels not
+  defined there are never touched. A configuration outside that subset, such as a branch rule,
+  another glob syntax or other YAML, stops the job instead of labelling differently.
+- **`stacked`, added.** A PR whose base is not main gets `stacked`. The stack check proposed in
+  #288 adds it in the same case, so the two agree.
+- **`stacked`, removed.** On a PR against main, `stacked` is removed only if it was added while the
+  PR was stacked, so the PR has since been retargeted to main. The job reads that PR's latest base
+  changes and label events from GraphQL. It walks back from the current base, through each base
+  change's previous base, to the newest `stacked` label. A label added while the PR was already
+  against main stays, because the stack check or a maintainer may have put it on a bundle that
+  carries other PRs' work; only a person removes that one. An incomplete or inconsistent history
+  also keeps the label.
 
 ## Validation and diagnosis
 
