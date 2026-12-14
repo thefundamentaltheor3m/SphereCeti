@@ -109,6 +109,11 @@
     },
     {
       "moduleName": "SphereCetiRoadmap.Suggested",
+      "name": "SphereCeti.Suggested.CohnElkies.apply_zero_eq_fourier_apply_zero_of_minusPart",
+      "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
+    },
+    {
+      "moduleName": "SphereCetiRoadmap.Suggested",
       "name": "SphereCeti.Suggested.CohnElkies.bound",
       "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
     },
@@ -119,12 +124,22 @@
     },
     {
       "moduleName": "SphereCetiRoadmap.Suggested",
+      "name": "SphereCeti.Suggested.CohnElkies.constant_le_volume_ball_of_re_eq",
+      "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
+    },
+    {
+      "moduleName": "SphereCetiRoadmap.Suggested",
       "name": "SphereCeti.Suggested.CohnElkies.defect_identity",
       "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
     },
     {
       "moduleName": "SphereCetiRoadmap.Suggested",
       "name": "SphereCeti.Suggested.CohnElkies.density_eq_bound_of_isSharpForPeriodic",
+      "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
+    },
+    {
+      "moduleName": "SphereCetiRoadmap.Suggested",
+      "name": "SphereCeti.Suggested.CohnElkies.density_le_of_re",
       "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
     },
     {
@@ -374,6 +389,11 @@
     },
     {
       "moduleName": "SphereCetiRoadmap.Suggested",
+      "name": "SphereCeti.Suggested.E8.fourier_magic_re_zero_pos",
+      "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
+    },
+    {
+      "moduleName": "SphereCetiRoadmap.Suggested",
       "name": "SphereCeti.Suggested.E8.fourier_magic_zero_iff",
       "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
     },
@@ -449,6 +469,11 @@
     },
     {
       "moduleName": "SphereCetiRoadmap.Suggested",
+      "name": "SphereCeti.Suggested.E8.magicMinusProfile_two_mul_eq_zero",
+      "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
+    },
+    {
+      "moduleName": "SphereCetiRoadmap.Suggested",
       "name": "SphereCeti.Suggested.E8.magicMinus_apply",
       "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
     },
@@ -510,6 +535,11 @@
     {
       "moduleName": "SphereCetiRoadmap.Suggested",
       "name": "SphereCeti.Suggested.E8.magic_re_nonpos_of_sqrtTwo_le_norm",
+      "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
+    },
+    {
+      "moduleName": "SphereCetiRoadmap.Suggested",
+      "name": "SphereCeti.Suggested.E8.magic_zero_eq_fourier_magic_zero",
       "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
     },
     {
@@ -924,6 +954,11 @@
     },
     {
       "moduleName": "SphereCetiRoadmap.Suggested",
+      "name": "SphereCeti.Suggested.Leech.fourier_magic_re_zero_pos",
+      "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
+    },
+    {
+      "moduleName": "SphereCetiRoadmap.Suggested",
       "name": "SphereCeti.Suggested.Leech.fourier_magic_zero_iff",
       "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
     },
@@ -1014,6 +1049,11 @@
     },
     {
       "moduleName": "SphereCetiRoadmap.Suggested",
+      "name": "SphereCeti.Suggested.Leech.magicMinusProfile_two_mul_eq_zero",
+      "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
+    },
+    {
+      "moduleName": "SphereCetiRoadmap.Suggested",
       "name": "SphereCeti.Suggested.Leech.magicMinus_apply",
       "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
     },
@@ -1075,6 +1115,11 @@
     {
       "moduleName": "SphereCetiRoadmap.Suggested",
       "name": "SphereCeti.Suggested.Leech.magic_re_nonpos_of_two_le_norm",
+      "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
+    },
+    {
+      "moduleName": "SphereCetiRoadmap.Suggested",
+      "name": "SphereCeti.Suggested.Leech.magic_zero_eq_fourier_magic_zero",
       "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
     },
     {
@@ -1639,12 +1684,27 @@
     },
     {
       "moduleName": "SphereCetiRoadmap.Suggested",
+      "name": "SphereCeti.Suggested.SpherePacking.density_eq_of_tendsto_encard_div_volume",
+      "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
+    },
+    {
+      "moduleName": "SphereCetiRoadmap.Suggested",
       "name": "SphereCeti.Suggested.SpherePacking.density_le_constant",
       "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
     },
     {
       "moduleName": "SphereCetiRoadmap.Suggested",
+      "name": "SphereCeti.Suggested.SpherePacking.density_le_of_limsup_encard_div_volume_le",
+      "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
+    },
+    {
+      "moduleName": "SphereCetiRoadmap.Suggested",
       "name": "SphereCeti.Suggested.SpherePacking.density_pos_imp_centers_nonempty",
+      "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
+    },
+    {
+      "moduleName": "SphereCetiRoadmap.Suggested",
+      "name": "SphereCeti.Suggested.SpherePacking.encard_mul_volume_ball_le_volume_balls_inter_ball",
       "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
     },
     {
@@ -1680,6 +1740,11 @@
     {
       "moduleName": "SphereCetiRoadmap.Suggested",
       "name": "SphereCeti.Suggested.SpherePacking.similar_density",
+      "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
+    },
+    {
+      "moduleName": "SphereCetiRoadmap.Suggested",
+      "name": "SphereCeti.Suggested.SpherePacking.volume_balls_inter_ball_le_encard_mul_volume_ball",
       "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
     },
     {

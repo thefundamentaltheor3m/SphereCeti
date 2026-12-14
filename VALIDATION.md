@@ -14,7 +14,7 @@ What has been checked in this repository:
 - every local link in the roadmap's own Markdown documents resolves;
 - the target files contain no theorem whose stated conclusion is merely `True`, and end with final
   newlines;
-- the target-signature files contain 254 intentional `sorry` commands;
+- the target-signature files contain 267 intentional `sorry` commands;
 - the full Lean elaboration passes locally:
 
 ```bash
@@ -30,9 +30,9 @@ weaken them merely to satisfy the parser or typechecker.
 ## Compiled admission policy
 
 The separate `SphereCetiRoadmap` library contains the target modules; the `SphereCeti` library
-remains admission-free. The integration audit inventories 597 compiled declarations (86 in
-`Pinned`, 511 in `Suggested`), including 338 with transitive `sorryAx` dependencies, and no lint
-findings. The 254 textual `sorry` commands above are a different count: generated declarations
+remains admission-free. The integration audit inventories 610 compiled declarations (86 in
+`Pinned`, 524 in `Suggested`), including 351 with transitive `sorryAx` dependencies, and no lint
+findings. The 267 textual `sorry` commands above are a different count: generated declarations
 and dependents also enter the compiled admission ledger.
 
 The 2026-11-10 dependency update moves TauCeti from `271e1af` (Lean 4.36.0-rc1, Mathlib
@@ -90,7 +90,7 @@ isometry in the target presentation's coordinates.  `realIsometry_maps_carrier` 
 determine the extension (for `ℤ ⊂ ℝ`, the identity and negation have the same image).  The new
 target adds one textual `sorry`, one declaration, and one admission: 254, 594, and 335.
 
-`policy/audits.json` proposes the exact 338-entry ledger for human review with this roadmap.
+`policy/audits.json` proposes the exact 351-entry ledger for human review with this roadmap.
 The profile’s `phase = "roadmap"` and `roadmap_approved = true` describe the state proposed
 for landing; checking out the PR does not approve that policy. The authoritative gate continues
 to use its already-approved tooling and policy. Initial adoption of the admission policy requires
@@ -118,3 +118,16 @@ the existing per-module reasons.
   `E8.integralPresentation`, `IntegralPresentation.shellEquiv`, `E8.integralLatticeIsometry`, and
   `Leech.representationNumber_lattice`: 254 textual `sorry` commands, 597 declarations, 338
   admissions.
+- Critical path for optimality.  Thirteen new targets, each with one textual `sorry`: the
+  count-to-volume bridge of Layer 3
+  (`SpherePacking.encard_mul_volume_ball_le_volume_balls_inter_ball`,
+  `volume_balls_inter_ball_le_encard_mul_volume_ball`,
+  `density_le_of_limsup_encard_div_volume_le`, `density_eq_of_tendsto_encard_div_volume`); the
+  real-part entry points of Layer 4 (`CohnElkies.density_le_of_re`,
+  `constant_le_volume_ball_of_re_eq`) and the Poisson normalization lemma
+  `apply_zero_eq_fourier_apply_zero_of_minusPart`; and, in each dimension, the three milestone-1
+  statements of Layer 9 (`magicMinusProfile_two_mul_eq_zero`, `magic_zero_eq_fourier_magic_zero`,
+  `fourier_magic_re_zero_pos`).  Two sorry-free `example`s check that milestone 1 composes with the
+  existing weak-sign targets into an upper bound for `SpherePackingConstant 8` and
+  `SpherePackingConstant 24`.  No existing target changes: 267 textual `sorry` commands, 610
+  declarations, 351 admissions.

@@ -652,7 +652,25 @@ Deliverables:
 - `P.numOrbits = Fintype.card P.Orbit`;
 - the canonical center intensity
   `P.centerIntensity = P.numOrbits / ZLattice.covolume P.lattice`;
-- basis-free density formula
+- the count-to-volume bridge, the common deliverable of the density formula and the unrestricted
+  Cohn–Elkies bound.  For a packing with separation `r`, put `ρ = r/2`, the ball radius,
+  `v_ρ = vol B(0, ρ)` and `N(T) = #(centers ∩ closedBall 0 T)`.  The open packing balls are
+  disjoint, so
+
+```math
+  v_\rho\,N(T-\rho)\;\le\;
+  \operatorname{vol}\Big(B(0,T)\cap\bigcup_{x}B(x,\rho)\Big)\;\le\;
+  v_\rho\,N(T+\rho)
+```
+
+  (`SpherePacking.encard_mul_volume_ball_le_volume_balls_inter_ball` and
+  `SpherePacking.volume_balls_inter_ball_le_encard_mul_volume_ball`).  Divided by the ball volume,
+  with the fixed-shift limits of `SphereCeti/MeasureTheory/Measure/Haar/NormedSpace.lean`, an upper
+  bound on centers per unit volume bounds the density
+  (`SpherePacking.density_le_of_limsup_encard_div_volume_le`), and a limit computes it
+  (`SpherePacking.density_eq_of_tendsto_encard_div_volume`);
+- basis-free density formula, from the bridge and the lattice and finite-coset counts of
+  `SphereCeti/ZLattice/BallCount.lean`
 
 ```math
   \operatorname{density}(P)
@@ -669,7 +687,10 @@ Deliverables:
 - `ε`-approximation of every packing density by a periodic packing density;
 - `PeriodicSpherePackingConstant d = SpherePackingConstant d` as the resulting corollary.
 
-The large density formula must not be a simp lemma.
+The periodic approximation, from the translated boxes to `constant_eq_general`, is a deliverable in
+its own right (PR D5) but is not on the dependency chain of the optimality theorems: the
+unrestricted bound of Layer 4 comes from the bridge and a center count for separated sets, not from
+periodic packings.  The large density formula must not be a simp lemma.
 
 ## Layer 4 — Poisson summation and Cohn–Elkies
 
@@ -695,13 +716,28 @@ Deliverables:
 - `CohnElkies.Certificate d r`, with no radiality requirement;
 - certificate bound and scaling lemmas;
 - `Certificate.ofRadial`, the constructor of a certificate from a radial function;
-- unrestricted sphere-packing bound;
+- unrestricted sphere-packing bound, from the Layer 3 bridge and the center-count bound for
+  separated sets (`SphereCeti.CohnElkies.limsup_encard_inter_closedBall_div_volume_le`), with no
+  periodic approximation: first for one packing at its own separation, from real parts alone
+  (`CohnElkies.density_le_of_re`), then for the packing constant by scaling (`CohnElkies.bound`);
+- the weaker entry point beside `CohnElkies.bound`, the first optimality milestone of Layer 9: a
+  Schwartz function with the weak real-part signs and equal positive real parts at zero bounds
+  `SpherePackingConstant d` by the volume of a ball of radius `r/2`
+  (`CohnElkies.constant_le_volume_ball_of_re_eq`), with no reality hypothesis;
+- the Poisson normalization lemma `CohnElkies.apply_zero_eq_fourier_apply_zero_of_minusPart`: if
+  `f = A - B`, `f̂ = A + B`, `B̂ = -B`, and `B` vanishes on `Λ \ {0}` for a unimodular `Λ`, then
+  Poisson summation for `B` (`SchwartzMap.fourier_apply_zero_eq_covolume_mul`) gives
+  `-B(0) = covol(Λ) B(0) = B(0)`, hence `f(0) = f̂(0)`;
 - lattice sharpness relation;
 - complex periodic structure amplitude and its nonnegative real squared-norm structure factor;
 - exact nonnegative direct and Fourier defects in `ℝ`;
 - equality implies pattern-independent termwise sharpness;
 - sharpness plus `0 < P.numOrbits` implies equality;
 - positivity of `C.f 0` and `C.bound`.
+
+The certificate structure records reality of both `f` and `f̂`.  For an even function the second
+follows from the first (`Function.Even.im_fourier_eq_zero`); the real-part theorems above are the
+lower-level entry point and need neither.
 
 The periodic equality theorem is essential for uniqueness.  The Fourier-side condition is not simply
 “`f̂` vanishes on every nonzero dual vector”: for a multi-coset periodic configuration, a nonzero
@@ -970,6 +1006,68 @@ The exact zero set is itself a required result.  Density optimality only needs w
 but periodic uniqueness needs to infer that every nonzero pairwise difference lies on an E8 or Leech
 shell.
 
+### Three milestones
+
+The deliverables above fall into three milestones by what they prove.  Each uses only the earlier
+ones, and every existing target, including the stronger published statements, is kept.  Write
+`f = A - B` and `f̂ = A + B` for the auxiliary function and its Fourier transform, with the
+dimension-specific coefficients absorbed into the `+1` part `A` and the `-1` part `B`, so that
+`B̂ = -B`.
+
+1. **Optimality.**  `CohnElkies.constant_le_volume_ball_of_re_eq` (Layer 4) needs only the two weak
+   real-part signs (`magic_re_nonpos_of_…_le_norm`, `fourier_magic_re_nonneg`) and three facts that
+   never evaluate `A`:
+   - `magicMinusProfile_two_mul_eq_zero`: `B` vanishes on every nonzero lattice shell;
+   - `magic_zero_eq_fourier_magic_zero`: on the self-dual candidate lattice the dual vanishing of
+     `B̂ = -B` is automatic, and the Poisson normalization lemma gives
+     `-B(0) = covol(Λ) B(0) = B(0)`, hence `f(0) = f̂(0)`;
+   - `fourier_magic_re_zero_pos`: if `Re f̂` vanished identically, evenness and Fourier inversion
+     would make `Re f` vanish too, contradicting `Re (f̂ - f) = 2 Re B ≠ 0` at one test radius
+     (squared radius `3` in dimension 8, by the library's `magicMinusProfile_im_neg_iff`); so
+     `Re f̂ > 0` somewhere, `Re f(0) > 0` by Fourier inversion and positivity, and the value moves
+     to `f̂(0)`.
+
+   With `packing_density` the resulting bound is the candidate density, which gives `isOptimal`.
+   Reality, exact zero sets, strict signs, and the exact normalization are not needed; the
+   `example`s after these statements in `Suggested.lean` check that they compose.  The weak sign
+   comparison for the full linear combination, above all `Re f̂ ≥ 0` everywhere, remains the
+   substantial analytic input.
+
+   *The first E8 zero.*  The library proves the zeros of the `-1` profile `φ₋` at squared radius
+   `2n`, `n ≥ 2`, from its Laplace representation
+   `φ₋(s) = -4i sin²(πs/2) ∫₀^∞ ψ_I(it) e^{-πst} dt`, valid for `s > 2`
+   (`SphereCeti.E8.magicMinusProfile_eq_laplace`).  For `s = 2 + h` with `h ↓ 0`: on `(0, 1]` the
+   integral stays bounded by the existing cusp estimate; on `[1, ∞)` the growth estimate
+   `ψ_I = O(e^{2π Im τ})` (`SphereCeti.E8.isBigO_psiI`) leaves the weight `e^{-πht}`, so that part
+   is `O(1/h)`.  The sine square is `O(h²)`, so the representation tends to zero, and continuity of
+   the Schwartz profile gives `φ₋(2) = 0`.  In dimension 24 the same argument at
+   squared radius `4` needs the Leech minus Laplace representation and an `O(e^{4πt})` estimate.
+
+2. **Periodic rigidity.**  Add strict direct negativity off the allowed shells at and beyond the
+   separation (`magic_re_lt_zero_of_…_of_not_shell`) and reality (`magic_im_eq_zero`;
+   `Function.Even.im_fourier_eq_zero` supplies `fourier_magic_im_eq_zero` from it).  At nonzero
+   lattice vectors `f = f̂`, since `B` vanishes there, and the two weak inequalities force both
+   values to vanish: this proves `certificate_isSharpForLattice` without excluding extra zeros.  The
+   defect equality and termwise direct vanishing of Layer 4 then put every nonzero center
+   difference of an optimal periodic packing on an allowed shell.  Translate one center to zero and
+   apply the generated lattice, the index squeeze, and coset occupancy of Layer 10 (each has a
+   general proof in the library); only after every coset is occupied does the separation give
+   minimum squared norm `4` in dimension 24.  E8 finishes by the affine classification theorem and
+   Leech by rootless rank-24 uniqueness.  Strict Fourier signs and exact local orders are
+   independent of this milestone.
+
+3. **Exact normalization and multiplicities.**  The published statements:
+   `certificate_normalized` (`f(0) = f̂(0) = 1`), the exact direct and Fourier zero sets, strict
+   Fourier positivity off the shells, and the exact zero orders.  One possible route to the
+   normalization takes real parts and writes `F`, `G`, `b` for the squared-radius profiles of `f`,
+   `f̂`, `B`, with first squared radius `m` and kissing number `K`.  After milestones 1 and 2, every
+   `G'` at a nonzero shell and every `F'` at a later shell vanishes, and `F'(m) = -2 b'(m)`.
+   Poisson summation applied to `x · ∇f`, whose Fourier transform is `-d f̂ - x · ∇f̂` on Schwartz
+   functions, leaves only the first shell and the origin, so `d G(0) = 4 m K b'(m)`; for
+   `(d, m, K) = (8, 2, 240)` and `(24, 4, 196560)` the slopes giving value one are `1/240` and
+   `1/131040`.  This optional route needs the Euler identity and sharp first-shell asymptotics;
+   later zero orders need a separate argument.
+
 So that the stability roadmaps recorded in `UPSTREAM.md` can reuse the hard analytic work,
 preserve multiplicity and quantitative lower-bound information rather than proving only
 `f x = 0` statements and discarding the stronger estimates.
@@ -1037,15 +1135,21 @@ local proof by an import once TauCeti provides the result.
 
 Assemble:
 
-- periodic equals unrestricted packing constant;
 - E8 lower bound from its packing;
-- E8 upper bound from its certificate;
+- E8 upper bound from milestone 1 of Layer 9, through `CohnElkies.constant_le_volume_ball_of_re_eq`
+  (or from its certificate through `CohnElkies.bound`);
 - Leech lower bound from its packing;
-- Leech upper bound from its certificate;
+- Leech upper bound, likewise;
 - numerical constant formulas;
 - E8 unique optimal periodic packing;
 - Leech unique optimal periodic packing;
-- lattice uniqueness corollaries.
+- lattice uniqueness corollaries;
+- separately, periodic equals unrestricted packing constant.
+
+The optimality chain is the count-to-volume bridge (Layer 3), the real-part bound (Layer 4), the
+candidate lattices (Layer 6), and milestone 1 of Layer 9.  Periodic approximation
+(`PeriodicSpherePacking.constant_eq_general`, PR D5) is not an input to optimality or to periodic
+uniqueness, whose hypothesis is `P.density = SpherePackingConstant d`.
 
 The main-theorem files contain only imports, two inequalities, `le_antisymm`, and the
 equality-case theorem.  Analytic or lattice classification work in a main-theorem file signals

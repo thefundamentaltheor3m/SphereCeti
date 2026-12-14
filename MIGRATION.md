@@ -319,18 +319,43 @@ and `numReps'`.  Migrate the declarations that use the old counts, define `cente
 `numOrbits / covolume`, deprecate `numReps` and `numReps'`, then remove the duplicate
 representative code in PR O3.
 
-### PR D4 — basis-free density formula
+### PR D4 — the count-to-volume bridge and the basis-free density formula
 
-State the density formula in terms of:
+First prove the bridge.  For a packing with separation `r`, ball radius `ρ = r / 2`,
+`v_ρ = vol B(0, ρ)`, and `N(T) = #(centers ∩ closedBall 0 T)`, the disjointness of the open
+packing balls gives
+
+```text
+v_ρ N(T - ρ) ≤ vol (B(0, T) ∩ balls) ≤ v_ρ N(T + ρ)
+```
+
+(`SpherePacking.encard_mul_volume_ball_le_volume_balls_inter_ball` and
+`SpherePacking.volume_balls_inter_ball_le_encard_mul_volume_ball`).  Divide by the ball volume and
+use the fixed-shift limit `MeasureTheory.Measure.tendsto_addHaar_closedBall_add_div`
+(`SphereCeti/MeasureTheory/Measure/Haar/NormedSpace.lean`) to obtain
+`SpherePacking.density_le_of_limsup_encard_div_volume_le` and
+`SpherePacking.density_eq_of_tendsto_encard_div_volume`.  The bridge is the common input of this
+PR and of F3, and follows the center-count bound of #124.
+
+Then state the density formula in terms of:
 
 - the canonical `P.numOrbits`;
 - ball volume;
-- lattice covolume.
+- lattice covolume,
+
+proving it from `density_eq_of_tendsto_encard_div_volume` and the lattice and finite-coset counts
+`ZLattice.tendsto_ncard_closedBall_inter_div_volume` and
+`ZLattice.tendsto_ncard_closedBall_inter_iUnion_vadd_div_volume`
+(`SphereCeti/ZLattice/BallCount.lean`).
 
 Remove the global heterogeneous arithmetic instances.  Remove `@[simp]` from the large expansion.
 Add explicit, short specializations for one-coset lattice packings.
 
 ### PR D5 — periodic approximation
+
+This is a deliverable in its own right, `PeriodicSpherePackingConstant d = SpherePackingConstant d`,
+but it is not on the dependency chain of the optimality or periodic-uniqueness theorems: F3 derives
+the unrestricted bound from D4's bridge instead.
 
 Use translated coordinate boxes with a guard band of one center separation.  Define the finite
 patch, its period lattice, and the repeated center set, then state explicit equations
@@ -413,8 +438,21 @@ until nonnegativity is applied.
 
 ### PR F3 — unrestricted bound
 
-Combine the periodic theorem with D5.  Retire `CohnElkies/Prereqs.lean` once every result that uses
-it relies instead on TauCeti's Poisson summation (E1).
+Derive the unrestricted bound from D4's bridge and the center-count bound for separated sets,
+`SphereCeti.CohnElkies.limsup_encard_inter_closedBall_div_volume_le` (#124), not from periodic
+approximation:
+
+1. `CohnElkies.density_le_of_re`, for one packing at its own separation, from the real parts of the
+   sign conditions alone;
+2. `CohnElkies.bound`, by scaling each packing to separation `r`;
+3. the first optimality milestone `CohnElkies.constant_le_volume_ball_of_re_eq`: the same bound when
+   `Re f(0) = Re f̂(0) > 0`, with no reality hypothesis and no `Certificate`;
+4. the Poisson normalization lemma `CohnElkies.apply_zero_eq_fourier_apply_zero_of_minusPart`:
+   `SchwartzMap.fourier_apply_zero_eq_covolume_mul` applied to the `-1` part `B` of `f = A - B`,
+   `f̂ = A + B` on a unimodular lattice gives `f(0) = f̂(0)`.
+
+D5 is not an input.  Retire `CohnElkies/Prereqs.lean` once every result that uses it relies instead
+on TauCeti's Poisson summation (E1).
 
 ### PR F4 — equality relation
 
@@ -622,6 +660,13 @@ Do not force the two into one general contour framework; no circular-arc contour
 ## 13. Phase K — port the E8 proof from `gauss2`
 
 Each PR adapts proofs from a named source range and is rebased onto current `main`.
+
+Phases K and L deliver the three milestones of README Layer 9 in order.  Milestone 1, optimality,
+needs the weak signs, the shell zeros of the `-1` component (including the first one),
+`magic_zero_eq_fourier_magic_zero`, and `fourier_magic_re_zero_pos`; with F3 it gives the upper
+bound without reality, exact zero sets, strict signs, or the exact normalization.  Milestone 2 adds
+strict direct signs off the shells and reality for Phase N.  Milestone 3 proves the exact
+normalization, the zero sets, the strict Fourier signs, and the zero orders.
 
 ### PR K1 — E8 `a` Fourier permutation
 
@@ -884,13 +929,17 @@ After A1:
   waits for G3.
 - J1–J6 can run in parallel with G and Leech lattice construction; J6 is independent of J4–J5.
 - K can start after J foundations and F1; K5 waits for F2/F3.  K6 does not wait for H3.
+- Milestone 1 in each dimension waits for F3 and D4's bridge, not for D5, reality, or exact zero
+  sets.
+- D5 runs in parallel with everything; no optimality or uniqueness PR waits for it.
 - L1–L7 can start after J foundations and F1, in parallel with the Leech lattice package;
   L8 waits for I1/I2 and the generic lattice/periodic bound, not for I3, I4, or G.
 - M1 is supplied by TauCeti's classifier; the E8 uniqueness argument that uses it needs only the
   lattice bridges, not G3 or the magic function.
 - M2 can proceed once the transported Leech lattice and the required classification results exist;
   it does not wait for the magic function.
-- N1–N3 wait for F4 plus the dimension-specific exact zero results, and do not wait for M1/M2;
+- N1–N3 wait for F4 plus the dimension-specific milestone 2 (strict direct signs off the shells
+  and reality), and do not wait for M1/M2;
   N4 additionally waits for M1, N5 for M2, and N6 follows from N4/N5.  The packing-free lemmas of
   N2 and N3 wait for none of these.
 

@@ -590,7 +590,8 @@ important:
 - [ ] dimension-specific contour decompositions and sign inequalities;
 - [ ] the closed-one-form structure `ClosedOneFormOn`, the wedge set, and the signed contour
   permutations under `z ↦ -1/z`;
-- [ ] E8/Leech packing density formulas;
+- [ ] E8/Leech packing density formulas, and the count-to-volume bridge between center counts and
+  `SpherePacking.density`;
 - [ ] the equality-case path from a periodic packing to a generated lattice;
 - [ ] the main theorems on optimality and periodic uniqueness.
 
@@ -842,8 +843,10 @@ SphereCeti targets.
   [status](https://github.com/TauCetiProject/TauCetiRoadmap/blob/8a3bb96e555138a28e6ddec3e89a539bcf3d0539/TauCetiRoadmap/LatticePackingsAndPerfectForms/STATUS.md#L30) records that layer as untouched.
 - [ ] **Overlap:** SphereCeti's Layer 4 (Poisson summation over a lattice and the Cohn–Elkies
   bound), Layer 7 (radial eigencomponents), Layer 8 (contour deformation) and the Leech half of
-  Layer 9 (`Leech.magic`, its normalization and its weak signs) contain the analytic content of
-  both requests.
+  Layer 9 (`Leech.magic`, its weak signs, `Leech.magic_zero_eq_fourier_magic_zero` and
+  `Leech.fourier_magic_re_zero_pos`) contain the analytic content of both requests.  The lattice
+  bound is the one-orbit case of `CohnElkies.density_le_of_re`, after scaling the shortest length
+  to `r`.
 - [ ] **Direction:** the dependency is one-way: SphereCeti imports TauCeti, never the reverse.  When
   the common analytic development is complete, contribute it to TauCeti in the form §4.11 states
   (positive-definite forms and center density), then let SphereCeti import it and keep only the
@@ -855,7 +858,8 @@ SphereCeti targets.
 - [ ] **Convention to reconcile:** §4.11 bounds `PosDefForm.centerDensity = ρ^n / √det A`, with `ρ`
   half the minimal length; SphereCeti's `centerIntensity` is `N / covol` for `N` center orbits (see
   the [watchlist](#post-migration-results-at-tauceti-e0c9948)).  The sign hypotheses also differ:
-  §4.11 assumes reality of `f` and `f̂`, whereas the center-count bound
-  `SphereCeti.CohnElkies.limsup_encard_inter_closedBall_div_volume_le`
-  ([DensityBound.lean](SphereCeti/CohnElkies/DensityBound.lean)) needs only real parts.
+  §4.11 assumes reality of `f` and `f̂`, whereas SphereCeti's lower-level entry points
+  `CohnElkies.density_le_of_re` and `CohnElkies.constant_le_volume_ball_of_re_eq`, like the
+  center-count bound `SphereCeti.CohnElkies.limsup_encard_inter_closedBall_div_volume_le`
+  ([DensityBound.lean](SphereCeti/CohnElkies/DensityBound.lean)), need only real parts.
 

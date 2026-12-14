@@ -562,6 +562,61 @@ end EuclideanLattice
 
 /-! ## Layer 3: canonical lattice packings and finite periodic patterns -/
 
+/-! ### Counting centers against covered volume
+
+The bridge common to the density formulas (PR D4) and the unrestricted Cohn–Elkies bound (PR F3).
+For a packing with center separation `r`, the balls have radius `ρ = r / 2`; write
+`v_ρ = vol B(0, ρ)` and `N(T) = #(centers ∩ closedBall 0 T)`.  The open balls are pairwise
+disjoint, so `v_ρ N(T - ρ) ≤ vol (balls ∩ B(0, T)) ≤ v_ρ N(T + ρ)`.  Dividing by the volume of
+`B(0, T)` and using the fixed-shift limit `MeasureTheory.Measure.tendsto_addHaar_closedBall_add_div`
+turns a center count per unit volume into a density.  The radius `ρ` is half the separation, never
+the separation itself. -/
+
+namespace SpherePacking
+
+/-- Lower half of the count-to-volume squeeze: the disjoint packing balls about the centers in
+`closedBall 0 (T - ρ)`, with `ρ = P.separation / 2`, lie in `ball 0 T`.  For `T < ρ` the count is
+zero, so no hypothesis on `T` is needed. -/
+theorem encard_mul_volume_ball_le_volume_balls_inter_ball {d : ℕ} (P : SpherePacking d)
+    (T : ℝ) :
+    ((P.centers ∩ closedBall (0 : V d) (T - P.separation / 2)).encard : ℝ≥0∞) *
+        volume (ball (0 : V d) (P.separation / 2)) ≤
+      volume (P.balls ∩ ball (0 : V d) T) := by
+  sorry
+
+/-- Upper half of the count-to-volume squeeze: a point of `P.balls ∩ ball 0 T` lies in the ball of
+radius `ρ = P.separation / 2` about a center in `closedBall 0 (T + ρ)`. -/
+theorem volume_balls_inter_ball_le_encard_mul_volume_ball {d : ℕ} (P : SpherePacking d)
+    (T : ℝ) :
+    volume (P.balls ∩ ball (0 : V d) T) ≤
+      ((P.centers ∩ closedBall (0 : V d) (T + P.separation / 2)).encard : ℝ≥0∞) *
+        volume (ball (0 : V d) (P.separation / 2)) := by
+  sorry
+
+/-- Upper density from a center count: if the centers number at most `κ` per unit volume in
+large balls, in the sense of the limit superior, the density is at most `κ` times the volume of a
+packing ball.  From the upper half of the squeeze and the fixed-shift limit.  With the center-count
+bound for separated sets, `SphereCeti.CohnElkies.limsup_encard_inter_closedBall_div_volume_le`,
+this gives `CohnElkies.density_le_of_re`. -/
+theorem density_le_of_limsup_encard_div_volume_le {d : ℕ} (P : SpherePacking d) {κ : ℝ≥0∞}
+    (h : limsup (fun T : ℝ => ((P.centers ∩ closedBall (0 : V d) T).encard : ℝ≥0∞) /
+      volume (closedBall (0 : V d) T)) atTop ≤ κ) :
+    P.density ≤ κ * volume (ball (0 : V d) (P.separation / 2)) := by
+  sorry
+
+/-- Exact density from a center-count limit, from both halves of the squeeze.  With the lattice
+and coset counts `ZLattice.tendsto_ncard_closedBall_inter_div_volume` and
+`ZLattice.tendsto_ncard_closedBall_inter_iUnion_vadd_div_volume` of the library, this gives
+`PeriodicSpherePacking.ofZLattice_density` and
+`PeriodicSpherePacking.density_eq_numOrbits_mul_ballVolume_div_covolume`. -/
+theorem density_eq_of_tendsto_encard_div_volume {d : ℕ} (P : SpherePacking d) {κ : ℝ≥0∞}
+    (h : Tendsto (fun T : ℝ => ((P.centers ∩ closedBall (0 : V d) T).encard : ℝ≥0∞) /
+      volume (closedBall (0 : V d) T)) atTop (𝓝 κ)) :
+    P.density = κ * volume (ball (0 : V d) (P.separation / 2)) := by
+  sorry
+
+end SpherePacking
+
 namespace PeriodicSpherePacking
 
 /-- The canonical packing whose centers are a full Euclidean lattice. -/
@@ -908,6 +963,46 @@ theorem Certificate.bound_pos {d : ℕ} {r : ℝ} (C : Certificate d r) :
 /-- The unrestricted Cohn–Elkies upper bound. -/
 theorem bound {d : ℕ} {r : ℝ} (hd : 0 < d) (C : Certificate d r) :
     SpherePackingConstant d ≤ C.bound := by
+  sorry
+
+/-- The Cohn–Elkies bound for the density of one packing, from real parts alone: a Schwartz
+function with `Re f ≤ 0` at norm at least the separation, `Re 𝓕 f ≥ 0`, and `Re 𝓕 f(0) > 0` bounds
+the density by `Re f(0) / Re 𝓕 f(0)` times the volume of a packing ball.  Neither reality,
+radiality, nor periodic approximation is assumed: this is the center-count bound
+`SphereCeti.CohnElkies.limsup_encard_inter_closedBall_div_volume_le` composed with
+`SpherePacking.density_le_of_limsup_encard_div_volume_le`.  `bound` follows by scaling each
+packing to separation `r`. -/
+theorem density_le_of_re {d : ℕ} (P : SpherePacking d) (f : 𝓢(V d, ℂ))
+    (hf : ∀ x, P.separation ≤ ‖x‖ → (f x).re ≤ 0)
+    (hfourier : ∀ x, 0 ≤ (𝓕 f x).re) (hpos : 0 < (𝓕 f 0).re) :
+    P.density ≤ ENNReal.ofReal ((f 0).re / (𝓕 f 0).re) *
+      volume (ball (0 : V d) (P.separation / 2)) := by
+  sorry
+
+/-- First optimality milestone, the weaker entry point beside `bound`: a Schwartz function with the
+weak real-part signs and equal positive real parts at zero bounds the packing constant by the
+volume of a ball of radius `r / 2`.  Reality of `f` and `𝓕 f` is not assumed, and no
+`Certificate` is built.  Positivity at zero follows from positivity of `Re 𝓕 f` at any one point
+by Fourier inversion (`SchwartzMap.re_apply_zero_pos_of_fourier_nonneg`), and for the magic
+functions the equality at zero is `apply_zero_eq_fourier_apply_zero_of_minusPart`.  Proof: scale
+each packing to separation `r` and apply `density_le_of_re`. -/
+theorem constant_le_volume_ball_of_re_eq {d : ℕ} {r : ℝ} (hd : 0 < d) (hr : 0 < r)
+    (f : 𝓢(V d, ℂ)) (hf : ∀ x, r ≤ ‖x‖ → (f x).re ≤ 0)
+    (hfourier : ∀ x, 0 ≤ (𝓕 f x).re) (hzero : (f 0).re = (𝓕 f 0).re)
+    (hpos : 0 < (𝓕 f 0).re) :
+    SpherePackingConstant d ≤ volume (ball (0 : V d) (r / 2)) := by
+  sorry
+
+/-- Poisson normalization through the `-1` part.  Write `f = A - B` and `𝓕 f = A + B` with
+`𝓕 B = -B`, and suppose that `B` vanishes at the nonzero vectors of a unimodular lattice `Λ`.  Since
+`ZLattice.dual Λ = Λ`, `𝓕 B = -B` vanishes at the nonzero dual vectors too, and the library's
+`SchwartzMap.fourier_apply_zero_eq_covolume_mul` applied to `B`, with covolume one, gives
+`-B(0) = B(0)`.  Hence `f(0) = 𝓕 f(0)` without evaluating `A`.  Not a simp lemma. -/
+theorem apply_zero_eq_fourier_apply_zero_of_minusPart {d : ℕ} (Λ : Submodule ℤ (V d))
+    [DiscreteTopology Λ] [IsZLattice ℝ Λ] (hΛ : ZLattice.IsUnimodular Λ)
+    {f A B : 𝓢(V d, ℂ)} (hf : f = A - B) (hfourier : 𝓕 f = A + B) (hB : 𝓕 B = -B)
+    (hBzero : ∀ x : Λ, x ≠ 0 → B x = 0) :
+    f 0 = 𝓕 f 0 := by
   sorry
 
 /-- Sharpness for a one-orbit lattice packing. -/
@@ -2246,6 +2341,49 @@ theorem fourierMagicProfile_exactZeroOrder (n : ℕ) (hn : 1 ≤ n) :
     MagicFunction.HasExactZeroOrder fourierMagicProfile (2 * n) 2 := by
   sorry
 
+/-! #### Milestone 1: optimality from the weak signs
+
+The three statements below, with the weak signs `magic_re_nonpos_of_sqrtTwo_le_norm` and
+`fourier_magic_re_nonneg`, bound the packing constant through
+`CohnElkies.constant_le_volume_ball_of_re_eq`, as the `example` after them checks.  None of them
+evaluates the `+1` component, and none needs reality, exact zero sets, strict signs, or the exact
+normalization `certificate_normalized`, which implies the second. -/
+
+/-- The `-1` component vanishes on every nonzero E8 shell.  The library proves the shells `n ≥ 2`
+from the Laplace representation and its sine-squared factor
+(`SphereCeti.E8.magicMinusProfile_two_mul_nat_eq_zero`); the first shell, squared radius `2`, is
+the remaining case. -/
+theorem magicMinusProfile_two_mul_eq_zero (n : ℕ) (hn : 1 ≤ n) :
+    magicMinusProfile (2 * n) = 0 := by
+  sorry
+
+/-- Equality of the auxiliary function and its Fourier transform at zero, without evaluating the
+`+1` component: `magic = A - B` and `𝓕 magic = A + B` for `A = (πi / 8640) • magicPlus` and
+`B = (i / (240π)) • magicMinus`, with `𝓕 B = -B` by `fourier_magicMinus` and `B` vanishing on the
+nonzero vectors of the unimodular E8 lattice by `magicMinusProfile_two_mul_eq_zero`; then apply
+`CohnElkies.apply_zero_eq_fourier_apply_zero_of_minusPart`. -/
+theorem magic_zero_eq_fourier_magic_zero : magic 0 = 𝓕 (magic : 𝓢(V 8, ℂ)) 0 := by
+  sorry
+
+/-- Nontriviality at zero.  If `Re 𝓕 magic` vanished identically, evenness and Fourier inversion
+would make `Re magic` vanish identically, whereas `Re (𝓕 magic - magic) = 2 Re B` is nonzero at
+squared radius `3`, where the library's `SphereCeti.E8.magicMinusProfile_im_neg_iff` gives a
+negative imaginary part of the `-1` profile.  So `Re 𝓕 magic` is positive somewhere,
+`SchwartzMap.re_apply_zero_pos_of_fourier_nonneg` gives `0 < Re magic 0`, and
+`magic_zero_eq_fourier_magic_zero` moves the value to the Fourier side.  The strict sign
+`fourier_magic_re_pos_of_not_shell` is stronger. -/
+theorem fourier_magic_re_zero_pos : 0 < (𝓕 (magic : 𝓢(V 8, ℂ)) 0).re := by
+  sorry
+
+/-- Check that milestone 1 composes: the weak signs and the three statements above bound the
+packing constant by the volume of a ball of radius `√2 / 2`, which is the density of the E8
+packing at covolume one. -/
+example : SpherePackingConstant 8 ≤ volume (ball (0 : V 8) (Real.sqrt 2 / 2)) :=
+  CohnElkies.constant_le_volume_ball_of_re_eq (d := 8) (by norm_num)
+    (Real.sqrt_pos.2 (by norm_num)) magic (fun _ hx => magic_re_nonpos_of_sqrtTwo_le_norm hx)
+    fourier_magic_re_nonneg (congrArg Complex.re magic_zero_eq_fourier_magic_zero)
+    fourier_magic_re_zero_pos
+
 /-- Normalized Cohn–Elkies certificate. -/
 @[expose] noncomputable def certificate : CohnElkies.Certificate 8 (Real.sqrt 2) :=
   CohnElkies.Certificate.ofRadial (Real.sqrt_pos.2 (by norm_num)) magic
@@ -2633,6 +2771,43 @@ theorem magicProfile_exactZeroOrder_at_laterShell (n : ℕ) (hn : 3 ≤ n) :
 theorem fourierMagicProfile_exactZeroOrder (n : ℕ) (hn : 2 ≤ n) :
     MagicFunction.HasExactZeroOrder fourierMagicProfile (2 * n) 2 := by
   sorry
+
+/-! #### Milestone 1: optimality from the weak signs
+
+As in dimension 8: with the weak signs `magic_re_nonpos_of_two_le_norm` and
+`fourier_magic_re_nonneg`, the three statements below bound the packing constant through
+`CohnElkies.constant_le_volume_ball_of_re_eq`, without reality, exact zero sets, strict signs, or
+`certificate_normalized`. -/
+
+/-- The `-1` component vanishes on every nonzero Leech shell, squared radius `2n` with `n ≥ 2`.
+The first shell, squared radius `4`, needs the dimension-24 Laplace representation of the `-1`
+component and an `O(e^{4πt})` estimate of its kernel at the cusp, as in dimension 8 at squared
+radius `2`. -/
+theorem magicMinusProfile_two_mul_eq_zero (n : ℕ) (hn : 2 ≤ n) :
+    magicMinusProfile (2 * n) = 0 := by
+  sorry
+
+/-- Equality of the auxiliary function and its Fourier transform at zero, without evaluating the
+`+1` component: `magic = A - B` and `𝓕 magic = A + B` for `A = (-πi / 113218560) • magicPlus` and
+`B = (i / (262080π)) • magicMinus`, with `𝓕 B = -B` by `fourier_magicMinus` and `B` vanishing on
+the nonzero vectors of the unimodular Leech lattice by `magicMinusProfile_two_mul_eq_zero`; then
+apply `CohnElkies.apply_zero_eq_fourier_apply_zero_of_minusPart`. -/
+theorem magic_zero_eq_fourier_magic_zero : magic 0 = 𝓕 (magic : 𝓢(V 24, ℂ)) 0 := by
+  sorry
+
+/-- Nontriviality at zero, by the argument of `E8.fourier_magic_re_zero_pos` at a squared radius
+where the `-1` component has nonzero imaginary part.  The strict sign
+`fourier_magic_re_pos_of_not_shell` is stronger. -/
+theorem fourier_magic_re_zero_pos : 0 < (𝓕 (magic : 𝓢(V 24, ℂ)) 0).re := by
+  sorry
+
+/-- Check that milestone 1 composes in dimension 24: the bound is the volume of the unit ball, the
+density of the Leech packing at covolume one. -/
+example : SpherePackingConstant 24 ≤ volume (ball (0 : V 24) 1) := by
+  have h := CohnElkies.constant_le_volume_ball_of_re_eq (d := 24) (r := 2) (by norm_num)
+    (by norm_num) magic (fun _ hx => magic_re_nonpos_of_two_le_norm hx) fourier_magic_re_nonneg
+    (congrArg Complex.re magic_zero_eq_fourier_magic_zero) fourier_magic_re_zero_pos
+  rwa [div_self two_ne_zero] at h
 
 @[expose] noncomputable def certificate : CohnElkies.Certificate 24 2 :=
   CohnElkies.Certificate.ofRadial (by norm_num) magic

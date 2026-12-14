@@ -97,6 +97,9 @@ Standard normalizations:
 | E8 | `Real.sqrt 2` | `Real.sqrt 2 / 2` |
 | Leech | `2` | `1` |
 
+The count-to-volume bridge of Layer 3 compares the number `N(T)` of centers in `closedBall 0 T`
+with the volume covered by the balls of radius `ρ = r / 2`, shifting `T` by `ρ`, never by `r`.
+
 The scale-free packing constant ranges over all positive separations.  Intermediate equality and
 rigidity statements first fix the canonical separation and prove congruence; the final
 scale-free theorem uses similarity.
@@ -350,6 +353,11 @@ At minimum the certificate records:
 - `f̂(0) > 0`.
 
 Do not carry a separate `f ≠ 0` field: positivity at Fourier zero implies nonzeroness.
+
+Beside the certificate, the real-part theorems `CohnElkies.density_le_of_re` and
+`CohnElkies.constant_le_volume_ball_of_re_eq` take the sign conditions on real parts only, without
+reality of `f` or `f̂`.  They are a lower-level entry point and do not change the certificate.  For
+an even `f`, reality of `f̂` follows from reality of `f` by `Function.Even.im_fourier_eq_zero`.
 
 The bound is normalized by the ratio `f(0)/f̂(0)` and the volume of the radius-`r/2` ball, in the
 same convention as the packing definition.
