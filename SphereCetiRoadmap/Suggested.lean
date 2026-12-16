@@ -8,6 +8,7 @@ module
 
 public import SphereCetiRoadmap.Pinned
 
+public import TauCeti.Algebra.Module.Torsion.Int
 public import TauCeti.Algebra.Module.ZLattice.Covolume
 public import TauCeti.Algebra.Module.ZLattice.Determinant
 public import TauCeti.Algebra.Module.ZLattice.Dual
@@ -20,19 +21,26 @@ public import TauCeti.Analysis.Complex.UpperHalfPlane.ResToImagAxis
 public import TauCeti.Analysis.Distribution.SchwartzSpace.ZLattice
 public import TauCeti.Analysis.Fourier.Continuous
 public import TauCeti.Analysis.Fourier.Poisson.Lattice
+public import TauCeti.Geometry.Euclidean.Volume.UnitBall
 public import TauCeti.InformationTheory.Coding.Binary.Golay.Basic
 public import TauCeti.InformationTheory.Coding.Equivalence
+public import TauCeti.LinearAlgebra.IntegralLattice.AntipodalPairs.ModTwo
 public import TauCeti.LinearAlgebra.IntegralLattice.Even
 public import TauCeti.LinearAlgebra.IntegralLattice.Isometry.Basic
+public import TauCeti.LinearAlgebra.IntegralLattice.Isometry.ModTwo
 public import TauCeti.LinearAlgebra.IntegralLattice.PosDef.Minimum
 public import TauCeti.LinearAlgebra.IntegralLattice.PosDef.RepresentationNumber
 public import TauCeti.LinearAlgebra.IntegralLattice.PosDef.SmallRankUnimodular
+public import TauCeti.LinearAlgebra.IntegralLattice.Rank24.Leech.Arf
 public import TauCeti.LinearAlgebra.IntegralLattice.Rank24.Leech.MinimalVectors
 public import TauCeti.LinearAlgebra.IntegralLattice.Rank24.Leech.Minimum
+public import TauCeti.LinearAlgebra.IntegralLattice.Rank24.Leech.NormEightVectors.Count
 public import TauCeti.LinearAlgebra.IntegralLattice.RootLattice.TypeE.Roots
 public import TauCeti.LinearAlgebra.IntegralLattice.Signature
 public import TauCeti.LinearAlgebra.IntegralLattice.StandardCoordinates
 public import TauCeti.LinearAlgebra.IntegralLattice.Unimodular
+public import TauCeti.LinearAlgebra.QuadraticForm.Arf.Basic
+public import TauCeti.LinearAlgebra.QuadraticForm.ModTwo
 public import TauCeti.NumberTheory.ModularForms.QExpansion.BigO
 public import TauCeti.NumberTheory.ModularForms.ResToImagAxis
 public import TauCeti.NumberTheory.ModularForms.STransform
@@ -162,6 +170,22 @@ abbrev RadialSchwartzMap := SphereCeti.Pinned.RadialSchwartzMap
 #check TauCeti.vectorsOfNorm_two_leechLattice
 #check TauCeti.kissingNumber_leechLattice
 #check TauCeti.ncard_vectorsOfNorm_four_leechLattice
+#check TauCeti.ncard_vectorsOfNorm_eight_leechLattice
+#check TauCeti.ncard_normClassesModTwo_eight_leechLattice
+#check TauCeti.IntegralLattice.normClassesModTwo
+#check TauCeti.IntegralLattice.eq_or_eq_neg_or_form_eq_zero_of_mk_eq
+#check TauCeti.IntegralLattice.encard_setOf_mem_vectorsOfNorm_and_mk_eq_le
+#check TauCeti.IntegralLattice.ncard_vectorsOfNorm_le_mul_ncard_normClassesModTwo
+#check TauCeti.IntegralLattice.quadraticForm
+#check QuadraticForm.reduceModTwo
+#check TauCeti.IntegralLattice.nondegenerate_polarBilin_reduceModTwo_quadraticForm
+#check TauCeti.IntegralLattice.reduceModTwo_quadraticForm_of_mem_normClassesModTwo
+#check TauCeti.finrank_zmod_quotSMulTop_two
+#check QuadraticMap.card_subtype_apply_eq_zero_of_pos_of_finrank_eq
+#check TauCeti.unitBallVolume
+#check TauCeti.volume_ball_eq_unitBallVolume_mul
+#check TauCeti.unitBallVolume_eight
+#check TauCeti.unitBallVolume_twentyFour
 
 #check SphereCeti.Pinned.SpherePacking
 #check SphereCeti.Pinned.PeriodicSpherePacking
@@ -1372,6 +1396,19 @@ theorem packing_density :
     packing.density = ENNReal.ofReal (Real.pi ^ 4 / 384) := by
   exact SphereCeti.Pinned.E8Packing_density
 
+/-- The ball of radius `√2 / 2`, half the E8 separation, has volume `π ^ 4 / 384`: TauCeti's
+`volume_ball_eq_unitBallVolume_mul` and `unitBallVolume_eight`, `ω₈ = π ^ 4 / 24`, with
+`(√2 / 2) ^ 8 = 1 / 16`.  At covolume one this is the density of the E8 packing. -/
+private theorem volume_ball_sqrtTwo_div_two :
+    volume (ball (0 : V 8) (Real.sqrt 2 / 2)) = ENNReal.ofReal (Real.pi ^ 4 / 384) := by
+  rw [TauCeti.volume_ball_eq_unitBallVolume_mul _ (by positivity), finrank_euclideanSpace_fin,
+    TauCeti.unitBallVolume_eight, ← ENNReal.ofReal_pow (by positivity),
+    ← ENNReal.ofReal_mul (by positivity)]
+  congr 1
+  rw [div_pow, show Real.sqrt 2 ^ 8 = (Real.sqrt 2 ^ 2) ^ 4 by ring,
+    Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2)]
+  ring
+
 end E8
 
 namespace Leech
@@ -1392,9 +1429,9 @@ squared norm `2`) is isometric to the Leech lattice.  The primary route is the d
 frame-and-code program of the next section, whose `example` checks that it gives this statement:
 M2a forces a frame `v`; M2b shows that the frame code `frameCode L v` is a Type II code of minimum
 weight at least 8, and that `L` is isometric to Leech once that code is permutation equivalent to
-the Golay code; M2c proves binary Golay uniqueness.  Work on M2a can start at the current pin: its
-first step, `representationNumber_two_mul_eq_of_isRootless`, is provable there, and its later
-counting steps use TauCeti results of the shared revision `e0c9948` or a local proof.  The upstream
+the Golay code; M2c proves binary Golay uniqueness.  M2a's first step,
+`representationNumber_two_mul_eq_of_isRootless`, is provable from TauCeti alone, and its counting
+steps are TauCeti results at the pin together with three bridges to an arbitrary `L`.  The upstream
 alternative is Niemeier completeness, targeted by §4.2 of the TauCetiRoadmap mass roadmap;
 SphereCeti does not restate the list of Niemeier lattices or the case analysis.  Whichever route
 lands first proves exactly this statement, and a local proof is replaced by an import once TauCeti
@@ -1414,17 +1451,19 @@ them checks: M2a forces a frame of norm-eight vectors; M2b shows that the binary
 `frameCode L v` read off from the frame is a Type II code of minimum weight at least 8, and that
 `L` is isometric to TauCeti's congruence model once that code is the Golay code; and M2c proves
 binary Golay uniqueness.  Every object in these statements is at the pin, apart from `frameCode`,
-which is defined here from pinned objects.  The counting steps inside M2a use TauCeti results that
-are only at the shared revision `e0c9948`; they are recorded as post-migration statements in
-`MIGRATION.md` (PR M2).  "Norm" means `L.norm`, the squared length. -/
+which is defined here from pinned objects.  The counting steps inside M2a are TauCeti results at
+the pin: typed `example`s check those that TauCeti proves for every lattice, and three targets,
+`four_le_norm_of_isRootless`, `ncard_normClassesModTwo_eight_le`, and
+`exists_ncard_vectorsOfNorm_eight_mk_eq`, carry TauCeti's minimum and class counts from
+`leechLattice` over to an arbitrary rootless `L`.  "Norm" means `L.norm`, the squared length. -/
 
 /-- M2a, first step: a rootless even unimodular lattice of rank 24 has the representation numbers
 of the Leech lattice.  The rank-24 formula
 `ZLattice.IsEven.representationNumber_two_mul_of_finrank_eq_twenty_four`, applied to the real model
 `L.realModel hpos` and transferred back by `TauCeti.IntegralLattice.representationNumber_realModel`,
 depends on `L` only through `r_L(2) = 0`; compare
-`TauCeti.IntegralLattice.representationNumber_leechLattice_two_mul`.  Provable at the pin; with
-TauCeti's norm-eight count at the shared revision it gives `r_L(8) = 398034000`. -/
+`TauCeti.IntegralLattice.representationNumber_leechLattice_two_mul`.  Provable from TauCeti alone;
+with TauCeti's norm-eight count it gives `r_L(8) = 398034000`, as the next `example` checks. -/
 theorem representationNumber_two_mul_eq_of_isRootless
     {W : Type u} [AddCommGroup W] [Module ℚ W]
     (L : TauCeti.IntegralLattice W) (hrank : Module.finrank ℚ W = 24)
@@ -1433,13 +1472,135 @@ theorem representationNumber_two_mul_eq_of_isRootless
     L.representationNumber (2 * m) = integralLattice.representationNumber (2 * m) := by
   sorry
 
+/-- M2a: `r_L(8) = 398034000`.  This is `representationNumber_two_mul_eq_of_isRootless` at `m = 4`
+with TauCeti's `ncard_vectorsOfNorm_eight_leechLattice`, the number of norm-eight vectors of
+`leechLattice`, so it needs no target of its own. -/
+example {W : Type u} [AddCommGroup W] [Module ℚ W]
+    (L : TauCeti.IntegralLattice W) (hrank : Module.finrank ℚ W = 24)
+    (hpos : L.IsPosDef) (heven : L.IsEven) (hunimodular : L.IsUnimodular)
+    (hrootless : EuclideanLattice.IsRootless L) :
+    (L.vectorsOfNorm 8).ncard = 398034000 := by
+  have h := representationNumber_two_mul_eq_of_isRootless L hrank hpos heven hunimodular
+    hrootless (m := 4) (by norm_num)
+  rw [TauCeti.IntegralLattice.representationNumber_def,
+    TauCeti.IntegralLattice.representationNumber_def] at h
+  norm_num at h
+  rw [h, TauCeti.ncard_vectorsOfNorm_eight_leechLattice]
+
+/-- M2a: a nonzero vector of a rootless positive-definite even lattice has norm at least `4`.  Its
+norm is even and at least `2` (`TauCeti.IntegralLattice.IsPosDef.two_le_integralNorm`), and it is
+not `2`.  TauCeti proves this only for `leechLattice` (`TauCeti.four_le_norm_leechLattice`).  It
+gives the minimum hypotheses of TauCeti's lemmas on the classes modulo `2L` at norm eight. -/
+theorem four_le_norm_of_isRootless
+    {W : Type u} [AddCommGroup W] [Module ℚ W]
+    (L : TauCeti.IntegralLattice W) (hpos : L.IsPosDef) (heven : L.IsEven)
+    (hrootless : EuclideanLattice.IsRootless L) {x : L} (hx : x ≠ 0) :
+    4 ≤ L.norm x := by
+  sorry
+
+/-- TauCeti, for every even unimodular `L`: the reduction `Q₂` modulo two of
+`TauCeti.IntegralLattice.quadraticForm`, `x ↦ (x, x) / 2`, is a nonsingular quadratic form on
+`L / 2L`. -/
+example {W : Type u} [AddCommGroup W] [Module ℚ W] (L : TauCeti.IntegralLattice W)
+    (heven : L.IsEven) (hunimodular : L.IsUnimodular) :
+    (L.quadraticForm heven).reduceModTwo.polarBilin.Nondegenerate :=
+  TauCeti.IntegralLattice.nondegenerate_polarBilin_reduceModTwo_quadraticForm heven hunimodular
+
+/-- TauCeti, for every even `L`: the classes of the norm-eight vectors are zeros of `Q₂`, which is
+`t / 2` modulo two on the classes of the vectors of norm `t`. -/
+example {W : Type u} [AddCommGroup W] [Module ℚ W] (L : TauCeti.IntegralLattice W)
+    (heven : L.IsEven) {c : QuotSMulTop (2 : ℤ) L} (hc : c ∈ L.normClassesModTwo 8) :
+    (L.quadraticForm heven).reduceModTwo c = 0 :=
+  (TauCeti.IntegralLattice.reduceModTwo_quadraticForm_of_mem_normClassesModTwo heven (t := 8)
+    (by exact_mod_cast hc)).trans (by decide)
+
+/-- TauCeti, for every even unimodular `L` of rank 24: `Q₂` has `2 ^ 23 ± 2 ^ 11` zeros, with the
+sign given by its Arf invariant, since `L / 2L` has dimension `24 = 2 · 12` over `ZMod 2`. -/
+example {W : Type u} [AddCommGroup W] [Module ℚ W] (L : TauCeti.IntegralLattice W)
+    (hrank : Module.finrank ℚ W = 24) (heven : L.IsEven) (hunimodular : L.IsUnimodular)
+    [Fintype (QuotSMulTop (2 : ℤ) L)] :
+    (Fintype.card {c // (L.quadraticForm heven).reduceModTwo c = 0} : ℤ) =
+      2 ^ 23 + (-1) ^ (L.quadraticForm heven).reduceModTwo.arf.val * 2 ^ 11 :=
+  QuadraticMap.card_subtype_apply_eq_zero_of_pos_of_finrank_eq
+    (TauCeti.IntegralLattice.nondegenerate_polarBilin_reduceModTwo_quadraticForm heven hunimodular)
+    (m := 12) (by norm_num)
+    (by rw [TauCeti.finrank_zmod_quotSMulTop_two, L.finrank_carrier, hrank])
+
+/-- M2a: an even unimodular lattice of rank 24 has at most `2 ^ 23 + 2 ^ 11 = 8390656` classes
+modulo `2L` containing a vector of norm eight, whatever the Arf invariant of `Q₂`: they are zeros
+of `Q₂`, counted by the three `example`s above.  TauCeti proves the exact count `8292375` only
+for `leechLattice` (`TauCeti.ncard_normClassesModTwo_eight_leechLattice`, compared with this bound
+below).  Positive-definiteness is not needed. -/
+theorem ncard_normClassesModTwo_eight_le
+    {W : Type u} [AddCommGroup W] [Module ℚ W]
+    (L : TauCeti.IntegralLattice W) (hrank : Module.finrank ℚ W = 24)
+    (heven : L.IsEven) (hunimodular : L.IsUnimodular) :
+    (L.normClassesModTwo 8).ncard ≤ 2 ^ 23 + 2 ^ 11 := by
+  sorry
+
+/-- Check `ncard_normClassesModTwo_eight_le` on the Leech lattice, where TauCeti counts the
+classes exactly. -/
+example : (TauCeti.leechLattice.normClassesModTwo 8).ncard ≤ 2 ^ 23 + 2 ^ 11 := by
+  rw [TauCeti.ncard_normClassesModTwo_eight_leechLattice]
+  norm_num
+
+/-- TauCeti, for every lattice whose nonzero vectors have norm at least `4`, hence by
+`four_le_norm_of_isRootless` for every rootless positive-definite even `L` of rank 24: a class
+modulo `2L` contains at most `2 · 24 = 48` vectors of norm eight. -/
+example {W : Type u} [AddCommGroup W] [Module ℚ W]
+    (L : TauCeti.IntegralLattice W) (hrank : Module.finrank ℚ W = 24)
+    (hpos : L.IsPosDef) (heven : L.IsEven) (hrootless : EuclideanLattice.IsRootless L)
+    (c : QuotSMulTop (2 : ℤ) L) :
+    {x ∈ L.vectorsOfNorm 8 | (Submodule.Quotient.mk x : QuotSMulTop (2 : ℤ) L) = c}.encard ≤
+      48 := by
+  have h := L.encard_setOf_mem_vectorsOfNorm_and_mk_eq_le (n := 8) (by norm_num)
+    (fun z hz => by linarith [four_le_norm_of_isRootless L hpos heven hrootless hz]) c
+  rwa [L.finrank_carrier, hrank] at h
+
+/-- TauCeti, under the same minimum: two norm-eight vectors in one class modulo `2L` are equal,
+opposite, or orthogonal. -/
+example {W : Type u} [AddCommGroup W] [Module ℚ W] (L : TauCeti.IntegralLattice W)
+    (hpos : L.IsPosDef) (heven : L.IsEven) (hrootless : EuclideanLattice.IsRootless L)
+    {x y : L} (hx : x ∈ L.vectorsOfNorm 8) (hy : y ∈ L.vectorsOfNorm 8)
+    (h : (Submodule.Quotient.mk x : QuotSMulTop (2 : ℤ) L) = Submodule.Quotient.mk y) :
+    x = y ∨ x = -y ∨ L.form x y = 0 :=
+  L.eq_or_eq_neg_or_form_eq_zero_of_mk_eq (fun z hz => by
+    rw [TauCeti.IntegralLattice.mem_vectorsOfNorm.mp hx,
+      TauCeti.IntegralLattice.mem_vectorsOfNorm.mp hy]
+    linarith [four_le_norm_of_isRootless L hpos heven hrootless hz]) h
+
+/-- TauCeti, under the same minimum: there are at most 48 times as many norm-eight vectors as
+classes containing one.  With `r_L(8) = 398034000` this bounds the number of those classes from
+below by `8292375`; it is the reverse of the pigeonhole step of
+`exists_ncard_vectorsOfNorm_eight_mk_eq`. -/
+example {W : Type u} [AddCommGroup W] [Module ℚ W]
+    (L : TauCeti.IntegralLattice W) (hrank : Module.finrank ℚ W = 24)
+    (hpos : L.IsPosDef) (heven : L.IsEven) (hrootless : EuclideanLattice.IsRootless L) :
+    (L.vectorsOfNorm 8).ncard ≤ 48 * (L.normClassesModTwo 8).ncard := by
+  have h := L.ncard_vectorsOfNorm_le_mul_ncard_normClassesModTwo (n := 8) (by norm_num)
+    (fun z hz => by linarith [four_le_norm_of_isRootless L hpos heven hrootless hz])
+  rwa [L.finrank_carrier, hrank] at h
+
+/-- M2a: some class modulo `2L` contains exactly 48 vectors of norm eight.  There are
+`r_L(8) = 398034000` of them, in at most `8390656` classes (`ncard_normClassesModTwo_eight_le`);
+since `47 · 8390656 = 394360832 < 398034000`, some class contains at least 48, and by TauCeti's
+class bound (the `example` above, with `four_le_norm_of_isRootless`) at most 48. -/
+theorem exists_ncard_vectorsOfNorm_eight_mk_eq
+    {W : Type u} [AddCommGroup W] [Module ℚ W]
+    (L : TauCeti.IntegralLattice W) (hrank : Module.finrank ℚ W = 24)
+    (hpos : L.IsPosDef) (heven : L.IsEven) (hunimodular : L.IsUnimodular)
+    (hrootless : EuclideanLattice.IsRootless L) :
+    ∃ c : QuotSMulTop (2 : ℤ) L,
+      {x ∈ L.vectorsOfNorm 8 | (Submodule.Quotient.mk x : QuotSMulTop (2 : ℤ) L) = c}.ncard =
+        48 := by
+  sorry
+
 /-- M2a: a rootless positive-definite even unimodular lattice of rank 24 contains 24 pairwise
-orthogonal vectors of norm eight, all in one class modulo `2L`.  The norm-eight classes are zeros
-of the nonsingular form `Q₂([x]) = (x, x) / 2 mod 2` on `L / 2L`, so there are at most
-`2 ^ 23 + 2 ^ 11 = 8390656` of them whatever the Arf invariant.  Since
-`47 · 8390656 < 398034000 = r_L(8)`, some class holds at least 48 norm-eight vectors; any two are
-equal, opposite, or orthogonal, and a class holds at most 48.  One vector from each of the 24
-antipodal pairs is the frame. -/
+orthogonal vectors of norm eight, all in one class modulo `2L`.  Take a class with 48 norm-eight
+vectors (`exists_ncard_vectorsOfNorm_eight_mk_eq`).  Any two of them are equal, opposite, or
+orthogonal (TauCeti's `eq_or_eq_neg_or_form_eq_zero_of_mk_eq`, with
+`four_le_norm_of_isRootless`), and `-x` lies in the class of `x`, so they form 24 pairwise
+orthogonal antipodal pairs.  One vector from each pair is the frame. -/
 theorem exists_frame_of_isRootless
     {W : Type u} [AddCommGroup W] [Module ℚ W]
     (L : TauCeti.IntegralLattice W) (hrank : Module.finrank ℚ W = 24)
@@ -1622,6 +1783,13 @@ theorem packing_separation : packing.separation = 2 := by
 theorem packing_density :
     packing.density = ENNReal.ofReal (Real.pi ^ 12 / Nat.factorial 12) := by
   sorry
+
+/-- The unit ball, of radius half the Leech separation, has volume `π ^ 12 / 12!`: this is
+TauCeti's `unitBallVolume_twentyFour`, since `unitBallVolume 24` is the volume of the unit ball of
+`V 24` (`unitBallVolume_def`).  At covolume one (`covolume_lattice`) this is the density of the
+Leech packing. -/
+example : volume (ball (0 : V 24) 1) = ENNReal.ofReal (Real.pi ^ 12 / Nat.factorial 12) := by
+  rw [← TauCeti.unitBallVolume_twentyFour, TauCeti.unitBallVolume_def]
 
 /-! ### Algebraic structure beyond optimality
 
@@ -2505,6 +2673,14 @@ example : SpherePackingConstant 8 ≤ volume (ball (0 : V 8) (Real.sqrt 2 / 2)) 
     fourier_magic_re_nonneg (congrArg Complex.re magic_zero_eq_fourier_magic_zero)
     fourier_magic_re_zero_pos
 
+/-- With TauCeti's `ω₈ = π ^ 4 / 24` (`unitBallVolume_eight`), the same bound is the constant of
+`spherePackingConstant_eight`.  This upper bound needs neither the E8 packing nor its density. -/
+example : SpherePackingConstant 8 ≤ ENNReal.ofReal (Real.pi ^ 4 / 384) := by
+  refine (CohnElkies.constant_le_volume_ball_of_re_eq (d := 8) (by norm_num)
+    (Real.sqrt_pos.2 (by norm_num)) magic (fun _ hx => magic_re_nonpos_of_sqrtTwo_le_norm hx)
+    fourier_magic_re_nonneg (congrArg Complex.re magic_zero_eq_fourier_magic_zero)
+    fourier_magic_re_zero_pos).trans_eq volume_ball_sqrtTwo_div_two
+
 /-- Normalized Cohn–Elkies certificate. -/
 @[expose] noncomputable def certificate : CohnElkies.Certificate 8 (Real.sqrt 2) :=
   CohnElkies.Certificate.ofRadial (Real.sqrt_pos.2 (by norm_num)) magic
@@ -2929,6 +3105,15 @@ example : SpherePackingConstant 24 ≤ volume (ball (0 : V 24) 1) := by
     (by norm_num) magic (fun _ hx => magic_re_nonpos_of_two_le_norm hx) fourier_magic_re_nonneg
     (congrArg Complex.re magic_zero_eq_fourier_magic_zero) fourier_magic_re_zero_pos
   rwa [div_self two_ne_zero] at h
+
+/-- With TauCeti's `ω₂₄ = π ^ 12 / 12!` (`unitBallVolume_twentyFour`), the same bound is the
+constant of `spherePackingConstant_twentyFour`, without the Leech packing or its density. -/
+example : SpherePackingConstant 24 ≤ ENNReal.ofReal (Real.pi ^ 12 / Nat.factorial 12) := by
+  have h := CohnElkies.constant_le_volume_ball_of_re_eq (d := 24) (r := 2) (by norm_num)
+    (by norm_num) magic (fun _ hx => magic_re_nonpos_of_two_le_norm hx) fourier_magic_re_nonneg
+    (congrArg Complex.re magic_zero_eq_fourier_magic_zero) fourier_magic_re_zero_pos
+  rwa [div_self two_ne_zero, ← TauCeti.unitBallVolume_def 24,
+    TauCeti.unitBallVolume_twentyFour] at h
 
 @[expose] noncomputable def certificate : CohnElkies.Certificate 24 2 :=
   CohnElkies.Certificate.ofRadial (by norm_num) magic

@@ -192,6 +192,30 @@ These supply `SchwartzMap.dilate` with `SchwartzMap.dilate_apply` and
 [CONVENTIONS §10](CONVENTIONS.md#10-fourier-transform)), `SchwartzMap.fourier_fourier_apply`, and
 `TauCeti.jacobiTheta₂_add_one_right`.
 
+### Ball volumes and the classes modulo `2L`
+
+Used directly since the roadmap change of 2026-12-16, all first available at `e0c9948`:
+
+```text
+TauCeti/Geometry/Euclidean/Volume/UnitBall.lean
+TauCeti/Algebra/Module/Torsion/Int.lean
+TauCeti/LinearAlgebra/QuadraticForm/ModTwo.lean
+TauCeti/LinearAlgebra/QuadraticForm/Arf/Basic.lean
+TauCeti/LinearAlgebra/IntegralLattice/AntipodalPairs/ModTwo.lean
+TauCeti/LinearAlgebra/IntegralLattice/Isometry/ModTwo.lean
+TauCeti/LinearAlgebra/IntegralLattice/Rank24/Leech/NormEightVectors/Count.lean
+TauCeti/LinearAlgebra/IntegralLattice/Rank24/Leech/Arf.lean
+```
+
+These supply the unit-ball volumes `unitBallVolume_eight` and `unitBallVolume_twentyFour` with the
+scaling `volume_ball_eq_unitBallVolume_mul`; the reduction `QuadraticForm.reduceModTwo` of
+`IntegralLattice.quadraticForm`, its nonsingularity and its values on `normClassesModTwo`; the Arf
+zero count `QuadraticMap.card_subtype_apply_eq_zero_of_pos_of_finrank_eq` with the dimension
+`finrank_zmod_quotSMulTop_two`; the lemmas on vectors in one class modulo `2L`; and the Leech
+counts `ncard_vectorsOfNorm_eight_leechLattice` and `ncard_normClassesModTwo_eight_leechLattice`.
+The [watchlist](UPSTREAM.md#results-of-tauceti-e0c9948-imported-by-the-roadmap) records how each is
+used.
+
 ### Modular forms and q-expansions
 
 Used directly or targeted:

@@ -14,7 +14,7 @@ What has been checked in this repository:
 - every local link in the roadmap's own Markdown documents resolves;
 - the target files contain no theorem whose stated conclusion is merely `True`, and end with final
   newlines;
-- the target-signature files contain 272 intentional `sorry` commands;
+- the target-signature files contain 275 intentional `sorry` commands;
 - the full Lean elaboration passes locally:
 
 ```bash
@@ -30,9 +30,9 @@ weaken them merely to satisfy the parser or typechecker.
 ## Compiled admission policy
 
 The separate `SphereCetiRoadmap` library contains the target modules; the `SphereCeti` library
-remains admission-free. The integration audit inventories 622 compiled declarations (86 in
-`Pinned`, 536 in `Suggested`), including 356 with transitive `sorryAx` dependencies, and no lint
-findings. The 272 textual `sorry` commands above are a different count: generated declarations
+remains admission-free. The integration audit inventories 625 compiled declarations (86 in
+`Pinned`, 539 in `Suggested`), including 359 with transitive `sorryAx` dependencies, and no lint
+findings. The 275 textual `sorry` commands above are a different count: generated declarations
 and dependents also enter the compiled admission ledger.
 
 The 2026-11-10 dependency update moves TauCeti from `271e1af` (Lean 4.36.0-rc1, Mathlib
@@ -90,7 +90,7 @@ isometry in the target presentation's coordinates.  `realIsometry_maps_carrier` 
 determine the extension (for `ℤ ⊂ ℝ`, the identity and negation have the same image).  The new
 target adds one textual `sorry`, one declaration, and one admission: 254, 594, and 335.
 
-`policy/audits.json` proposes the exact 356-entry ledger for human review with this roadmap.
+`policy/audits.json` proposes the exact 359-entry ledger for human review with this roadmap.
 The profile’s `phase = "roadmap"` and `roadmap_approved = true` describe the state proposed
 for landing; checking out the PR does not approve that policy. The authoritative gate continues
 to use its already-approved tooling and policy. Initial adoption of the admission policy requires
@@ -179,6 +179,46 @@ roadmap admissions).  A scan of every public SphereCeti name against the compile
 TauCeti's full source tree finds no remaining duplicate apart from eight compiler-generated `eq_1`
 and `congr_simp` lemmas, which Lean accepts from several modules: a file importing every module
 involved elaborates.
+
+## Specification change of 2026-12-16: the e0c9948 results
+
+This change keeps the pins (Lean `v4.37.0-rc1`, TauCeti `e0c9948`, Mathlib `9a422c5`).  It is the
+roadmap change of MIGRATION A1, step 3: `Suggested.lean` imports the TauCeti results first available
+at `e0c9948` (eight new TauCeti imports and sixteen `#check` lines).  A result whose statement
+already gives what the roadmap needs is used directly, through a sorry-free typed `example`; a
+target is added only where TauCeti proves a statement for `leechLattice` alone and the roadmap needs
+it for an arbitrary rootless lattice.  No existing target statement changes, and the snapshot
+supplies none of the existing targets.  The ledger was regenerated from the compiled report of
+`scripts/check_audits.py --report`, as in the specification change of 2026-12-14.
+
+- Twelve sorry-free `example`s, which compile to no declaration.  Four concern ball volumes: from
+  `TauCeti.unitBallVolume_eight`, `unitBallVolume_twentyFour` and
+  `volume_ball_eq_unitBallVolume_mul`, the ball of radius `√2 / 2` in `V 8` has volume
+  `ENNReal.ofReal (π ^ 4 / 384)` and the unit ball in `V 24` has volume
+  `ENNReal.ofReal (π ^ 12 / 12!)` (Layer 6), and milestone 1 of Layer 9 bounds
+  `SpherePackingConstant 8` and `SpherePackingConstant 24` by these constants.  Eight concern M2a:
+  `r_L(8) = 398034000`, from the target `Leech.representationNumber_two_mul_eq_of_isRootless` at
+  `m = 4` and `TauCeti.ncard_vectorsOfNorm_eight_leechLattice`; the nonsingularity of `Q₂` on
+  `L / 2L`, its vanishing on the norm-eight classes, and its `2 ^ 23 ± 2 ^ 11` zeros; at most 48
+  norm-eight vectors in a class, any two equal, opposite or orthogonal, and at most 48 times as many
+  of them as classes; and TauCeti's Leech class count `8292375` against the bound below.
+- Three new targets, each with one textual `sorry`, the bridges of M2a:
+  `Leech.four_le_norm_of_isRootless`, `Leech.ncard_normClassesModTwo_eight_le`, and
+  `Leech.exists_ncard_vectorsOfNorm_eight_mk_eq`.  The last two are the post-migration statements
+  that `MIGRATION.md` recorded, unchanged; the third of those,
+  `ncard_vectorsOfNorm_eight_of_isRootless` (`r_L(8) = 398034000`), is the first M2a `example`
+  instead of a target.  The docstrings of
+  `exists_frame_of_isRootless` and of the M2 section cite the new steps; the M2 assembly `example`
+  is unchanged and still elaborates.
+- Counts: 275 textual `sorry` commands, 625 compiled roadmap declarations (86 `Pinned`, 539
+  `Suggested`), and 359 admissions.  The ledger gains exactly the three new targets and loses no
+  entry; the `example`s, including those that use admitted targets, are not declarations.
+
+Checked at the pin: `lake build SphereCeti` and `lake build SphereCetiRoadmap` (no warnings other
+than the 275 intentional `sorry` markers), `python3 scripts/check_roadmap.py`,
+`lake env python3 scripts/check_modules.py` (154 modules), and
+`lake env python3 -I scripts/check_audits.py` (2087 owned declarations, 359 ledgered roadmap
+admissions).
 
 ## Plan: completion metrics
 

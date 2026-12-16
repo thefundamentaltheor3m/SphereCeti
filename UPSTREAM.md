@@ -444,6 +444,16 @@ SphereCeti.
   permutation equivalent to `BinaryGolay.code`.  M2a and M2b are IntegralLattices candidates (rank
   24, Leech); M2c is a coding-theory candidate (C2).  The final target statement is the same for
   both routes.
+- [ ] **M2a bridges:** `Leech.four_le_norm_of_isRootless`, that every nonzero vector of a rootless
+  positive-definite even lattice has norm at least `4`, generalizes `four_le_norm_leechLattice`
+  and belongs beside `IsPosDef.two_le_integralNorm` in
+  `TauCeti/LinearAlgebra/IntegralLattice/PosDef/Minimum.lean`.
+  `Leech.ncard_normClassesModTwo_eight_le`, at most `2^23 + 2^11` norm-eight classes modulo `2L`
+  in an even unimodular lattice of rank 24, and `Leech.exists_ncard_vectorsOfNorm_eight_mk_eq`, a
+  class with 48 norm-eight vectors under the hypotheses of M2, generalize
+  `ncard_normClassesModTwo_eight_leechLattice` and belong in
+  `TauCeti/LinearAlgebra/IntegralLattice/Rank24/`.  Upstream they take rootlessness as
+  `L.vectorsOfNorm 2 = ∅`.
 - [ ] **Fallback:** if TauCeti has not provided it when the production uniqueness proof needs
   it, production proves it locally by the direct route, stated and namespaced in the form intended
   upstream, never as an axiom, and replaces the local proof by an import once TauCeti provides it.
@@ -672,8 +682,9 @@ needs the synchronized migration before `Pinned.lean` can be removed.
 | batteries, resolved | `6d971e7` | `3b21c69` |
 
 This is step 3 of [MIGRATION A1](MIGRATION.md#pr-a1--one-shared-dependency-revision).  It imports
-none of the [post-migration results](#post-migration-results-at-tauceti-e0c9948) and adds no
-targets.  It absorbs the following changes, all without deprecated aliases.
+none of the results first available at `e0c9948` and adds no targets; the roadmap change of
+2026-12-16 [imports them](#results-of-tauceti-e0c9948-imported-by-the-roadmap).  It absorbs the
+following changes, all without deprecated aliases.
 
 - **Moved TauCeti modules:** `TauCeti.Analysis.Complex.LaplaceTransform` to
   `TauCeti.Analysis.LaplaceTransform.Truncated` (`270d799`, #42172), which no longer re-exports
@@ -724,7 +735,7 @@ source tree.  Every dependency update therefore scans TauCeti's full source tree
 Mathlib for SphereCeti's public names.  A16 is a known collision at the next pin.  Moving these
 declarations out of the `TauCeti` namespace, or upstreaming them, removes the hazard.
 
-### Post-migration results at TauCeti e0c9948
+### Results of TauCeti e0c9948 imported by the roadmap
 
 Checked on **2026-12-14** against TauCeti
 [`e0c9948c9a026d0ec4127fb1b9869c43aac2c83c`](https://github.com/TauCetiProject/TauCeti/tree/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c)
@@ -733,31 +744,45 @@ revision of [MIGRATION A1](MIGRATION.md#pr-a1--one-shared-dependency-revision); 
 `5d765cbcf944d5c0281663ce9d2d841a58d28e94` (`v4.37.0-rc2`, Mathlib
 `a7bad5ae42e320dcf36ebf887120108d5239c727`) has the same files.  Production `main` was
 [`9cc76ab7daf2fb673bdd8b27802f570042aaa890`](https://github.com/thefundamentaltheor3m/Sphere-Packing-Lean/blob/9cc76ab7daf2fb673bdd8b27802f570042aaa890/lean-toolchain),
-Lean `v4.37.0-rc1`.  Since 2026-12-14 this revision is the pin (A1, step 3; see
-[the dependency update of 2026-12-14](#dependency-update-of-2026-12-14)), so the declarations below
-are in the dependency graph.  **None is imported yet**, and no compiled target depends on them: the
-roadmap change that follows the pin update imports them.  Until then a statement that needs one of
-them is recorded as a post-migration target in prose.
+Lean `v4.37.0-rc1`.  This revision is the pin since 2026-12-14 (A1, step 3; see
+[the dependency update of 2026-12-14](#dependency-update-of-2026-12-14)), and the roadmap change of
+2026-12-16 imports the results below into `Suggested.lean`.  A result whose statement already gives
+what the roadmap needs is used directly, through a sorry-free typed `example`; where TauCeti proves
+a statement only for `leechLattice` and the roadmap needs it for an arbitrary rootless lattice, a
+bridge target remains.  No existing target is supplied by these results.
 
-| Result | Declarations and exact source | SphereCeti use |
+| Result | Declarations and exact source | Treatment in `Suggested.lean` |
 |---|---|---|
-| Unit-ball volumes in dimensions 8 and 24 | `TauCeti.unitBallVolume_eight`, `TauCeti.unitBallVolume_twentyFour`, [UnitBall.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/Geometry/Euclidean/Volume/UnitBall.lean#L210-L221) | `E8.packing_density`, `Leech.packing_density` and the count-to-volume bridge of Layer 3: at covolume one, radii `√2/2` and `1` give `π⁴/384` and `π¹²/12!` |
-| Packing radius and densities of a positive definite form | `TauCeti.PosDefForm.packingRadius`, `centerDensity`, `density` and `measureReal_iUnion_ball_packingRadius_inter_div`, [Density.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/NumberTheory/GeometryOfNumbers/PosDefForm/Density.lean#L146-L258) | downstream comparison for one-orbit lattice packings; see the convention note below |
-| The norm-eight Leech count | `TauCeti.ncard_vectorsOfNorm_eight_leechLattice`, [Count.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/LinearAlgebra/IntegralLattice/Rank24/Leech/NormEightVectors/Count.lean#L643-L649) | M2a: `r_L(8) = 398034000` for every rootless `L`, with `Leech.representationNumber_two_mul_eq_of_isRootless` (`r_L(2m) = r_Λ(2m)`, at the pin) |
-| Vectors in one class modulo `2L` | `TauCeti.IntegralLattice.normClassesModTwo`, `eq_or_eq_neg_or_form_eq_zero_of_mk_eq`, `encard_setOf_mem_vectorsOfNorm_and_mk_eq_le`, `ncard_vectorsOfNorm_le_mul_ncard_normClassesModTwo`, [AntipodalPairs/ModTwo.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/LinearAlgebra/IntegralLattice/AntipodalPairs/ModTwo.lean#L188-L246) | M2a: a class contains at most `48` norm-eight vectors, pairwise equal, opposite or orthogonal |
-| The quadratic space `L / 2L` | `TauCeti.IntegralLattice.nondegenerate_polarBilin_reduceModTwo_quadraticForm`, `reduceModTwo_quadraticForm_of_mem_normClassesModTwo`, [Isometry/ModTwo.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/LinearAlgebra/IntegralLattice/Isometry/ModTwo.lean#L62-L107), on `QuadraticForm.reduceModTwo` of `TauCeti.IntegralLattice.quadraticForm` | M2a: `Q₂` is nonsingular, and norm-eight classes are its zeros |
-| The Arf zero count | `QuadraticMap.card_subtype_apply_eq_zero_of_pos_of_finrank_eq`, [Arf/Basic.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/LinearAlgebra/QuadraticForm/Arf/Basic.lean#L546-L556) | M2a: at most `2^23 + 2^11 = 8390656` zeros of `Q₂`, whatever the Arf invariant |
-| The general rank-24 representation formula | `ZLattice.IsEven.representationNumber_two_mul_of_finrank_eq_twenty_four`, [RankTwentyFour.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/NumberTheory/ModularForms/ThetaSeries/RankTwentyFour.lean#L180-L194) | already at the pin, unchanged; Layer 6 representation numbers and M2a |
-| Leech frame and Arf invariant | `TauCeti.leechFrameVector`, `leechFrameClass`, `mem_vectorsOfNorm_and_mk_eq_leechFrameClass_iff`, [Frame.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/LinearAlgebra/IntegralLattice/Rank24/Leech/Frame.lean#L74-L151); `arf_reduceModTwo_quadraticForm_leechLattice`, `ncard_normClassesModTwo_eight_leechLattice`, [Arf.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/LinearAlgebra/IntegralLattice/Rank24/Leech/Arf.lean#L222-L299) | M2b: the frame `±4 eᵢ` of the target lattice and a check of the counting argument on Leech |
-| Integer form of the congruence model | `TauCeti.intCast_div_two_mem_leechLattice_carrier_iff`, [Minimum.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/LinearAlgebra/IntegralLattice/Rank24/Leech/Minimum.lean#L144-L158) | M2b: the isometry onto the congruence model, in the coordinates `a / 2` |
-| Rootless gluing of Golay Construction B | `TauCeti.BinaryGolay.vectorsOfNorm_two_ofIsotropicSubgroup_constructionBLattice_eq_empty_iff`, [Overlattices.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/LinearAlgebra/IntegralLattice/Rank24/Leech/Overlattices.lean#L78-L98) | not directly: it assumes the fixed Construction B sublattice, not an arbitrary rootless lattice |
+| Unit-ball volumes in dimensions 8 and 24 | `TauCeti.unitBallVolume_eight`, `TauCeti.unitBallVolume_twentyFour`, and the scaling `TauCeti.volume_ball_eq_unitBallVolume_mul`, [UnitBall.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/Geometry/Euclidean/Volume/UnitBall.lean#L102-L221) | typed `example`s: the balls of radius `√2/2` in `V 8` and `1` in `V 24` have volumes `π⁴/384` and `π¹²/12!`, and milestone 1 of Layer 9 bounds `SpherePackingConstant 8` and `SpherePackingConstant 24` by these constants; the densities `E8.packing_density` and `Leech.packing_density` keep their statements |
+| The norm-eight Leech count | `TauCeti.ncard_vectorsOfNorm_eight_leechLattice`, [Count.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/LinearAlgebra/IntegralLattice/Rank24/Leech/NormEightVectors/Count.lean#L643-L649) | typed `example`: `r_L(8) = 398034000` for every rootless `L`, with the target `Leech.representationNumber_two_mul_eq_of_isRootless` at `m = 4` |
+| Vectors in one class modulo `2L` | `TauCeti.IntegralLattice.normClassesModTwo`, `eq_or_eq_neg_or_form_eq_zero_of_mk_eq`, `encard_setOf_mem_vectorsOfNorm_and_mk_eq_le`, `ncard_vectorsOfNorm_le_mul_ncard_normClassesModTwo`, [AntipodalPairs/ModTwo.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/LinearAlgebra/IntegralLattice/AntipodalPairs/ModTwo.lean#L188-L246) | typed `example`s at norm eight: at most `48` vectors per class, pairwise equal, opposite or orthogonal.  Their minimum hypothesis is the bridge target `Leech.four_le_norm_of_isRootless` (TauCeti has `four_le_norm_leechLattice` only); the pigeonhole step is the bridge target `Leech.exists_ncard_vectorsOfNorm_eight_mk_eq` |
+| The quadratic space `L / 2L` | `TauCeti.IntegralLattice.nondegenerate_polarBilin_reduceModTwo_quadraticForm`, `reduceModTwo_quadraticForm_of_mem_normClassesModTwo`, [Isometry/ModTwo.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/LinearAlgebra/IntegralLattice/Isometry/ModTwo.lean#L62-L107), on `QuadraticForm.reduceModTwo` of `TauCeti.IntegralLattice.quadraticForm`; the dimension `TauCeti.finrank_zmod_quotSMulTop_two` | typed `example`s for every even unimodular `L`: `Q₂` is nonsingular and vanishes on the norm-eight classes |
+| The Arf zero count | `QuadraticMap.card_subtype_apply_eq_zero_of_pos_of_finrank_eq`, [Arf/Basic.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/LinearAlgebra/QuadraticForm/Arf/Basic.lean#L546-L556) | typed `example`: `Q₂` has `2^23 ± 2^11` zeros on `L / 2L` for every even unimodular `L` of rank 24.  The bound `2^23 + 2^11 = 8390656` on the norm-eight classes is the bridge target `Leech.ncard_normClassesModTwo_eight_le` |
+| The norm-eight classes of Leech | `TauCeti.ncard_normClassesModTwo_eight_leechLattice`, [Arf.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/LinearAlgebra/IntegralLattice/Rank24/Leech/Arf.lean#L288-L299) | typed `example`: the Leech lattice, with `8292375` classes, meets `Leech.ncard_normClassesModTwo_eight_le` |
+| The general rank-24 representation formula | `ZLattice.IsEven.representationNumber_two_mul_of_finrank_eq_twenty_four`, [RankTwentyFour.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/NumberTheory/ModularForms/ThetaSeries/RankTwentyFour.lean#L180-L194) | already imported at `83769e4`, unchanged; Layer 6 representation numbers and the M2a target `Leech.representationNumber_two_mul_eq_of_isRootless` |
+
+The three bridge targets of M2a are candidates for TauCeti beside the Leech statements they
+generalize ([B2](#b2-rootless-rank-24-even-unimodular-uniqueness)).
+
+### Results of TauCeti e0c9948 not used by the roadmap
+
+These are in the dependency graph, but no roadmap statement needs them.
+
+| Result | Declarations and exact source | Reason |
+|---|---|---|
+| Packing radius and densities of a positive definite form | `TauCeti.PosDefForm.packingRadius`, `centerDensity`, `density` and `measureReal_iUnion_ball_packingRadius_inter_div`, [Density.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/NumberTheory/GeometryOfNumbers/PosDefForm/Density.lean#L146-L258) | not imported: they describe `ℤⁿ` in the space `FormSpace A` of a positive definite real matrix `A`, with other normalizations; see the note below |
+| Leech frame and Arf invariant | `TauCeti.leechFrameVector`, `leechFrameClass`, `mem_vectorsOfNorm_and_mk_eq_leechFrameClass_iff`, [Frame.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/LinearAlgebra/IntegralLattice/Rank24/Leech/Frame.lean#L74-L151); `arf_reduceModTwo_quadraticForm_leechLattice`, [Arf.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/LinearAlgebra/IntegralLattice/Rank24/Leech/Arf.lean#L217-L229) | proof material for M2b, the frame `±4 eᵢ` of the target lattice; no target statement needs it.  `Frame.lean` is not imported; `Arf.lean` is, for the class count above |
+| Integer form of the congruence model | `TauCeti.intCast_div_two_mem_leechLattice_carrier_iff`, [Minimum.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/LinearAlgebra/IntegralLattice/Rank24/Leech/Minimum.lean#L144-L158) | proof material for M2b, in the coordinates `a / 2`; in scope through `Minimum.lean`, while the target statements use `mem_leechLattice_carrier_iff_exists` |
+| Rootless gluing of Golay Construction B | `TauCeti.BinaryGolay.vectorsOfNorm_two_ofIsotropicSubgroup_constructionBLattice_eq_empty_iff`, [Overlattices.lean](https://github.com/TauCetiProject/TauCeti/blob/e0c9948c9a026d0ec4127fb1b9869c43aac2c83c/TauCeti/LinearAlgebra/IntegralLattice/Rank24/Leech/Overlattices.lean#L78-L98) | not imported: it assumes the fixed Construction B sublattice, not an arbitrary rootless lattice, and belongs to the gluing alternative of [MIGRATION M2](MIGRATION.md#upstream-alternative-niemeier-classification) |
 
 **Two notions of center density.**  TauCeti's `PosDefForm.centerDensity` is `ρ^d / covol`, with `ρ`
 the packing radius, half the minimal separation.  SphereCeti's
 `PeriodicSpherePacking.centerIntensity`, used by rigidity, is `N / covol` for `N` center orbits.
 On E8, with `ρ = √2/2` and covolume one, they are `1/16` and `1`.  TauCeti's `density` is a real
 number and its fundamental-domain result is a proportion of one fundamental domain; it still needs
-a comparison with the limsup ball density `SpherePacking.density` in `ℝ≥0∞` (Layer 3).
+a comparison with the limsup ball density `SpherePacking.density` in `ℝ≥0∞` (Layer 3).  No typed
+check relates the two: TauCeti's form `A` would first have to be identified with the Gram matrix
+of a basis of the packing lattice, through an isometry of `FormSpace A` onto `V d`.
 
 **Still missing at `e0c9948`:** rootless rank-24 uniqueness and binary Golay uniqueness.  The
 first is B2; the second is M2c.
@@ -944,8 +969,8 @@ SphereCeti targets.
   between them (section E).
 - [ ] **Convention to reconcile:** §4.11 bounds `PosDefForm.centerDensity = ρ^n / √det A`, with `ρ`
   half the minimal length; SphereCeti's `centerIntensity` is `N / covol` for `N` center orbits (see
-  the [watchlist](#post-migration-results-at-tauceti-e0c9948)).  The sign hypotheses also differ:
-  §4.11 assumes reality of `f` and `f̂`, whereas SphereCeti's lower-level entry points
+  the [watchlist](#results-of-tauceti-e0c9948-not-used-by-the-roadmap)).  The sign hypotheses
+  also differ: §4.11 assumes reality of `f` and `f̂`, whereas SphereCeti's lower-level entry points
   `CohnElkies.density_le_of_re` and `CohnElkies.constant_le_volume_ball_of_re_eq`, like the
   center-count bound `SphereCeti.CohnElkies.limsup_encard_inter_closedBall_div_volume_le`
   ([DensityBound.lean](SphereCeti/CohnElkies/DensityBound.lean)), need only real parts.

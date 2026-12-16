@@ -141,7 +141,15 @@ Do the steps in order.  No mathematical change starts before step 1 is green.
   A2.  The pin update repairs the API fallout and replaces the five duplicates by TauCeti's
   declarations.  TauCeti's `SchwartzMap.dilate` scales the argument by `c` where SphereCeti's
   scaled it by `c⁻¹` ([CONVENTIONS §10](CONVENTIONS.md#10-fourier-transform)).  The update adds
-  no targets; the separate roadmap change of step 3 is still to come.
+  no targets.
+- *The roadmap change of step 3 is done* (2026-12-16): it imports the `e0c9948` results.  Typed
+  `example`s in `Suggested.lean` check the results that apply as TauCeti states them, among them
+  the unit-ball volumes, the norm-eight Leech count and the counting lemmas for the classes
+  modulo `2L`.  Three M2a targets carry TauCeti's minimum and class counts from `leechLattice` to an
+  arbitrary rootless lattice (PR M2a below).  The snapshot supplies no existing local target, so
+  none is replaced;
+  [VALIDATION](VALIDATION.md#specification-change-of-2026-12-16-the-e0c9948-results) records the
+  counts.
 
 Acceptance:
 
@@ -600,7 +608,9 @@ Define the Euclidean Leech lattice as the image of `leechLattice.carrier` under
 ### PR I2 — canonical packing
 
 Construct the canonical unit-ball packing of separation `2` and prove its density `π^12 / 12!`.
-PR I1 and this PR are the only Leech inputs to optimality.
+The ball volume is TauCeti's `unitBallVolume_twentyFour`, `ω₂₄ = π^12 / 12!`, as a typed `example`
+in `Suggested.lean` checks; what remains is the density formula of D4 with one orbit and
+covolume one.  PR I1 and this PR are the only Leech inputs to optimality.
 
 ### PR I3 — secondary comparisons
 
@@ -740,7 +750,10 @@ Assemble the final auxiliary function as
 `MagicFunction.g` at `bad3de9` has `+`, with the uncorrected `J₆`; Sphere-Packing-Lean #504
 corrects both.  Derive its distinct Fourier
 transform from the two component eigenvalue theorems, package the certificate, and prove its bound
-equals `π^4/384`.
+equals `π^4/384`.  The volume `π^4/384` of the ball of radius `√2/2` is TauCeti's
+`unitBallVolume_eight`, `ω₈ = π^4/24`, times `(√2/2)^8 = 1/16`; a typed `example` in
+`Suggested.lean` checks it, and another that milestone 1 then bounds `SpherePackingConstant 8` by
+`π^4/384`.
 
 ### PR K6 — E8 optimality main theorem
 
@@ -798,7 +811,9 @@ equation identifying its function `f`.
 ### PR L8 — candidate comparison and Leech optimality main theorem
 
 Prove lattice sharpness, identify the certificate bound with `π^12 / 12!` through the candidate
-density, and assemble the Leech lower and upper bounds in a short `le_antisymm` theorem.  No
+density, and assemble the Leech lower and upper bounds in a short `le_antisymm` theorem.  The
+upper bound `SpherePackingConstant 24 ≤ π^12 / 12!` already follows from milestone 1 and
+TauCeti's `unitBallVolume_twentyFour`, as a typed `example` in `Suggested.lean` checks.  No
 contour, q-expansion, or sign calculation belongs in the main-theorem file.
 
 ## 15. Phase M — algebraic uniqueness in TauCeti-facing form
@@ -837,58 +852,42 @@ rigidity”, gives the argument.  Each step is stated by targets in `Suggested.l
 
 #### PR M2a — force a frame
 
-At the pin:
+Targets, in the order of the argument (README, “Leech rigidity”):
 
 - `Leech.representationNumber_two_mul_eq_of_isRootless`: `r_L(2m) = r_Λ(2m)` for `m ≥ 1`, from
   `ZLattice.IsEven.representationNumber_two_mul_of_finrank_eq_twenty_four` applied to
   `IntegralLattice.realModel` and transferred back by `representationNumber_realModel`, as TauCeti's
   `ThetaSeries/Leech.lean` does for `Λ`;
+- `Leech.four_le_norm_of_isRootless`: every nonzero vector of `L` has norm at least `4`, being
+  even, at least `2` (`IsPosDef.two_le_integralNorm`) and not `2`;
+- `Leech.ncard_normClassesModTwo_eight_le`: at most `2^23 + 2^11 = 8390656` classes modulo `2L`
+  contain a vector of norm eight, since they are zeros of `Q₂` and `(-1)^arf ≤ 1`;
+- `Leech.exists_ncard_vectorsOfNorm_eight_mk_eq`: some class contains exactly 48 norm-eight
+  vectors, by pigeonhole (`47 · 8390656 = 394360832 < 398034000`) and the bound of 48 per class;
 - `Leech.exists_frame_of_isRootless`: 24 pairwise orthogonal norm-eight vectors in one class
-  modulo `2L`.
+  modulo `2L`, one from each antipodal pair of such a class.
 
-The counting steps of `exists_frame_of_isRootless` use TauCeti declarations that first exist at
-the shared revision `e0c9948` ([watchlist](UPSTREAM.md#post-migration-results-at-tauceti-e0c9948)),
-the pin since 2026-12-14:
-`normClassesModTwo`, `QuadraticForm.reduceModTwo` of `IntegralLattice.quadraticForm`,
-`nondegenerate_polarBilin_reduceModTwo_quadraticForm`,
-`reduceModTwo_quadraticForm_of_mem_normClassesModTwo`,
-`QuadraticMap.card_subtype_apply_eq_zero_of_pos_of_finrank_eq`,
-`ncard_vectorsOfNorm_eight_leechLattice`, `eq_or_eq_neg_or_form_eq_zero_of_mk_eq`, and
-`encard_setOf_mem_vectorsOfNorm_and_mk_eq_le`.  These post-migration statements become targets in
-the roadmap change that follows the SphereCeti pin update of A1, step 3; the pin update added no
-targets, and they have not been elaborated yet:
+The counting steps use TauCeti declarations at the pin `e0c9948`
+([watchlist](UPSTREAM.md#results-of-tauceti-e0c9948-imported-by-the-roadmap)).  Those that TauCeti
+proves for every lattice are not restated: sorry-free typed `example`s in `Suggested.lean` check
+that they give what M2a needs.  For every even unimodular `L` of rank 24, the reduction `Q₂`
+(`QuadraticForm.reduceModTwo`) of `IntegralLattice.quadraticForm` is nonsingular
+(`nondegenerate_polarBilin_reduceModTwo_quadraticForm`), vanishes on the classes in
+`normClassesModTwo 8` (`reduceModTwo_quadraticForm_of_mem_normClassesModTwo`), and has
+`2^23 ± 2^11` zeros (`QuadraticMap.card_subtype_apply_eq_zero_of_pos_of_finrank_eq`, with
+`finrank_zmod_quotSMulTop_two`).  Given `four_le_norm_of_isRootless`, a class holds at most 48
+norm-eight vectors (`encard_setOf_mem_vectorsOfNorm_and_mk_eq_le`), any two of them are equal,
+opposite or orthogonal (`eq_or_eq_neg_or_form_eq_zero_of_mk_eq`), and
+`r_L(8) ≤ 48 · #(normClassesModTwo 8)` (`ncard_vectorsOfNorm_le_mul_ncard_normClassesModTwo`), the
+reverse of the pigeonhole step.  `r_L(8) = 398034000` is also an `example`, not a target:
+`representationNumber_two_mul_eq_of_isRootless` at `m = 4` with
+`ncard_vectorsOfNorm_eight_leechLattice`.
 
-```lean
-namespace SphereCeti.Suggested.Leech
-
-variable {W : Type u} [AddCommGroup W] [Module ℚ W] (L : TauCeti.IntegralLattice W)
-
-/-- `r_L(8) = 398034000`: `representationNumber_two_mul_eq_of_isRootless` at `m = 4` with TauCeti's
-`ncard_vectorsOfNorm_eight_leechLattice`. -/
-theorem ncard_vectorsOfNorm_eight_of_isRootless (hrank : Module.finrank ℚ W = 24)
-    (hpos : L.IsPosDef) (heven : L.IsEven) (hunimodular : L.IsUnimodular)
-    (hrootless : EuclideanLattice.IsRootless L) :
-    (L.vectorsOfNorm 8).ncard = 398034000
-
-/-- The norm-eight classes are zeros of the nonsingular form `Q₂` on `L / 2L`, which has
-`2 ^ 23 ± 2 ^ 11` zeros. -/
-theorem ncard_normClassesModTwo_eight_le (hrank : Module.finrank ℚ W = 24)
-    (heven : L.IsEven) (hunimodular : L.IsUnimodular) :
-    (L.normClassesModTwo 8).ncard ≤ 2 ^ 23 + 2 ^ 11
-
-/-- Since `47 · 8390656 < 398034000`, some class contains 48 norm-eight vectors, the most allowed
-by `encard_setOf_mem_vectorsOfNorm_and_mk_eq_le`. -/
-theorem exists_ncard_vectorsOfNorm_eight_mk_eq (hrank : Module.finrank ℚ W = 24)
-    (hpos : L.IsPosDef) (heven : L.IsEven) (hunimodular : L.IsUnimodular)
-    (hrootless : EuclideanLattice.IsRootless L) :
-    ∃ c : QuotSMulTop (2 : ℤ) L,
-      {x ∈ L.vectorsOfNorm 8 | (Submodule.Quotient.mk x : QuotSMulTop (2 : ℤ) L) = c}.ncard = 48
-
-end SphereCeti.Suggested.Leech
-```
-
-Since the pin update a proof can use TauCeti's norm-eight count and zero count directly; a local
-proof of either is no longer needed.
+TauCeti proves the minimum `4` and the number of norm-eight classes only for `leechLattice`
+(`four_le_norm_leechLattice`, `ncard_normClassesModTwo_eight_leechLattice`), and it has no
+pigeonhole statement for the classes.  The second, third and fourth targets are these bridges; an
+`example` checks the third against TauCeti's exact count `8292375` on `Λ`.  Neither the exact
+number of occupied classes nor the Arf invariant of `L` is needed.
 
 #### PR M2b — the frame code
 
@@ -901,8 +900,8 @@ The definition is generic in `v`; the targets assume that `v` is a frame:
   weight at least 8;
 - `Leech.nonempty_isometry_of_isPermutationEquivalent_frameCode`: a permutation equivalence of
   `frameCode L v` with `BinaryGolay.code` gives an isometry onto `leechLattice`, through TauCeti's
-  congruence model `mem_leechLattice_carrier_iff_exists` (at the shared revision also in the
-  integer form `intCast_div_two_mem_leechLattice_carrier_iff`).
+  congruence model `mem_leechLattice_carrier_iff_exists` (at the pin also in the integer form
+  `intCast_div_two_mem_leechLattice_carrier_iff`).
 
 Stating M2b about this definition ties the code to the frame; a target asserting only that some
 such code exists would be met by `BinaryGolay.code` itself.  The proof is by duality with `F`; it
@@ -926,7 +925,12 @@ base.
 [§4.2 of the TauCetiRoadmap mass roadmap](https://github.com/TauCetiProject/TauCetiRoadmap/blob/8a3bb96e555138a28e6ddec3e89a539bcf3d0539/TauCetiRoadmap/OrthogonalTamagawaAndLatticeMass/README.md#L534-L540) targets the rank-24 class number and deduces
 uniqueness of the rootless class; its status lists the class number as open.  TauCeti's rank-24
 reference lattices already isolate the Leech row as the only one without roots
-(`TauCeti.NiemeierType.vectorsOfNorm_two_lattice_eq_empty_iff`).  The classification sources are
+(`TauCeti.NiemeierType.vectorsOfNorm_two_lattice_eq_empty_iff`).  At the pin TauCeti also proves
+a gluing step for the Golay Construction B lattice `K`: of the isotropic subgroups of order two of
+its discriminant group, only the Leech glue subgroup glues `K` to a lattice without roots
+(`TauCeti.BinaryGolay.vectorsOfNorm_two_ofIsotropicSubgroup_constructionBLattice_eq_empty_iff`).
+It concerns overlattices of this fixed `K`, not an arbitrary rootless lattice, so it belongs to
+this gluing alternative and the roadmap does not import it.  The classification sources are
 Niemeier, *Journal of Number Theory* 5 (1973), 142–178, and Conway–Sloane, Chapter 16, §1 and
 Table 16.1 plus §3; the root-system proof and the rootless characterization follow Conway–Sloane,
 Chapter 18, §§2–5, especially §5.  The 24-case list, the glue codes, and the case analysis are
