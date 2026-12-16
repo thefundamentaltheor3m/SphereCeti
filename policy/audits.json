@@ -913,6 +913,16 @@
     },
     {
       "moduleName": "SphereCetiRoadmap.Suggested",
+      "name": "SphereCeti.Suggested.Leech.exists_ncard_vectorsOfNorm_eight_mk_eq",
+      "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
+    },
+    {
+      "moduleName": "SphereCetiRoadmap.Suggested",
+      "name": "SphereCeti.Suggested.Leech.four_le_norm_of_isRootless",
+      "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
+    },
+    {
+      "moduleName": "SphereCetiRoadmap.Suggested",
       "name": "SphereCeti.Suggested.Leech.fourierMagicProfile",
       "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
     },
@@ -1214,6 +1224,11 @@
     {
       "moduleName": "SphereCetiRoadmap.Suggested",
       "name": "SphereCeti.Suggested.Leech.minusKernels_rayIntegrable",
+      "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
+    },
+    {
+      "moduleName": "SphereCetiRoadmap.Suggested",
+      "name": "SphereCeti.Suggested.Leech.ncard_normClassesModTwo_eight_le",
       "reason": "Intentional roadmap target or its generated/transitive dependent; the admission is in the roadmap specification."
     },
     {
