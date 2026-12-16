@@ -1399,7 +1399,8 @@ theorem packing_density :
 /-- The ball of radius `√2 / 2`, half the E8 separation, has volume `π ^ 4 / 384`: TauCeti's
 `volume_ball_eq_unitBallVolume_mul` and `unitBallVolume_eight`, `ω₈ = π ^ 4 / 24`, with
 `(√2 / 2) ^ 8 = 1 / 16`.  At covolume one this is the density of the E8 packing. -/
-example : volume (ball (0 : V 8) (Real.sqrt 2 / 2)) = ENNReal.ofReal (Real.pi ^ 4 / 384) := by
+private theorem volume_ball_sqrtTwo_div_two :
+    volume (ball (0 : V 8) (Real.sqrt 2 / 2)) = ENNReal.ofReal (Real.pi ^ 4 / 384) := by
   rw [TauCeti.volume_ball_eq_unitBallVolume_mul _ (by positivity), finrank_euclideanSpace_fin,
     TauCeti.unitBallVolume_eight, ← ENNReal.ofReal_pow (by positivity),
     ← ENNReal.ofReal_mul (by positivity)]
@@ -2678,14 +2679,7 @@ example : SpherePackingConstant 8 ≤ ENNReal.ofReal (Real.pi ^ 4 / 384) := by
   refine (CohnElkies.constant_le_volume_ball_of_re_eq (d := 8) (by norm_num)
     (Real.sqrt_pos.2 (by norm_num)) magic (fun _ hx => magic_re_nonpos_of_sqrtTwo_le_norm hx)
     fourier_magic_re_nonneg (congrArg Complex.re magic_zero_eq_fourier_magic_zero)
-    fourier_magic_re_zero_pos).trans_eq ?_
-  rw [TauCeti.volume_ball_eq_unitBallVolume_mul _ (by positivity), finrank_euclideanSpace_fin,
-    TauCeti.unitBallVolume_eight, ← ENNReal.ofReal_pow (by positivity),
-    ← ENNReal.ofReal_mul (by positivity)]
-  congr 1
-  rw [div_pow, show Real.sqrt 2 ^ 8 = (Real.sqrt 2 ^ 2) ^ 4 by ring,
-    Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2)]
-  ring
+    fourier_magic_re_zero_pos).trans_eq volume_ball_sqrtTwo_div_two
 
 /-- Normalized Cohn–Elkies certificate. -/
 @[expose] noncomputable def certificate : CohnElkies.Certificate 8 (Real.sqrt 2) :=
