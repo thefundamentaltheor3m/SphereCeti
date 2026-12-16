@@ -133,6 +133,17 @@ ENNReal.ofReal (Real.pi ^ 4 / 384)
 ENNReal.ofReal (Real.pi ^ 12 / 12.factorial)
 ```
 
+These are the volumes of the balls of radius `√2/2` in `V 8` and `1` in `V 24`, half the canonical
+separations of §3.  TauCeti's `unitBallVolume k`, written `ω_k`, is the volume of the unit ball of
+`EuclideanSpace ℝ (Fin k)`; a ball of radius `r > 0` has volume `ω_k r^k`
+(`TauCeti.volume_ball_eq_unitBallVolume_mul`); and `ω₈ = π⁴/24`, `ω₂₄ = π¹²/12!`.
+
+TauCeti's `PosDefForm.centerDensity` and `PosDefForm.density` are another normalization, for the
+lattice `ℤⁿ` with the form of a positive definite real matrix `A`: `ρ^n / √(det A)` and `ω_n` times
+it, real numbers, with `ρ` half the minimal length.  SphereCeti's `centerIntensity` is
+`numOrbits / covolume`; on E8 at covolume one the two center densities are `1/16` and `1`.  Never
+identify one with the other.
+
 No theorem may infer global equality of center sets from equality of upper density: finite
 modifications preserve the limsup.  Exact uniqueness is therefore stated for periodic packings (or
 for lattices), not arbitrary packings.
