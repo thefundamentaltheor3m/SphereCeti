@@ -6,13 +6,19 @@ Authors: SphereCeti contributors
 
 module
 
-public import TauCeti.LinearAlgebra.IntegralLattice.Norm
+public import TauCeti.LinearAlgebra.IntegralLattice.Even
+public import TauCeti.LinearAlgebra.IntegralLattice.Signature
+import TauCeti.LinearAlgebra.IntegralLattice.PosDef.Minimum
 
 /-!
 # Rootless integral lattices
 
 An integral lattice is rootless when it has no vector of norm two.  For an even lattice the
 vectors of norm two are its roots, so an even lattice is rootless exactly when it has no roots.
+
+The norm of a nonzero vector of an even positive definite lattice is an even integer, positive,
+hence at least two (`TauCeti.IntegralLattice.IsPosDef.two_le_integralNorm`).  If the lattice is
+rootless it is not two, so it is at least four.
 
 ## Main definitions
 
@@ -25,6 +31,8 @@ vectors of norm two are its roots, so an even lattice is rootless exactly when i
   of norm two is empty.
 * `TauCeti.IntegralLattice.isRootless_iff_forall_norm_ne`: a lattice is rootless exactly when no
   vector has norm two.
+* `TauCeti.IntegralLattice.four_le_norm_of_isRootless`: every nonzero vector of a rootless even
+  positive definite lattice has norm at least four.
 
 ## References
 
@@ -50,5 +58,17 @@ theorem isRootless_iff {L : IntegralLattice W} : L.IsRootless ↔ L.vectorsOfNor
 theorem isRootless_iff_forall_norm_ne {L : IntegralLattice W} :
     L.IsRootless ↔ ∀ x : L, L.norm x ≠ 2 := by
   simp [isRootless_iff, Set.eq_empty_iff_forall_notMem]
+
+/-- Every nonzero vector of a rootless even positive definite lattice has norm at least four: its
+norm is an even integer, at least two since the lattice is even and positive definite, and not two
+since it is rootless. -/
+theorem four_le_norm_of_isRootless (L : IntegralLattice W) (hpos : L.IsPosDef) (heven : L.IsEven)
+    (hrootless : L.IsRootless) {x : L} (hx : x ≠ 0) : 4 ≤ L.norm x := by
+  have h2 := hpos.two_le_integralNorm heven hx
+  have hne : L.integralNorm x ≠ 2 := fun h ↦
+    isRootless_iff_forall_norm_ne.mp hrootless x (by rw [← L.integralNorm_cast, h, Int.cast_ofNat])
+  obtain ⟨r, hr⟩ := (L.even_integralNorm_iff x).mpr (heven.exists_norm_eq_two_mul x)
+  rw [← L.integralNorm_cast]
+  exact_mod_cast (by omega : (4 : ℤ) ≤ L.integralNorm x)
 
 end TauCeti.IntegralLattice
