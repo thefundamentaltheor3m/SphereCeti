@@ -25,13 +25,16 @@ vectors of norm `8` as the Leech lattice, `398034000`
 (`TauCeti.IntegralLattice.ncard_normClassesModTwo_eight_le`), and since every nonzero vector of
 `L` has norm at least `4` (`TauCeti.IntegralLattice.four_le_norm_of_isRootless`), each class
 contains at most `48` of them. As `47 · 8390656 = 394360832 < 398034000`, some class contains
-exactly `48`.
+exactly `48`. Any two of these `48` are equal, opposite or orthogonal, so they form `24` pairwise
+orthogonal antipodal pairs, and one vector from each pair is a frame of `L`.
 
 ## Main statements
 
 * `SphereCeti.Leech.exists_ncard_vectorsOfNorm_eight_mk_eq`: a rootless positive-definite even
   unimodular lattice of rank `24` has a class modulo `2L` containing exactly `48` vectors of
   norm `8`.
+* `SphereCeti.Leech.exists_frame_of_isRootless`: such a lattice has a frame, `24` pairwise
+  orthogonal vectors of norm `8` in one class modulo `2L`.
 
 ## Source
 
@@ -78,5 +81,24 @@ theorem exists_ncard_vectorsOfNorm_eight_mk_eq
     (n := 8) (by norm_num)
     (fun z hz ↦ by linarith [L.four_le_norm_of_isRootless hpos heven hrootless hz])
     (by rw [hrankL, hcount]; omega)
+
+/-- **A rootless lattice of rank 24 has a frame.** A rootless positive-definite even unimodular
+lattice `L` of rank `24` contains `24` pairwise orthogonal vectors of norm `8`, all in one class
+modulo `2L`. The `48` vectors of norm `8` in one class (`exists_ncard_vectorsOfNorm_eight_mk_eq`)
+form `24` pairwise orthogonal antipodal pairs, and one vector from each pair is the frame. -/
+theorem exists_frame_of_isRootless
+    {W : Type*} [AddCommGroup W] [Module ℚ W]
+    (L : TauCeti.IntegralLattice W) (hrank : Module.finrank ℚ W = 24)
+    (hpos : L.IsPosDef) (heven : L.IsEven) (hunimodular : L.IsUnimodular)
+    (hrootless : L.IsRootless) :
+    ∃ v : Fin 24 → L, (∀ i, L.norm (v i) = 8) ∧
+      Pairwise (fun i j ↦ L.form (v i) (v j) = 0) ∧
+      ∀ i j, (Submodule.Quotient.mk (v i) : QuotSMulTop (2 : ℤ) L) =
+        Submodule.Quotient.mk (v j) := by
+  obtain ⟨c, hc⟩ := exists_ncard_vectorsOfNorm_eight_mk_eq L hrank hpos heven hunimodular hrootless
+  obtain ⟨v, hnorm, horth, hvc⟩ := L.exists_frame_of_ncard_setOf_mem_vectorsOfNorm_and_mk_eq
+    (k := 24) (by norm_num)
+    (fun z hz ↦ by linarith [L.four_le_norm_of_isRootless hpos heven hrootless hz]) hc
+  exact ⟨v, hnorm, horth, fun i j ↦ (hvc i).trans (hvc j).symm⟩
 
 end SphereCeti.Leech

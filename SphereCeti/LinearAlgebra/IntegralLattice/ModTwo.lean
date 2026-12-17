@@ -37,7 +37,11 @@ If every nonzero vector of `L` has norm at least `n / 2`, with `n ≠ 0`, then a
 contains at most `2 · rank L` vectors of norm `n`
 (`TauCeti.IntegralLattice.encard_setOf_mem_vectorsOfNorm_and_mk_eq_le`). So if the vectors of
 norm `n` number more than `2 · rank L - 1` times the classes they represent, the pigeonhole
-principle gives a class containing exactly `2 · rank L` of them. Neither evenness nor
+principle gives a class containing exactly `2 · rank L` of them. Any two vectors of norm `n` in
+one class are equal, opposite or orthogonal
+(`TauCeti.IntegralLattice.eq_or_eq_neg_or_form_eq_zero_of_mk_eq`), so a class containing `2k` of
+them consists of `k` antipodal pairs, pairwise orthogonal, and one vector from each pair gives a
+frame: `k` pairwise orthogonal vectors of norm `n` in that class. Neither evenness nor
 unimodularity is needed for this.
 
 ## Main statements
@@ -51,6 +55,9 @@ unimodularity is needed for this.
   every nonzero norm is at least `n / 2` and the vectors of norm `n` number more than
   `2 · rank L - 1` times their classes modulo `2L`, then some class contains exactly `2 · rank L`
   vectors of norm `n`.
+* `TauCeti.IntegralLattice.exists_frame_of_ncard_setOf_mem_vectorsOfNorm_and_mk_eq`: if every
+  nonzero norm is at least `n / 2` and a class modulo `2L` contains `2k` vectors of norm `n`, then
+  it contains `k` pairwise orthogonal vectors of norm `n`.
 
 ## References
 
@@ -144,5 +151,64 @@ theorem exists_ncard_setOf_mem_vectorsOfNorm_and_mk_eq_eq_two_mul_finrank (L : I
   · rw [← Set.ncard_coe_finset, Finset.coe_filter] at hc
     simp only [Set.Finite.mem_toFinset] at hc
     omega
+
+/-- **A full class modulo two is a frame.** Suppose every nonzero vector of `L` has norm at least
+`n / 2`, with `n ≠ 0`. If a class `c` modulo `2L` contains `2k` vectors of norm `n`, then it
+contains `k` pairwise orthogonal vectors of norm `n`. Two vectors of norm `n` in `c` are equal,
+opposite or orthogonal (`TauCeti.IntegralLattice.eq_or_eq_neg_or_form_eq_zero_of_mk_eq`), so the
+`2k` vectors form `k` antipodal pairs, pairwise orthogonal, and one vector from each pair gives
+the frame. -/
+theorem exists_frame_of_ncard_setOf_mem_vectorsOfNorm_and_mk_eq (L : IntegralLattice V) {n : ℚ}
+    (hn : n ≠ 0) (hmin : ∀ z : L, z ≠ 0 → n ≤ 2 * L.norm z) {c : QuotSMulTop (2 : ℤ) L} {k : ℕ}
+    (hc : {x ∈ L.vectorsOfNorm n | (Submodule.Quotient.mk x : QuotSMulTop (2 : ℤ) L) = c}.ncard =
+      2 * k) :
+    ∃ v : Fin k → L, (∀ i, L.norm (v i) = n) ∧ Pairwise (fun i j ↦ L.form (v i) (v j) = 0) ∧
+      ∀ i, (Submodule.Quotient.mk (v i) : QuotSMulTop (2 : ℤ) L) = c := by
+  -- The vectors of norm `n` in `c` fall into the antipodal pairs of class `c`, two to a pair.
+  let P := {p : L.antipodalPairs n // (L.antipodalPairsToModTwo n p : QuotSMulTop (2 : ℤ) L) = c}
+  let f (x : L.vectorsOfNorm n) : L.antipodalPairs n :=
+    ⟨s(x.val, -x.val), (mk_mem_antipodalPairs_iff x.val).mpr x.property⟩
+  let e : (Σ p : P, {x // f x = p}) ≃
+      {x ∈ L.vectorsOfNorm n | (Submodule.Quotient.mk x : QuotSMulTop (2 : ℤ) L) = c} :=
+    (Equiv.sigmaSubtypeFiberEquivSubtype f fun x ↦ by rw [coe_antipodalPairsToModTwo_mk]).trans
+      (Equiv.subtypeSubtypeEquivSubtypeInter (· ∈ L.vectorsOfNorm n) _)
+  have hfiber (p : P) : Nat.card {x // f x = p} = 2 := by
+    simpa only [f, Subtype.ext_iff] using card_antipodalPairs_fiber hn p.val.property
+  have hfib (p : P) : Nonempty {x // f x = p} ∧ Finite {x // f x = p} :=
+    Nat.card_pos_iff.mp (by rw [hfiber p]; norm_num)
+  have (p : P) := (hfib p).2
+  have := (Set.finite_of_encard_le_coe
+    (L.encard_setOf_mem_vectorsOfNorm_and_mk_eq_le hn hmin c)).to_subtype
+  have := Finite.of_equiv _ e.symm
+  have : Finite P := Finite.of_surjective Sigma.fst fun p ↦ ⟨⟨p, (hfib p).1.some⟩, rfl⟩
+  -- So there are `k` of these pairs.
+  have hP : Nat.card P = k := by
+    have := Fintype.ofFinite P
+    have h := (Nat.card_congr e).trans ((Nat.card_coe_set_eq _).trans hc)
+    rw [Nat.card_sigma, Finset.sum_congr rfl fun p _ ↦ hfiber p, Finset.sum_const,
+      Finset.card_univ, smul_eq_mul, ← Nat.card_eq_fintype_card] at h
+    omega
+  -- Choose one vector from each pair.
+  let g := (Finite.equivFinOfCardEq hP).symm
+  let v (i : Fin k) : L := (mem_antipodalPairs.mp (g i).val.property).choose
+  have hv (i : Fin k) : v i ∈ L.vectorsOfNorm n ∧ s(v i, -v i) = (g i).val :=
+    (mem_antipodalPairs.mp (g i).val.property).choose_spec
+  have hvc (i : Fin k) : (Submodule.Quotient.mk (v i) : QuotSMulTop (2 : ℤ) L) = c := by
+    have hgi : (g i).val = ⟨s(v i, -v i), (mk_mem_antipodalPairs_iff _).mpr (hv i).1⟩ :=
+      Subtype.ext (hv i).2.symm
+    rw [← (g i).property, hgi, coe_antipodalPairsToModTwo_mk]
+  refine ⟨v, fun i ↦ mem_vectorsOfNorm.mp (hv i).1, fun i j hij ↦ ?_, hvc⟩
+  -- Vectors from distinct pairs are neither equal nor opposite, so they are orthogonal.
+  have hne : s(v i, -v i) ≠ s(v j, -v j) := by
+    rw [(hv i).2, (hv j).2]
+    exact fun h ↦ hij (g.injective (Subtype.ext (Subtype.ext h)))
+  have hmin' (z : L) (hz : z ≠ 0) : L.norm (v i) + L.norm (v j) ≤ 4 * L.norm z := by
+    rw [mem_vectorsOfNorm.mp (hv i).1, mem_vectorsOfNorm.mp (hv j).1]
+    linarith [hmin z hz]
+  rcases L.eq_or_eq_neg_or_form_eq_zero_of_mk_eq hmin' ((hvc i).trans (hvc j).symm) with
+    h | h | h
+  · exact (hne (by rw [h])).elim
+  · exact (hne (by rw [h, neg_neg, Sym2.eq_swap])).elim
+  · exact h
 
 end TauCeti.IntegralLattice
