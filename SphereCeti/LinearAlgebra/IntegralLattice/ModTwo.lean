@@ -11,9 +11,10 @@ public import TauCeti.LinearAlgebra.IntegralLattice.Unimodular
 import TauCeti.Data.ZMod.Two
 import TauCeti.LinearAlgebra.IntegralLattice.Isometry.ModTwo
 import TauCeti.LinearAlgebra.QuadraticForm.Arf.Basic
+import Mathlib.Combinatorics.Pigeonhole
 
 /-!
-# Norm shells of an even unimodular lattice modulo two
+# Norm shells of a lattice modulo two
 
 An even integral lattice `L` carries the integral quadratic form `q(x) = B(x, x) / 2`
 (`TauCeti.IntegralLattice.quadraticForm`). Its reduction `Q₂` modulo two is a quadratic form over
@@ -32,6 +33,13 @@ In rank 24 the classes containing a vector of norm `8` are zeros of `Q₂`, and 
 `2 ^ 23 + 2 ^ 11 = 8390656` of them. For the Leech lattice there are exactly `8292375`
 (`TauCeti.ncard_normClassesModTwo_eight_leechLattice`).
 
+If every nonzero vector of `L` has norm at least `n / 2`, with `n ≠ 0`, then a class of `L / 2L`
+contains at most `2 · rank L` vectors of norm `n`
+(`TauCeti.IntegralLattice.encard_setOf_mem_vectorsOfNorm_and_mk_eq_le`). So if the vectors of
+norm `n` number more than `2 · rank L - 1` times the classes they represent, the pigeonhole
+principle gives a class containing exactly `2 · rank L` of them. Neither evenness nor
+unimodularity is needed for this.
+
 ## Main statements
 
 * `TauCeti.IntegralLattice.ncard_normClassesModTwo_le`: the vectors of any one norm in an even
@@ -39,6 +47,10 @@ In rank 24 the classes containing a vector of norm `8` are zeros of `Q₂`, and 
   modulo `2L`.
 * `TauCeti.IntegralLattice.ncard_normClassesModTwo_eight_le`: in an even unimodular lattice of
   rank 24, at most `2 ^ 23 + 2 ^ 11` classes modulo `2L` contain a vector of norm eight.
+* `TauCeti.IntegralLattice.exists_ncard_setOf_mem_vectorsOfNorm_and_mk_eq_eq_two_mul_finrank`: if
+  every nonzero norm is at least `n / 2` and the vectors of norm `n` number more than
+  `2 · rank L - 1` times their classes modulo `2L`, then some class contains exactly `2 · rank L`
+  vectors of norm `n`.
 
 ## References
 
@@ -105,5 +117,32 @@ theorem ncard_normClassesModTwo_eight_le (L : IntegralLattice V)
     (L.normClassesModTwo 8).ncard ≤ 2 ^ 23 + 2 ^ 11 :=
   L.ncard_normClassesModTwo_le (m := 12) (by norm_num) (L.finrank_carrier.trans hrank) heven
     hunimodular 8
+
+/-- **A class modulo two with the most vectors.** Suppose every nonzero vector of `L` has norm at
+least `n / 2`, with `n ≠ 0`, so that a class modulo `2L` contains at most `2 · rank L` vectors of
+norm `n` (`TauCeti.IntegralLattice.encard_setOf_mem_vectorsOfNorm_and_mk_eq_le`). If the vectors
+of norm `n` number more than `2 · rank L - 1` times the classes they represent, then by the
+pigeonhole principle some class contains exactly `2 · rank L` of them. -/
+theorem exists_ncard_setOf_mem_vectorsOfNorm_and_mk_eq_eq_two_mul_finrank (L : IntegralLattice V)
+    {n : ℚ} (hn : n ≠ 0) (hmin : ∀ z : L, z ≠ 0 → n ≤ 2 * L.norm z)
+    (hcard : (2 * Module.finrank ℤ L - 1) * (L.normClassesModTwo n).ncard <
+      (L.vectorsOfNorm n).ncard) :
+    ∃ c : QuotSMulTop (2 : ℤ) L,
+      {x ∈ L.vectorsOfNorm n | (Submodule.Quotient.mk x : QuotSMulTop (2 : ℤ) L) = c}.ncard =
+        2 * Module.finrank ℤ L := by
+  classical
+  have hfin : (L.vectorsOfNorm n).Finite := Set.finite_of_ncard_pos (by omega)
+  obtain ⟨c, -, hc⟩ := Finset.exists_lt_card_fiber_of_mul_lt_card_of_maps_to
+    (s := hfin.toFinset) (t := (L.finite_normClassesModTwo n).toFinset)
+    (f := Submodule.Quotient.mk)
+    (fun x hx ↦ (L.finite_normClassesModTwo n).mem_toFinset.mpr
+      (L.mk_mem_normClassesModTwo (hfin.mem_toFinset.mp hx)))
+    (by rwa [← Set.ncard_eq_toFinset_card _ hfin, ← Set.ncard_eq_toFinset_card, mul_comm])
+  refine ⟨c, le_antisymm ?_ ?_⟩
+  · exact (Set.encard_le_coe_iff_finite_ncard_le.mp
+      (L.encard_setOf_mem_vectorsOfNorm_and_mk_eq_le hn hmin c)).2
+  · rw [← Set.ncard_coe_finset, Finset.coe_filter] at hc
+    simp only [Set.Finite.mem_toFinset] at hc
+    omega
 
 end TauCeti.IntegralLattice
