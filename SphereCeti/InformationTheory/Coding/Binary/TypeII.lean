@@ -1,0 +1,122 @@
+/-
+Copyright (c) 2026 SphereCeti contributors. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: SphereCeti contributors
+-/
+
+module
+
+public import TauCeti.InformationTheory.Coding.Binary.TypeII
+
+/-!
+# Words of weight eight in Type II codes of length 24
+
+A Type II binary code of length 24 whose nonzero words have weight at least 8 contains a word of
+weight exactly 8, an *octad*.  The proof shortens the code: since the code has dimension 12, the
+words vanishing on ten fixed coordinates form a subspace of dimension at least 2.  Take two
+distinct nonzero words `u` and `v` in it.  The weights of `u`, `v` and `u + v` add up to twice the
+size of the union of the supports of `u` and `v`, which lies in the remaining fourteen
+coordinates.  Each of the three weights is a multiple of four and at least 8, and their sum is at
+most 28, so one of them is 8.
+
+Besides the bound on the weights, the argument only uses that the code is doubly even, of length
+`n ≥ 14` and of dimension at least `n - 12`.  It is stated in that generality; the Type II case
+follows because a self-dual code of length 24 has dimension 12.
+
+## Main statements
+
+* `TauCeti.hammingNorm_add_hammingNorm_add_hammingNorm_add`: the weights of binary words `x`, `y`
+  and `x + y` add up to twice the size of the union of the supports of `x` and `y`.
+* `TauCeti.BinaryCode.IsDoublyEven.exists_hammingNorm_eq_eight`: a doubly-even binary code of
+  length `n ≥ 14` and dimension at least `n - 12` whose nonzero words have weight at least 8
+  contains a word of weight 8.
+* `TauCeti.BinaryCode.IsTypeII.exists_hammingNorm_eq_eight`: a Type II binary code of length 24
+  whose nonzero words have weight at least 8 contains a word of weight 8.
+-/
+
+public section
+
+namespace TauCeti
+
+variable {ι : Type*} [Fintype ι]
+
+/-- For binary words, the weights of `x`, `y` and `x + y` add up to twice the size of the union of
+the supports of `x` and `y`. -/
+theorem hammingNorm_add_hammingNorm_add_hammingNorm_add (x y : ι → ZMod 2) :
+    hammingNorm x + hammingNorm y + hammingNorm (x + y) =
+      2 * (Finset.univ.filter fun i ↦ x i ≠ 0 ∨ y i ≠ 0).card := by
+  simp only [hammingNorm, Finset.card_filter, Finset.mul_sum, ← Finset.sum_add_distrib]
+  refine Finset.sum_congr rfl fun i _ ↦ ?_
+  have h (a b : ZMod 2) :
+      (if a ≠ 0 then 1 else 0) + (if b ≠ 0 then 1 else 0) + (if a + b ≠ 0 then 1 else 0) =
+        2 * (if a ≠ 0 ∨ b ≠ 0 then 1 else 0 : ℕ) := by
+    decide +revert
+  exact h (x i) (y i)
+
+namespace BinaryCode
+
+variable {C : LinearCode (ZMod 2) ι}
+
+/-- A doubly-even binary code of length `n ≥ 14` and dimension at least `n - 12` whose nonzero
+words have weight at least 8 contains a word of weight 8.  The words vanishing on `n - 14` fixed
+coordinates form a subspace of dimension at least 2, and of the three nonzero words in a
+two-dimensional subspace of it, one has weight 8. -/
+theorem IsDoublyEven.exists_hammingNorm_eq_eight (hC : IsDoublyEven C)
+    (hmin : ∀ x ∈ C, x ≠ 0 → 8 ≤ hammingNorm x) (hn : 14 ≤ Fintype.card ι)
+    (hk : Fintype.card ι ≤ Module.finrank (ZMod 2) C + 12) :
+    ∃ x ∈ C, hammingNorm x = 8 := by
+  classical
+  -- Fix `n - 14` coordinates `t`; the words of `C` vanishing on `t` form a subspace `W`.
+  obtain ⟨t, -, ht⟩ := Finset.exists_subset_card_eq (s := (Finset.univ : Finset ι))
+    (n := Fintype.card ι - 14) (by simp)
+  set W := C ⊓ Submodule.pi (t : Set ι) fun _ ↦ (⊥ : Submodule (ZMod 2) (ZMod 2)) with hW
+  have hWC : W ≤ C := inf_le_left
+  have hvanish {x : ι → ZMod 2} (hx : x ∈ W) (i : ι) (hi : i ∈ t) : x i = 0 :=
+    (Submodule.mem_bot _).mp (Submodule.mem_pi.mp (Submodule.mem_inf.mp hx).2 i hi)
+  -- Shortening deletes `n - 14` coordinates, so `W` has dimension at least 2.
+  have hdim : 2 ≤ Module.finrank (ZMod 2) W := by
+    have h := finrank_le_finrank_shorten_add_ncard_compl C (t : Set ι)ᶜ
+    rw [finrank_shorten_eq, compl_compl, Set.ncard_coe_finset, ht, ← hW] at h
+    omega
+  -- Choose a nonzero `u ∈ W`, and `v ∈ W` outside the line spanned by `u`.
+  obtain ⟨u, huW, hu⟩ := Submodule.exists_mem_ne_zero_of_ne_bot (p := W) fun h ↦ by
+    rw [h, finrank_bot] at hdim
+    omega
+  obtain ⟨v, hvW, hv⟩ := exists_mem_notMem_of_lt (Submodule.lt_of_le_of_finrank_lt_finrank
+    ((Submodule.span_singleton_le_iff_mem u W).mpr huW)
+    (by rw [finrank_span_singleton hu]; omega))
+  have hv0 : v ≠ 0 := fun h ↦ hv (h ▸ zero_mem _)
+  have huv : u + v ≠ 0 := fun h ↦
+    hv (eq_neg_of_add_eq_zero_right h ▸ neg_mem (Submodule.mem_span_singleton_self u))
+  -- The supports of `u` and `v` lie in the fourteen coordinates outside `t`.
+  have hsupp : (Finset.univ.filter fun i ↦ u i ≠ 0 ∨ v i ≠ 0).card ≤ 14 := by
+    calc (Finset.univ.filter fun i ↦ u i ≠ 0 ∨ v i ≠ 0).card ≤ tᶜ.card :=
+          Finset.card_le_card fun i hi ↦ Finset.mem_compl.mpr fun hit ↦ by
+            simp [hvanish huW i hit, hvanish hvW i hit] at hi
+      _ = 14 := by rw [Finset.card_compl, ht]; omega
+  have hsum := hammingNorm_add_hammingNorm_add_hammingNorm_add u v
+  have huC := hWC huW
+  have hvC := hWC hvW
+  have huvC := C.add_mem huC hvC
+  have h₁ := isDoublyEven_iff.mp hC u huC
+  have h₂ := isDoublyEven_iff.mp hC v hvC
+  have h₃ := isDoublyEven_iff.mp hC (u + v) huvC
+  have h₄ := hmin u huC hu
+  have h₅ := hmin v hvC hv0
+  have h₆ := hmin (u + v) huvC huv
+  -- Three multiples of four, each at least 8, with sum at most 28: one of them is 8.
+  obtain h | h | h : hammingNorm u = 8 ∨ hammingNorm v = 8 ∨ hammingNorm (u + v) = 8 := by omega
+  exacts [⟨u, huC, h⟩, ⟨v, hvC, h⟩, ⟨u + v, huvC, h⟩]
+
+/-- A Type II binary code of length 24 whose nonzero words have weight at least 8 contains a
+word of weight 8.  Its dimension is 12, so this is
+`TauCeti.BinaryCode.IsDoublyEven.exists_hammingNorm_eq_eight`. -/
+theorem IsTypeII.exists_hammingNorm_eq_eight (hC : IsTypeII C)
+    (hmin : ∀ x ∈ C, x ≠ 0 → 8 ≤ hammingNorm x) (hn : Fintype.card ι = 24) :
+    ∃ x ∈ C, hammingNorm x = 8 := by
+  have hdim := hC.isSelfDual.two_mul_finrank_eq_card
+  exact hC.isDoublyEven.exists_hammingNorm_eq_eight hmin (by omega) (by omega)
+
+end BinaryCode
+
+end TauCeti
