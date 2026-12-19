@@ -9,7 +9,7 @@ module
 public import TauCeti.InformationTheory.Coding.Binary.TypeII
 
 /-!
-# Words of weight eight in Type II codes of length 24
+# Octads in Type II codes of length 24
 
 A Type II binary code of length 24 whose nonzero words have weight at least 8 contains a word of
 weight exactly 8, an *octad*.  The proof shortens the code: since the code has dimension 12, the
@@ -25,6 +25,22 @@ follows because a self-dual code of length 24 has dimension 12.  The bound `n �
 appending a zero coordinate to the repetition code of length 12 gives a code of length 13 that
 satisfies the other hypotheses and has no word of weight 8.
 
+Shortening and puncturing at an octad then describe the code near it.  Let `C` be a self-dual
+binary code of length 24 whose nonzero words have weight at least 8, for instance a Type II code,
+and let `o ∈ C` be an octad, with support `S` and complement `T = Sᶜ` of sixteen coordinates.
+TauCeti's `shorten C s` and `puncture C s` both keep the coordinates in `s`.
+
+* A nonzero word of `C` supported on `S` has weight at least `8 = #S`, so it is `o`: the
+  shortening of `C` to `S` is the repetition code on `S`, spanned by the restriction of `o`.
+* The puncturing of `C` to `S` is dual to the shortening of the dual of `C`, which is `C`.  So it
+  is the dual of the repetition code, the even-weight code on `S`, of dimension 7.
+* By rank–nullity, the shortening `D` of `C` to `T`, the words of `C` vanishing on `S`, read on
+  `T`, has dimension `12 - 7 = 5`.
+
+The all-ones word lies in the self-dual code `C`, so `D` contains the all-ones word on `T`, the
+restriction of `o + 1`.  If `d ∈ D` is neither `0` nor the all-ones word, then `d` and its
+complement `d + 1` both have weight at least 8 and their weights add up to 16, so both are 8.
+
 ## Main statements
 
 * `TauCeti.hammingNorm_add_hammingNorm_add_hammingNorm_add`: the weights of binary words `x`, `y`
@@ -34,6 +50,12 @@ satisfies the other hypotheses and has no word of weight 8.
   contains a word of weight 8.
 * `TauCeti.BinaryCode.IsTypeII.exists_hammingNorm_eq_eight`: a Type II binary code of length 24
   whose nonzero words have weight at least 8 contains a word of weight 8.
+* `TauCeti.BinaryCode.shorten_eq_and_puncture_eq_and_finrank_shorten_compl_of_hammingNorm_eq_eight`:
+  for an octad `o` of a self-dual code of length 24 with minimum weight at least 8, the shortening
+  to the support `S` of `o` is the repetition code, the puncturing to `S` is the even-weight code,
+  and the shortening to `Sᶜ` has dimension 5.
+* `TauCeti.BinaryCode.one_mem_shorten_compl_and_hammingNorm_eq_eight`: the shortening to `Sᶜ`
+  contains the all-ones word, and its other nonzero words have weight 8.
 -/
 
 public section
@@ -146,6 +168,97 @@ theorem IsTypeII.exists_hammingNorm_eq_eight (hC : IsTypeII C)
     ∃ x ∈ C, hammingNorm x = 8 := by
   have hdim := hC.isSelfDual.two_mul_finrank_eq_card
   exact hC.isDoublyEven.exists_hammingNorm_eq_eight hmin (by omega) (by omega)
+
+/-! ### Shortening and puncturing at an octad -/
+
+/-- Let `C` be a self-dual binary code of length 24 whose nonzero words have weight at least 8, and
+let `o ∈ C` be an octad, with support `S = {i | o i ≠ 0}`.
+
+* The words of `C` supported on `S` are `0` and `o`: the shortening of `C` to `S` is the
+  repetition code on `S`.
+* The puncturing of `C` to `S` is the even-weight code on `S`: by self-duality it is the dual of
+  the repetition code.
+* The shortening of `C` to `Sᶜ`, the words of `C` vanishing on `S`, read on `Sᶜ`, has dimension
+  `12 - 7 = 5`. -/
+theorem shorten_eq_and_puncture_eq_and_finrank_shorten_compl_of_hammingNorm_eq_eight
+    (hC : C.IsSelfDual) (hmin : ∀ x ∈ C, x ≠ 0 → 8 ≤ hammingNorm x) (hn : Fintype.card ι = 24)
+    {o : ι → ZMod 2} (ho : o ∈ C) (ho8 : hammingNorm o = 8) :
+    shorten C {i | o i ≠ 0} = repetitionCode (ZMod 2) {i | o i ≠ 0} ∧
+      puncture C {i | o i ≠ 0} = singleParityCheckCode (ZMod 2) {i | o i ≠ 0} ∧
+      Module.finrank (ZMod 2) (shorten C {i | o i ≠ 0}ᶜ) = 5 := by
+  have hone : ∀ a : ZMod 2, a ≠ 0 → a = 1 := by decide
+  have hS : shorten C {i | o i ≠ 0} = repetitionCode (ZMod 2) {i | o i ≠ 0} := by
+    ext y
+    rw [mem_shorten, mem_repetitionCode]
+    constructor
+    · rintro ⟨x, hx, hx0, hxy⟩
+      obtain rfl | hx' := eq_or_ne x 0
+      · exact ⟨0, funext hxy⟩
+      -- The support of `x` lies in `S` and has at least `8 = #S` elements, so it is `S`.
+      have hsupp : (Finset.univ.filter fun i ↦ x i ≠ 0) = Finset.univ.filter fun i ↦ o i ≠ 0 :=
+        Finset.eq_of_subset_of_card_le (fun i hi ↦ by simpa using mt (hx0 i) (by simpa using hi))
+          (ho8.le.trans (hmin x hx hx'))
+      refine ⟨1, funext fun j ↦ (hone _ ?_).symm.trans (hxy j)⟩
+      simpa using (Finset.ext_iff.mp hsupp j).mpr (Finset.mem_filter.mpr ⟨Finset.mem_univ _, j.2⟩)
+    · rintro ⟨a, rfl⟩
+      refine ⟨a • o, C.smul_mem a ho, fun i hi ↦ ?_, fun j ↦ ?_⟩
+      · have hi : o i = 0 := by simpa using hi
+        simp [hi]
+      · simp [hone _ j.2]
+  have hE : puncture C {i | o i ≠ 0} = singleParityCheckCode (ZMod 2) {i | o i ≠ 0} := by
+    rw [← Submodule.euclideanDual_euclideanDual (puncture C _), euclideanDual_puncture,
+      hC.euclideanDual_eq, hS, euclideanDual_repetitionCode]
+  have hcard : Fintype.card {i | o i ≠ 0} = 8 := by
+    rw [← Nat.card_eq_fintype_card]
+    exact (natCard_subtype_apply_ne_zero o).trans ho8
+  have h := finrank_puncture_add_finrank_shorten_compl C {i | o i ≠ 0}
+  rw [hE, finrank_singleParityCheckCode, hcard] at h
+  have hdim := hC.two_mul_finrank_eq_card
+  exact ⟨hS, hE, by omega⟩
+
+/-- Let `C` be a self-dual binary code of length 24 whose nonzero words have weight at least 8, and
+let `o ∈ C` be an octad, with support `S = {i | o i ≠ 0}`.  The shortening `D` of `C` to the
+sixteen coordinates of `Sᶜ` contains the all-ones word, the restriction of `o + 1`, and every
+other nonzero word of `D` has weight 8: it and its complement have weight at least 8, and their
+weights add up to 16.  The weights are those of the words of `C` vanishing on `S`. -/
+theorem one_mem_shorten_compl_and_hammingNorm_eq_eight
+    (hC : C.IsSelfDual) (hmin : ∀ x ∈ C, x ≠ 0 → 8 ≤ hammingNorm x) (hn : Fintype.card ι = 24)
+    {o : ι → ZMod 2} (ho : o ∈ C) (ho8 : hammingNorm o = 8) :
+    (1 : ↥{i | o i ≠ 0}ᶜ → ZMod 2) ∈ shorten C {i | o i ≠ 0}ᶜ ∧
+      ∀ d ∈ shorten C {i | o i ≠ 0}ᶜ, d ≠ 0 → d ≠ 1 → hammingNorm d = 8 := by
+  have hone : ∀ a : ZMod 2, a ≠ 0 → a = 1 := by decide
+  -- A word of the shortened code has the weight of the codeword it comes from.
+  have hminD : ∀ d ∈ shorten C {i | o i ≠ 0}ᶜ, d ≠ 0 → 8 ≤ hammingNorm d := by
+    intro d hd hd0
+    obtain ⟨x, hx, hx0, hxd⟩ := mem_shorten.mp hd
+    have hxd' : ({i | o i ≠ 0}ᶜ : Set ι).domRestrict x = d := funext hxd
+    have hx0' : ({i | o i ≠ 0}ᶜᶜ : Set ι).domRestrict x = 0 := funext fun i ↦ hx0 i i.2
+    have h := hmin x hx fun h ↦ hd0 (by rw [← hxd', h]; rfl)
+    rwa [hammingNorm_eq_domRestrict_add_domRestrict_compl {i | o i ≠ 0}ᶜ, hxd', hx0',
+      hammingNorm_zero, add_zero] at h
+  have h1 : (1 : ↥{i | o i ≠ 0}ᶜ → ZMod 2) ∈ shorten C {i | o i ≠ 0}ᶜ := by
+    refine mem_shorten.mpr ⟨o + 1, C.add_mem ho (one_mem_of_isSelfDual hC), fun i hi ↦ ?_,
+      fun j ↦ ?_⟩
+    · have hi : o i ≠ 0 := by simpa using hi
+      simp [hone _ hi, CharTwo.add_self_eq_zero]
+    · simp [(not_not.mp j.2 : o j = 0)]
+  have hcard : Fintype.card ↥{i | o i ≠ 0}ᶜ = 16 := by
+    have h : Nat.card ↥{i | o i ≠ 0} = 8 := (natCard_subtype_apply_ne_zero o).trans ho8
+    rw [Fintype.card_compl_set, ← Nat.card_eq_fintype_card (α := ↥{i | o i ≠ 0}), h, hn]
+  refine ⟨h1, fun d hd hd0 hd1 ↦ ?_⟩
+  have hd1' : d + 1 ≠ 0 := fun h ↦ hd1 <| by
+    rw [eq_neg_of_add_eq_zero_left h]
+    exact funext fun _ ↦ CharTwo.neg_eq _
+  -- A binary word and its complement have weights adding up to the length.
+  have hsum : hammingNorm d + hammingNorm (d + 1) = Fintype.card ↥{i | o i ≠ 0}ᶜ := by
+    simp only [hammingNorm, Finset.card_filter, ← Finset.sum_add_distrib]
+    refine (Finset.sum_congr rfl fun i _ ↦ ?_).trans (Finset.card_eq_sum_ones _).symm
+    have key (a : ZMod 2) : ((if a ≠ 0 then 1 else 0) + if a + 1 ≠ 0 then 1 else 0 : ℕ) = 1 := by
+      decide +revert
+    exact key (d i)
+  have h₁ := hminD d hd hd0
+  have h₂ := hminD (d + 1) (add_mem hd h1) hd1'
+  omega
 
 end BinaryCode
 
