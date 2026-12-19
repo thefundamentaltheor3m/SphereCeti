@@ -21,7 +21,9 @@ most 28, so one of them is 8.
 
 Besides the bound on the weights, the argument only uses that the code is doubly even, of length
 `n ≥ 14` and of dimension at least `n - 12`.  It is stated in that generality; the Type II case
-follows because a self-dual code of length 24 has dimension 12.
+follows because a self-dual code of length 24 has dimension 12.  The bound `n ≥ 14` is sharp:
+appending a zero coordinate to the repetition code of length 12 gives a code of length 13 that
+satisfies the other hypotheses and has no word of weight 8.
 
 ## Main statements
 
@@ -60,7 +62,11 @@ variable {C : LinearCode (ZMod 2) ι}
 /-- A doubly-even binary code of length `n ≥ 14` and dimension at least `n - 12` whose nonzero
 words have weight at least 8 contains a word of weight 8.  The words vanishing on `n - 14` fixed
 coordinates form a subspace of dimension at least 2, and of the three nonzero words in a
-two-dimensional subspace of it, one has weight 8. -/
+two-dimensional subspace of it, one has weight 8.
+
+The bound `n ≥ 14` is sharp.  For `n ≤ 12` the zero code satisfies the other hypotheses.  For
+`n = 13`, append a zero coordinate to the repetition code of length 12: the result is doubly even,
+has dimension `1 = 13 - 12`, and its only nonzero word has weight 12. -/
 theorem IsDoublyEven.exists_hammingNorm_eq_eight (hC : IsDoublyEven C)
     (hmin : ∀ x ∈ C, x ≠ 0 → 8 ≤ hammingNorm x) (hn : 14 ≤ Fintype.card ι)
     (hk : Fintype.card ι ≤ Module.finrank (ZMod 2) C + 12) :
@@ -107,6 +113,30 @@ theorem IsDoublyEven.exists_hammingNorm_eq_eight (hC : IsDoublyEven C)
   -- Three multiples of four, each at least 8, with sum at most 28: one of them is 8.
   obtain h | h | h : hammingNorm u = 8 ∨ hammingNorm v = 8 ∨ hammingNorm (u + v) = 8 := by omega
   exacts [⟨u, huC, h⟩, ⟨v, hvC, h⟩, ⟨u + v, huvC, h⟩]
+
+/-- Check that the bound `14 ≤ Fintype.card ι` in
+`TauCeti.BinaryCode.IsDoublyEven.exists_hammingNorm_eq_eight` cannot be lowered to 13: the code of
+length 13 spanned by the word with twelve ones followed by a zero meets the other hypotheses and
+has no word of weight 8. -/
+example : ∃ C : LinearCode (ZMod 2) (Fin 13), IsDoublyEven C ∧
+    (∀ x ∈ C, x ≠ 0 → 8 ≤ hammingNorm x) ∧
+    Fintype.card (Fin 13) ≤ Module.finrank (ZMod 2) C + 12 ∧ ¬∃ x ∈ C, hammingNorm x = 8 := by
+  let v : Fin 13 → ZMod 2 := fun i ↦ if i = 12 then 0 else 1
+  have hv : ∀ x ∈ Submodule.span (ZMod 2) {v}, x = 0 ∨ x = v := by
+    intro x hx
+    obtain ⟨a, rfl⟩ := Submodule.mem_span_singleton.mp hx
+    rcases (by decide : ∀ a : ZMod 2, a = 0 ∨ a = 1) a with rfl | rfl <;> simp
+  have hv12 : hammingNorm v = 12 := by decide
+  refine ⟨Submodule.span (ZMod 2) {v}, isDoublyEven_iff.mpr fun x hx ↦ ?_,
+    fun x hx hx0 ↦ ?_, ?_, ?_⟩
+  · rcases hv x hx with rfl | rfl <;> simp [hv12]
+  · rcases hv x hx with rfl | rfl
+    · exact absurd rfl hx0
+    · simp [hv12]
+  · rw [finrank_span_singleton (by decide : v ≠ 0)]
+    simp
+  · rintro ⟨x, hx, h8⟩
+    rcases hv x hx with rfl | rfl <;> simp_all
 
 /-- A Type II binary code of length 24 whose nonzero words have weight at least 8 contains a
 word of weight 8.  Its dimension is 12, so this is
