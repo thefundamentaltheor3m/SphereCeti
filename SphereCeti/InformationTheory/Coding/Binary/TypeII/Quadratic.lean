@@ -6,7 +6,7 @@ Authors: SphereCeti contributors
 
 module
 
-public import SphereCeti.InformationTheory.Coding.Binary.HalfWeight
+public import SphereCeti.InformationTheory.Coding.Binary.PairGraph
 public import SphereCeti.InformationTheory.Coding.Binary.TypeII.Glue
 
 /-!
@@ -24,12 +24,20 @@ On both sides, half the weight modulo two is a function of the class
 `4 ∣ wt w = wt u + wt v`.  Both weights are even, so `⌊wt u / 2⌋ ≡ ⌊wt v / 2⌋` modulo two: `g`
 preserves the half-weight parity.
 
+For a second such code `C'`, with octad `o'`, support `S'`, frame `p'` and gluing equivalence
+`g'`, the composite `g'⁻¹ ∘ g` through `RM(1, 4)^⊥ ⧸ RM(1, 4)` is a linear equivalence that
+preserves the half-weight parity.  So it is induced by a bijection `σ : S' ≃ S` of the octads
+(`TauCeti.BinaryCode.exists_eq_singleParityCheckQuotientReindex`): `g'⁻¹ (g [u]) = [u ∘ σ]`.
+
 ## Main statements
 
 * `TauCeti.BinaryCode.four_dvd_hammingNorm_add_hammingNorm_of_octadGluingEquiv_mk_eq`: if the
   gluing equivalence sends `[u]` to `[v]`, then `4 ∣ wt u + wt v`.
 * `TauCeti.BinaryCode.halfWeightParity_octadGluingEquiv`: the gluing equivalence preserves the
   half-weight parity.
+* `TauCeti.BinaryCode.exists_octadGluingEquiv_trans_symm_eq`: for two such codes, the gluing
+  equivalence of the first followed by the inverse of that of the second is induced by a bijection
+  of the octads.
 -/
 
 public section
@@ -90,5 +98,28 @@ theorem halfWeightParity_octadGluingEquiv
     ZMod.natCast_eq_natCast_iff']
   obtain ⟨k, hk⟩ := he
   omega
+
+variable {ι' : Type*} [Fintype ι'] {C' : LinearCode (ZMod 2) ι'} {o' : ι' → ZMod 2}
+  (hC' : IsTypeII C') (hmin' : ∀ x ∈ C', x ≠ 0 → 8 ≤ hammingNorm x)
+  (hn' : Fintype.card ι' = 24) (ho' : o' ∈ C') (ho8' : hammingNorm o' = 8)
+  {p' : ↥{i | o' i ≠ 0}ᶜ ≃ (Fin 4 → ZMod 2)}
+  (hp' : shorten C' {i | o' i ≠ 0}ᶜ = reindex (firstOrderReedMuller 4) p')
+
+/-- **Two gluings at octads differ by a bijection of the octads.**  Let `C` and `C'` be Type II
+codes of length 24 with minimum weight at least 8, with octads of supports `S` and `S'` and
+gluing equivalences `g` and `g'` into `RM(1, 4)^⊥ ⧸ RM(1, 4)`.  Then `g'⁻¹ ∘ g` is `σ_*` for a
+bijection `σ : S' ≃ S`: it sends `[u]` to `[u ∘ σ]`.  Both gluing equivalences preserve the
+half-weight parity, so `g'⁻¹ ∘ g` does, and
+`TauCeti.BinaryCode.exists_eq_singleParityCheckQuotientReindex` applies. -/
+theorem exists_octadGluingEquiv_trans_symm_eq :
+    ∃ σ : ↥{i | o' i ≠ 0} ≃ ↥{i | o i ≠ 0},
+      (octadGluingEquiv hC.isSelfDual hmin hn ho ho8 hp).trans
+          (octadGluingEquiv hC'.isSelfDual hmin' hn' ho' ho8' hp').symm =
+        singleParityCheckQuotientReindex (ZMod 2) σ :=
+  exists_eq_singleParityCheckQuotientReindex (card_setOf_ne_zero_eq_eight ho8)
+    (card_setOf_ne_zero_eq_eight ho8') _ fun x ↦ by
+      rw [LinearEquiv.trans_apply,
+        ← halfWeightParity_octadGluingEquiv hC' hmin' hn' ho' ho8' hp',
+        LinearEquiv.apply_symm_apply, halfWeightParity_octadGluingEquiv hC hmin hn ho ho8 hp]
 
 end TauCeti.BinaryCode
