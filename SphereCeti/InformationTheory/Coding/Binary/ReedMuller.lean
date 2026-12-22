@@ -6,8 +6,8 @@ Authors: SphereCeti contributors
 
 module
 
+public import TauCeti.InformationTheory.Coding.Binary.Basic
 public import TauCeti.InformationTheory.Coding.Reindex
-public import Mathlib.Algebra.Field.ZMod
 
 /-!
 # First-order Reed–Muller codes
@@ -42,6 +42,7 @@ coordinates outside an octad gives such a code with `m = 4`.
   `(ZMod 2) ^ m`.
 * `TauCeti.BinaryCode.isPermutationEquivalent_firstOrderReedMuller`: such a code is permutation
   equivalent to `RM(1, m)`.
+* `TauCeti.BinaryCode.isDoublyEven_firstOrderReedMuller`: for `m ≥ 3`, `RM(1, m)` is doubly even.
 
 ## References
 
@@ -235,6 +236,45 @@ theorem isPermutationEquivalent_firstOrderReedMuller (hcard : Fintype.card κ = 
     IsPermutationEquivalent D (firstOrderReedMuller m) := by
   obtain ⟨p, rfl⟩ := exists_eq_reindex_firstOrderReedMuller hcard hdim h1 hw
   exact isPermutationEquivalent_reindex _ p
+
+/-- For `m ≥ 3`, the code `RM(1, m)` is doubly even.  An affine function `v ↦ a ⬝ᵥ v + b` with
+`a ≠ 0` vanishes at exactly half of the `2 ^ m` points, so it has weight `2 ^ (m - 1)`; for
+`a = 0` the weight is `0` or `2 ^ m`. -/
+theorem isDoublyEven_firstOrderReedMuller (hm : 3 ≤ m) :
+    IsDoublyEven (firstOrderReedMuller m) := by
+  refine isDoublyEven_iff.mpr fun x hx ↦ ?_
+  obtain ⟨a, b, rfl⟩ := mem_firstOrderReedMuller.mp hx
+  obtain ⟨k, rfl⟩ : ∃ k, m = k + 3 := ⟨m - 3, by omega⟩
+  have hcard : Fintype.card (Fin (k + 3) → ZMod 2) = 2 ^ k * 8 := by
+    simp [pow_add]
+  obtain rfl | ha := eq_or_ne a 0
+  · have hb : (fun v : Fin (k + 3) → ZMod 2 ↦ 0 ⬝ᵥ v + b) = Function.const _ b := by
+      ext
+      simp
+    rw [hb, hammingNorm_const, hcard]
+    split_ifs
+    exacts [dvd_zero 4, ⟨2 ^ k * 2, by ring⟩]
+  -- Half of the points are orthogonal to `a`, so `v ↦ a ⬝ᵥ v + b` vanishes at half of them.
+  have h₀ := two_mul_card_filter_dotProduct_eq_zero ha
+  rw [Fintype.card_fin, pow_add] at h₀
+  have hz := card_filter_eq_zero_add_hammingNorm (fun v ↦ a ⬝ᵥ v + b)
+  have hc := card_filter_add_card_filter_not (s := univ) fun v : Fin (k + 3) → ZMod 2 ↦
+    v ⬝ᵥ a = 0
+  rw [card_univ] at hc
+  rw [hcard] at hc hz
+  have hb : ∀ c : ZMod 2, c = 0 ∨ c = 1 := by decide
+  obtain rfl | rfl := hb b
+  · have he : (univ.filter fun v ↦ a ⬝ᵥ v + 0 = 0) = univ.filter fun v ↦ v ⬝ᵥ a = 0 :=
+      filter_congr fun v _ ↦ by rw [add_zero, dotProduct_comm]
+    rw [he] at hz
+    omega
+  · have he : (univ.filter fun v ↦ a ⬝ᵥ v + 1 = 0) = univ.filter fun v ↦ ¬v ⬝ᵥ a = 0 :=
+      filter_congr fun v _ ↦ by
+        rw [dotProduct_comm]
+        generalize v ⬝ᵥ a = c
+        decide +revert
+    rw [he] at hz
+    omega
 
 end BinaryCode
 

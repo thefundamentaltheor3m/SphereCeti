@@ -54,6 +54,8 @@ complement `d + 1` both have weight at least 8 and their weights add up to 16, s
   for an octad `o` of a self-dual code of length 24 with minimum weight at least 8, the shortening
   to the support `S` of `o` is the repetition code, the puncturing to `S` is the even-weight code,
   and the shortening to `Sᶜ` has dimension 5.
+* `TauCeti.BinaryCode.card_setOf_ne_zero_eq_eight`: the support `S` of an octad has eight
+  coordinates.
 * `TauCeti.BinaryCode.card_compl_setOf_ne_zero_eq_sixteen`: in length 24, the complement `Sᶜ`
   of the support of an octad has sixteen coordinates.
 * `TauCeti.BinaryCode.one_mem_shorten_compl_and_hammingNorm_eq_eight`: the shortening to `Sᶜ`
@@ -217,6 +219,12 @@ theorem shorten_eq_and_puncture_eq_and_finrank_shorten_compl_of_hammingNorm_eq_e
   rw [hE, finrank_singleParityCheckCode, hcard] at h
   have hdim := hC.two_mul_finrank_eq_card
   exact ⟨hS, hE, by omega⟩
+
+/-- The support of a word of weight 8 has eight coordinates. -/
+theorem card_setOf_ne_zero_eq_eight {o : ι → ZMod 2} (ho8 : hammingNorm o = 8) :
+    Fintype.card ↥{i | o i ≠ 0} = 8 := by
+  rw [← Nat.card_eq_fintype_card]
+  exact (natCard_subtype_apply_ne_zero o).trans ho8
 
 /-- In length 24, the complement of the support of a word of weight 8 has sixteen coordinates. -/
 theorem card_compl_setOf_ne_zero_eq_sixteen (hn : Fintype.card ι = 24) {o : ι → ZMod 2}
