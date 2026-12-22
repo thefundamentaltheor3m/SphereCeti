@@ -54,6 +54,8 @@ complement `d + 1` both have weight at least 8 and their weights add up to 16, s
   for an octad `o` of a self-dual code of length 24 with minimum weight at least 8, the shortening
   to the support `S` of `o` is the repetition code, the puncturing to `S` is the even-weight code,
   and the shortening to `Sᶜ` has dimension 5.
+* `TauCeti.BinaryCode.card_compl_setOf_ne_zero_eq_sixteen`: in length 24, the complement `Sᶜ`
+  of the support of an octad has sixteen coordinates.
 * `TauCeti.BinaryCode.one_mem_shorten_compl_and_hammingNorm_eq_eight`: the shortening to `Sᶜ`
   contains the all-ones word, and its other nonzero words have weight 8.
 -/
@@ -216,6 +218,12 @@ theorem shorten_eq_and_puncture_eq_and_finrank_shorten_compl_of_hammingNorm_eq_e
   have hdim := hC.two_mul_finrank_eq_card
   exact ⟨hS, hE, by omega⟩
 
+/-- In length 24, the complement of the support of a word of weight 8 has sixteen coordinates. -/
+theorem card_compl_setOf_ne_zero_eq_sixteen (hn : Fintype.card ι = 24) {o : ι → ZMod 2}
+    (ho8 : hammingNorm o = 8) : Fintype.card ↥{i | o i ≠ 0}ᶜ = 16 := by
+  have h : Nat.card ↥{i | o i ≠ 0} = 8 := (natCard_subtype_apply_ne_zero o).trans ho8
+  rw [Fintype.card_compl_set, ← Nat.card_eq_fintype_card (α := ↥{i | o i ≠ 0}), h, hn]
+
 /-- Let `C` be a self-dual binary code of length 24 whose nonzero words have weight at least 8, and
 let `o ∈ C` be an octad, with support `S = {i | o i ≠ 0}`.  The shortening `D` of `C` to the
 sixteen coordinates of `Sᶜ` contains the all-ones word, the restriction of `o + 1`, and every
@@ -242,9 +250,7 @@ theorem one_mem_shorten_compl_and_hammingNorm_eq_eight
     · have hi : o i ≠ 0 := by simpa using hi
       simp [hone _ hi, CharTwo.add_self_eq_zero]
     · simp [(not_not.mp j.2 : o j = 0)]
-  have hcard : Fintype.card ↥{i | o i ≠ 0}ᶜ = 16 := by
-    have h : Nat.card ↥{i | o i ≠ 0} = 8 := (natCard_subtype_apply_ne_zero o).trans ho8
-    rw [Fintype.card_compl_set, ← Nat.card_eq_fintype_card (α := ↥{i | o i ≠ 0}), h, hn]
+  have hcard := card_compl_setOf_ne_zero_eq_sixteen hn ho8
   refine ⟨h1, fun d hd hd0 hd1 ↦ ?_⟩
   have hd1' : d + 1 ≠ 0 := fun h ↦ hd1 <| by
     rw [eq_neg_of_add_eq_zero_left h]
