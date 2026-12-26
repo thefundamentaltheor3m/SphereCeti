@@ -6,9 +6,9 @@ Authors: SphereCeti contributors
 
 module
 
-public import TauCeti.LinearAlgebra.IntegralLattice.Norm
+public import TauCeti.LinearAlgebra.IntegralLattice.Unimodular
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.LinearAlgebra.BilinearForm.Orthogonal
+import TauCeti.RingTheory.QuotSMulTop
 
 /-!
 # Orthogonal frames of integral lattices
@@ -22,6 +22,15 @@ Suppose that the `v i` are pairwise orthogonal of a common nonzero norm `n`, and
 expands as `x = ∑ i, ((x, v i) / n) • v i`. Hence `(x, y) = ∑ i, (x, v i) (y, v i) / n`; for
 lattice vectors, `n (x, y) = a x ⬝ᵥ a y`.
 
+If the `v i` all lie in one class of `L / 2L`, then `v i - v j = 2 z` with `z ∈ L`, so the integral
+coordinates of a lattice vector all have the same parity. If `L` is unimodular, a lattice vector
+all of whose pairings with `L` are even is twice a lattice vector, since half of it lies in the
+dual lattice `L^* = L`.
+
+Changing the signs of the `v i` changes the signs of the integral coordinates and preserves
+norms, orthogonality and classes modulo `2L`. The signs can be chosen to make the coordinates of a
+vector with odd coordinates all congruent to `1` modulo `4`.
+
 ## Main definitions
 
 * `TauCeti.IntegralLattice.frameCoord`: the integral coordinates `x ↦ ((x, v i))ᵢ`.
@@ -34,6 +43,12 @@ lattice vectors, `n (x, y) = a x ⬝ᵥ a y`.
   `(x, y) = ∑ i, (x, v i) (y, v i) / n`.
 * `TauCeti.IntegralLattice.mul_integralForm_eq_dotProduct_frameCoord`: for lattice vectors,
   `n (x, y) = a x ⬝ᵥ a y`.
+* `TauCeti.IntegralLattice.frameCoord_modEq_two`: the integral coordinates relative to a family in
+  one class modulo `2L` are congruent modulo `2`.
+* `TauCeti.IntegralLattice.IsUnimodular.exists_two_smul_eq`: in a unimodular lattice, a vector
+  pairing evenly with the lattice is twice a lattice vector.
+* `TauCeti.IntegralLattice.exists_frameCoord_units_smul_modEq_one`: the signs of a family can be
+  chosen so that odd integral coordinates become congruent to `1` modulo `4`.
 
 ## References
 
@@ -126,5 +141,99 @@ theorem mul_integralForm_eq_dotProduct_frameCoord [Fintype ι]
   simp only [Int.cast_mul, intCast_frameCoord]
 
 end Orthogonal
+
+/-! ### Families in one class modulo twice the lattice -/
+
+/-- Two lattice vectors in one class modulo `2L` have pairings with any lattice vector that are
+congruent modulo `2`: if `u - u' = 2 z`, then `(x, u) - (x, u') = 2 (x, z)`. -/
+theorem integralForm_modEq_two_of_mk_eq {u u' : L}
+    (h : (Submodule.Quotient.mk u : QuotSMulTop (2 : ℤ) L) = Submodule.Quotient.mk u') (x : L) :
+    L.integralForm x u ≡ L.integralForm x u' [ZMOD 2] := by
+  obtain ⟨z, -, hz⟩ := (Submodule.mem_smul_pointwise_iff_exists
+    (u - u') (2 : ℤ) (⊤ : Submodule ℤ L)).mp ((Submodule.Quotient.eq _).mp h)
+  refine (Int.modEq_iff_dvd.mpr ⟨-L.integralForm x z, ?_⟩)
+  rw [show u = u' + (2 : ℤ) • z by rw [hz]; abel, map_add, map_zsmul, smul_eq_mul]
+  ring
+
+/-- **Common parity.** The integral coordinates relative to a family in one class modulo `2L` are
+congruent modulo `2`. -/
+theorem frameCoord_modEq_two {v : ι → L}
+    (hclass : ∀ i j, (Submodule.Quotient.mk (v i) : QuotSMulTop (2 : ℤ) L) =
+      Submodule.Quotient.mk (v j)) (x : L) (i j : ι) :
+    L.frameCoord v x i ≡ L.frameCoord v x j [ZMOD 2] :=
+  L.integralForm_modEq_two_of_mk_eq (hclass i j) x
+
+/-- The integral coordinates relative to a family in one class modulo `2L` are all odd as soon as
+one of them is. -/
+theorem odd_frameCoord_of_odd {v : ι → L}
+    (hclass : ∀ i j, (Submodule.Quotient.mk (v i) : QuotSMulTop (2 : ℤ) L) =
+      Submodule.Quotient.mk (v j)) {x : L} {j : ι} (hx : Odd (L.frameCoord v x j)) (i : ι) :
+    Odd (L.frameCoord v x i) := by
+  have h := L.frameCoord_modEq_two hclass x i j
+  rw [Int.odd_iff] at hx ⊢
+  rw [Int.ModEq] at h
+  omega
+
+/-- **Halving in a unimodular lattice.** In a unimodular lattice, a vector `u` whose pairings with
+all lattice vectors are even is `2 z` for a lattice vector `z`: the vector `u / 2` lies in the dual
+lattice, which is `L`. -/
+theorem IsUnimodular.exists_two_smul_eq {L : IntegralLattice W} (hL : L.IsUnimodular) {u : L}
+    (hu : ∀ x : L, Even (L.integralForm x u)) : ∃ z : L, (2 : ℤ) • z = u := by
+  have hmem : (2⁻¹ : ℚ) • (u : W) ∈ L.carrier := by
+    refine (L.isUnimodular_iff_dualCarrier_le.mp hL) ?_
+    rw [LinearMap.BilinForm.mem_dualSubmodule]
+    intro y hy
+    obtain ⟨k, hk⟩ := hu ⟨y, hy⟩
+    refine Submodule.mem_one.mpr ⟨k, ?_⟩
+    have hk' := congrArg (Int.cast : ℤ → ℚ) hk
+    rw [integralForm_cast, L.isSymm.eq] at hk'
+    rw [map_smul, LinearMap.smul_apply, smul_eq_mul, hk', Algebra.algebraMap_eq_smul_one,
+      Int.cast_add, zsmul_eq_mul, mul_one]
+    ring
+  refine ⟨⟨_, hmem⟩, Subtype.ext ?_⟩
+  rw [Submodule.coe_smul_of_tower, ← Int.cast_smul_eq_zsmul ℚ, smul_smul]
+  norm_num
+
+/-! ### Changing signs -/
+
+/-- Changing the sign of `v i` changes the sign of the coordinate `i`. -/
+theorem frameCoord_units_smul (ε : ι → ℤˣ) (v : ι → L) (x : L) (i : ι) :
+    L.frameCoord (fun i ↦ ε i • v i) x i = ε i * L.frameCoord v x i := by
+  rw [frameCoord_apply, frameCoord_apply, Units.smul_def, map_zsmul, smul_eq_mul]
+
+/-- Changing the sign of a lattice vector does not change its norm. -/
+theorem norm_units_smul (u : ℤˣ) (x : L) : L.norm ((u • x : L) : W) = L.norm x := by
+  rcases Int.units_eq_one_or u with rfl | rfl
+  · rw [one_smul]
+  · rw [Units.neg_smul, one_smul, Submodule.coe_neg, norm_neg]
+
+/-- Changing the signs of two lattice vectors changes their pairing by the product of the signs. -/
+theorem form_units_smul_units_smul (u u' : ℤˣ) (x y : L) :
+    L.form ((u • x : L) : W) ((u' • y : L) : W) = ((u * u' : ℤˣ) : ℤ) * L.form x y := by
+  rw [← integralForm_cast, ← integralForm_cast, Units.smul_def, Units.smul_def, map_zsmul,
+    map_zsmul, LinearMap.smul_apply, smul_eq_mul, smul_eq_mul, Units.val_mul]
+  push_cast
+  ring
+
+/-- Changing the sign of a lattice vector does not change its class modulo `2L`. -/
+theorem mk_units_smul (u : ℤˣ) (x : L) :
+    (Submodule.Quotient.mk (u • x) : QuotSMulTop (2 : ℤ) L) = Submodule.Quotient.mk x := by
+  rcases Int.units_eq_one_or u with rfl | rfl
+  · rw [one_smul]
+  · rw [Units.neg_smul, one_smul, Submodule.Quotient.mk_neg, QuotSMulTop.neg_eq_self]
+
+/-- **Sign normalization.** If the integral coordinates of `x` are all odd, the signs of the family
+can be chosen so that they are all congruent to `1` modulo `4`. -/
+theorem exists_frameCoord_units_smul_modEq_one {v : ι → L} {x : L}
+    (hx : ∀ i, Odd (L.frameCoord v x i)) :
+    ∃ ε : ι → ℤˣ, ∀ i, L.frameCoord (fun i ↦ ε i • v i) x i ≡ 1 [ZMOD 4] := by
+  classical
+  refine ⟨fun i ↦ if L.frameCoord v x i % 4 = 1 then 1 else -1, fun i ↦ ?_⟩
+  have hi := Int.odd_iff.mp (hx i)
+  rw [frameCoord_units_smul, Int.ModEq]
+  split_ifs with h
+  · simpa using h
+  · push_cast
+    omega
 
 end TauCeti.IntegralLattice
