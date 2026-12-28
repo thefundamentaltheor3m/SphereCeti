@@ -47,6 +47,8 @@ vector with odd coordinates all congruent to `1` modulo `4`.
   one class modulo `2L` are congruent modulo `2`.
 * `TauCeti.IntegralLattice.IsUnimodular.exists_two_smul_eq`: in a unimodular lattice, a vector
   pairing evenly with the lattice is twice a lattice vector.
+* `TauCeti.IntegralLattice.IsUnimodular.sum_div_smul_mem_carrier_iff`: in a unimodular lattice,
+  `∑ i, (s i / n) • v i` is a lattice vector exactly when `n` divides every `s ⬝ᵥ a x`.
 * `TauCeti.IntegralLattice.exists_frameCoord_units_smul_modEq_one`: the signs of a family can be
   chosen so that odd integral coordinates become congruent to `1` modulo `4`.
 
@@ -193,6 +195,31 @@ theorem IsUnimodular.exists_two_smul_eq {L : IntegralLattice W} (hL : L.IsUnimod
   refine ⟨⟨_, hmem⟩, Subtype.ext ?_⟩
   rw [Submodule.coe_smul_of_tower, ← Int.cast_smul_eq_zsmul ℚ, smul_smul]
   norm_num
+
+/-- **Membership in a unimodular lattice through integral coordinates.** For lattice vectors `v i`
+and integers `s i` and `n ≠ 0`, the combination `∑ i, (s i / n) • v i` lies in a unimodular lattice
+`L` exactly when `n` divides `s ⬝ᵥ a x` for every `x ∈ L`: these are `n` times its pairings
+with `L`, and `L` is its own dual lattice. -/
+theorem IsUnimodular.sum_div_smul_mem_carrier_iff [Fintype ι] {L : IntegralLattice W}
+    (hL : L.IsUnimodular) (v : ι → L) (s : ι → ℤ) {n : ℤ} (hn : n ≠ 0) :
+    ∑ i, ((s i : ℚ) / n) • (v i : W) ∈ L.carrier ↔ ∀ x : L, n ∣ s ⬝ᵥ L.frameCoord v x := by
+  have hn' : (n : ℚ) ≠ 0 := Int.cast_ne_zero.mpr hn
+  have hpair (x : L) : L.form (∑ i, ((s i : ℚ) / n) • (v i : W)) x =
+      ((s ⬝ᵥ L.frameCoord v x : ℤ) : ℚ) / n := by
+    simp only [map_sum, LinearMap.sum_apply, map_smul, LinearMap.smul_apply, smul_eq_mul,
+      dotProduct, Int.cast_sum, Int.cast_mul, intCast_frameCoord, Finset.sum_div]
+    refine Finset.sum_congr rfl fun i _ ↦ ?_
+    rw [L.isSymm.eq (v i : W) x]
+    ring
+  refine (SetLike.ext_iff.mp (L.isUnimodular_def.mp hL) _).trans ?_
+  rw [LinearMap.BilinForm.mem_dualSubmodule]
+  refine ⟨fun h x ↦ ?_, fun h y hy ↦ ?_⟩
+  · obtain ⟨k, hk⟩ := Submodule.mem_one.mp (h x x.2)
+    rw [hpair, eq_div_iff hn', eq_intCast] at hk
+    exact ⟨k, by rw [mul_comm]; exact_mod_cast hk.symm⟩
+  · obtain ⟨k, hk⟩ := h ⟨y, hy⟩
+    refine Submodule.mem_one.mpr ⟨k, ?_⟩
+    rw [hpair ⟨y, hy⟩, hk, eq_intCast, Int.cast_mul, mul_div_cancel_left₀ _ hn']
 
 /-! ### Changing signs -/
 
